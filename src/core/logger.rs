@@ -1,74 +1,117 @@
-use serde::Serialize;
-use std::sync::OnceLock;
-use tauri::Emitter;
+// Platform-agnostic logger module
+// Native (desktop) uses Tauri Emitter, WASM uses web_sys console
 
-// Log event payload
-#[derive(Clone, Serialize)]
-struct LogEvent {
-    timestamp: u64,
-    level: String,
-    message: String,
-}
+#[cfg(not(target_arch = "wasm32"))]
+pub mod native {
+    use serde::Serialize;
+    use std::sync::OnceLock;
+    use tauri::Emitter;
 
-// Global app handle storage
-static APP_HANDLE: OnceLock<AppHandleWrapper> = OnceLock::new();
+    // Log event payload
+    #[derive(Clone, Serialize)]
+    struct LogEvent {
+        timestamp: u64,
+        level: String,
+        message: String,
+    }
 
-// Wrapper to make AppHandle Send + Sync
-struct AppHandleWrapper {
-    handle: tauri::AppHandle,
-}
+    // Global app handle storage
+    static APP_HANDLE: OnceLock<AppHandleWrapper> = OnceLock::new();
 
-unsafe impl Send for AppHandleWrapper {}
-unsafe impl Sync for AppHandleWrapper {}
+    // Wrapper to make AppHandle Send + Sync
+    struct AppHandleWrapper {
+        handle: tauri::AppHandle,
+    }
 
-/// Initialize the logger with the app handle
-pub fn init_logger(handle: tauri::AppHandle) {
-    let _ = APP_HANDLE.set(AppHandleWrapper { handle });
-}
+    unsafe impl Send for AppHandleWrapper {}
+    unsafe impl Sync for AppHandleWrapper {}
 
-/// Emit a log to the UI (if app handle is available)
-fn emit_log(level: &str, message: String) {
-    if let Some(wrapper) = APP_HANDLE.get() {
-        let timestamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_else(|_| std::time::Duration::from_secs(0))
-            .as_millis() as u64;
+    /// Initialize the logger with the app handle
+    pub fn init_logger(handle: tauri::AppHandle) {
+        let _ = APP_HANDLE.set(AppHandleWrapper { handle });
+    }
 
-        let log_event = LogEvent {
-            timestamp,
-            level: level.to_string(),
-            message: message.clone(),
-        };
+    /// Emit a log to the UI (if app handle is available)
+    fn emit_log(level: &str, message: String) {
+        if let Some(wrapper) = APP_HANDLE.get() {
+            let timestamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_else(|_| std::time::Duration::from_secs(0))
+                .as_millis() as u64;
 
-        let _ = wrapper.handle.emit("log-event", log_event);
+            let log_event = LogEvent {
+                timestamp,
+                level: level.to_string(),
+                message: message.clone(),
+            };
+
+            let _ = wrapper.handle.emit("log-event", log_event);
+        }
+    }
+
+    /// Log at info level (both to console and UI)
+    pub fn info(message: String) {
+        log::info!("{}", message);
+        emit_log("info", message);
+    }
+
+    /// Log at warn level (both to console and UI)
+    pub fn warn(message: String) {
+        log::warn!("{}", message);
+        emit_log("warn", message);
+    }
+
+    /// Log at error level (both to console and UI)
+    pub fn error(message: String) {
+        log::error!("{}", message);
+        emit_log("error", message);
+    }
+
+    /// Log at debug level (both to console and UI)
+    pub fn debug(message: String) {
+        log::debug!("{}", message);
+        emit_log("debug", message);
     }
 }
 
-/// Log at info level (both to console and UI)
-pub fn info(message: String) {
-    log::info!("{}", message);
-    emit_log("info", message);
+#[cfg(target_arch = "wasm32")]
+pub mod wasm {
+    use wasm_bindgen::prelude::*;
+
+    /// Log at info level to browser console
+    pub fn info(message: String) {
+        web_sys::console::log_1(&message.into());
+    }
+
+    /// Log at warn level to browser console
+    pub fn warn(message: String) {
+        web_sys::console::warn_1(&message.into());
+    }
+
+    /// Log at error level to browser console
+    pub fn error(message: String) {
+        web_sys::console::error_1(&message.into());
+    }
+
+    /// Log at debug level to browser console
+    pub fn debug(message: String) {
+        web_sys::console::debug_1(&message.into());
+    }
+
+    /// No-op for WASM (no app handle needed)
+    pub fn init_logger() {
+        // No initialization needed for WASM
+    }
 }
 
-/// Log at warn level (both to console and UI)
-pub fn warn(message: String) {
-    log::warn!("{}", message);
-    emit_log("warn", message);
-}
+// Re-export based on platform
+#[cfg(not(target_arch = "wasm32"))]
+pub use native::*;
 
-/// Log at error level (both to console and UI)
-pub fn error(message: String) {
-    log::error!("{}", message);
-    emit_log("error", message);
-}
+#[cfg(target_arch = "wasm32")]
+pub use wasm::*;
 
-/// Log at debug level (both to console and UI)
-pub fn debug(message: String) {
-    log::debug!("{}", message);
-    emit_log("debug", message);
-}
-
-// Macros for easier usage
+// Macros work for both platforms
 #[macro_export]
 macro_rules! log_info {
     ($($arg:tt)*) => {
