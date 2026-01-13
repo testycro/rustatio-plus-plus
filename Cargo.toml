@@ -1,5 +1,5 @@
 [workspace]
-members = ["rustatio-desktop", "rustatio-core", "rustatio-wasm", "rustatio-cli"]
+members = ["rustatio-desktop", "rustatio-core", "rustatio-wasm", "rustatio-cli", "rustatio-server"]
 resolver = "2"
 
 [workspace.package]
