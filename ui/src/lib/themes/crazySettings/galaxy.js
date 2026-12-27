@@ -1,4 +1,5 @@
 import { t } from '../../i18n/index.js';
+import { glowGroup } from './glow.js';
 
 export default {
   groups: [
@@ -39,6 +40,7 @@ export default {
         ['buttonStars', t('Stars in the button'), 22, 0, 60, 1, ''],
       ],
     ],
+    glowGroup,
     [
       t('Madness'),
       [

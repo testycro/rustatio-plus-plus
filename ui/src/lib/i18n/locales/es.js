@@ -1498,4 +1498,7 @@ export default {
   'Excite the hamster': 'Animar al hámster',
   'Under high voltage, with a hamster in its wheel':
     'Bajo alta tensión, con un hámster en su rueda',
+  'Glow on hover': 'Resplandor al pasar el puntero',
+  'Intensity of the glow': 'Intensidad del resplandor',
+  'Size of the glow': 'Tamaño del resplandor',
 };

@@ -1,4 +1,5 @@
 import { t } from '../../i18n/index.js';
+import { glowGroup } from './glow.js';
 
 export default {
   groups: [
@@ -21,6 +22,7 @@ export default {
         ['lean', t('Tilting panels'), 1.5, 0, 3, 0.1, '×'],
       ],
     ],
+    glowGroup,
     [
       t('Madness'),
       [

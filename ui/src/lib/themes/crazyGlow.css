@@ -1,0 +1,23 @@
+/* Glow of the hovered control in the Crazy themes: placed by crazyGlow.js, which also sets the hue,
+   the size and the power */
+#crazy-glow {
+  --a: min(1, var(--power, 1) * 0.5);
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9997;
+  pointer-events: none;
+  transform-origin: 0 0;
+  opacity: 0;
+  mix-blend-mode: screen;
+  transition: opacity 0.12s;
+  box-shadow:
+    0 0 calc(var(--size) * 0.18) hsl(var(--hue) 100% 78% / var(--a)),
+    0 0 calc(var(--size) * 0.55) calc(var(--power) * 1px) hsl(var(--hue) 100% 62% / var(--a)),
+    0 0 var(--size) calc(var(--size) * 0.06 * var(--power))
+      hsl(var(--hue) 100% 52% / calc(var(--a) * 0.9)),
+    inset 0 0 calc(var(--size) * 0.45) hsl(var(--hue) 100% 60% / calc(var(--a) * 0.35));
+}
+#crazy-glow.on {
+  opacity: 1;
+}

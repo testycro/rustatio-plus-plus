@@ -1500,4 +1500,7 @@ export default {
   'Power cut': 'Stromausfall',
   'Excite the hamster': 'Den Hamster anfeuern',
   'Under high voltage, with a hamster in its wheel': 'Unter Hochspannung, mit einem Hamster im Rad',
+  'Glow on hover': 'Leuchten beim Überfahren',
+  'Intensity of the glow': 'Stärke des Leuchtens',
+  'Size of the glow': 'Größe des Leuchtens',
 };

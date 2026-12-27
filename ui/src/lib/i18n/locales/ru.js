@@ -1475,4 +1475,7 @@ export default {
   'Power cut': 'Отключение света',
   'Excite the hamster': 'Раззадорить хомяка',
   'Under high voltage, with a hamster in its wheel': 'Под высоким напряжением, с хомяком в колесе',
+  'Glow on hover': 'Свечение при наведении',
+  'Intensity of the glow': 'Сила свечения',
+  'Size of the glow': 'Размер свечения',
 };

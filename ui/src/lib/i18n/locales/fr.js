@@ -1501,4 +1501,7 @@ export default {
   'Excite the hamster': 'Exciter le hamster',
   'Under high voltage, with a hamster in its wheel':
     'Sous haute tension, avec un hamster dans sa roue',
+  'Glow on hover': 'Lueur au survol',
+  'Intensity of the glow': 'Intensité de la lueur',
+  'Size of the glow': 'Taille de la lueur',
 };

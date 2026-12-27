@@ -220,10 +220,14 @@ async function syncCrazyEffects(themeName) {
   if (!wanted) return;
 
   try {
-    const start = await EFFECTS[wanted]();
+    const [start, { startCrazyGlow }] = await Promise.all([
+      EFFECTS[wanted](),
+      import('./crazyGlow.js'),
+    ]);
     // The theme may have changed while the modules were loading
     if (crazyWanted !== wanted || stopCrazy.length) return;
-    stopCrazy = start(crazySettings(wanted));
+    const settings = crazySettings(wanted);
+    stopCrazy = [...start(settings), startCrazyGlow(wanted, settings)];
     setRunningEffects(stopCrazy);
   } catch (error) {
     console.warn(`Failed to start the effects of the ${wanted} theme:`, error);

@@ -1,4 +1,5 @@
 import { t } from '../../i18n/index.js';
+import { glowGroup } from './glow.js';
 
 export default {
   groups: [
@@ -27,6 +28,7 @@ export default {
         ['grow', t('Growth on hover'), 0.08, 0, 0.4, 0.01, 'ratio'],
       ],
     ],
+    glowGroup,
     [
       t('Madness'),
       [
