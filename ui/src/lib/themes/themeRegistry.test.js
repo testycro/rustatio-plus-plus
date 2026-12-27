@@ -96,6 +96,7 @@ test('pairPrefs maps a theme to its automatic light and dark counterparts', () =
   assert.deepEqual(pairPrefs('crazy-water'), { light: 'plus-light', dark: 'crazy-water' });
   assert.deepEqual(pairPrefs('crazy-fire'), { light: 'plus-light', dark: 'crazy-fire' });
   assert.deepEqual(pairPrefs('crazy-wind'), { light: 'plus-light', dark: 'crazy-wind' });
+  assert.deepEqual(pairPrefs('crazy-ice'), { light: 'plus-light', dark: 'crazy-ice' });
   assert.equal(pairPrefs('system'), null);
   assert.equal(pairPrefs('nope'), null);
 });

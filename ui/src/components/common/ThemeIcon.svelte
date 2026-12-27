@@ -11,6 +11,7 @@
     Mountain,
     Orbit,
     Palette,
+    Snowflake,
     Sparkles,
     Sun,
     Sunrise,
@@ -41,6 +42,7 @@
     mountain: Mountain,
     waves: Waves,
     wind: Wind,
+    snowflake: Snowflake,
   };
 
   let info = $derived(THEMES[theme]);

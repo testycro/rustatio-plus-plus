@@ -19,6 +19,7 @@
 @import './lib/themes/water.css';
 @import './lib/themes/fire.css';
 @import './lib/themes/wind.css';
+@import './lib/themes/ice.css';
 
 html,
 body {

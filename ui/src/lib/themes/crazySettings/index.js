@@ -9,6 +9,7 @@
 import earth from './earth.js';
 import fire from './fire.js';
 import galaxy from './galaxy.js';
+import ice from './ice.js';
 import plus from './plus.js';
 import water from './water.js';
 import wind from './wind.js';
@@ -20,6 +21,7 @@ export const CRAZY_SCHEMAS = {
   'crazy-water': water,
   'crazy-fire': fire,
   'crazy-wind': wind,
+  'crazy-ice': ice,
 };
 
 export const rowsOf = schema => schema.groups.flatMap(([, rows]) => rows);

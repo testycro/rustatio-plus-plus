@@ -1,0 +1,200 @@
+/* Crazy Ice theme: an interface caught in a glacier. The shared styles are in crazyElements.css, the
+   drawings in iceEffects.js */
+:root.crazy-ice,
+.crazy-ice {
+  color-scheme: dark;
+  --color-background: hsl(var(--cx-hue) 50% 9%);
+  --color-foreground: #f2fbff;
+  --color-card: hsl(var(--cx-hue) 42% 14%);
+  --color-card-foreground: #f2fbff;
+  --color-popover: hsl(var(--cx-hue) 44% 15%);
+  --color-popover-foreground: #f2fbff;
+  --color-primary: hsl(var(--cx-hue) 100% 80%);
+  --color-primary-foreground: #03141f;
+  --color-secondary: hsl(var(--cx-hue) 34% 24%);
+  --color-secondary-foreground: #f2fbff;
+  --color-muted: hsl(var(--cx-hue) 36% 22%);
+  --color-muted-foreground: hsl(var(--cx-hue) 38% 79%);
+  --color-accent: hsl(var(--cx-hue) 46% 29%);
+  --color-accent-foreground: #ffffff;
+  --color-destructive: #ff8ba0;
+  --color-destructive-foreground: #29040d;
+  --color-border: hsl(var(--cx-hue) 38% 36%);
+  --color-input: hsl(var(--cx-hue) 34% 28%);
+  --color-ring: hsl(var(--cx-hue) 100% 80%);
+  --color-stat-upload: #86f7cd;
+  --color-stat-download: #93d6ff;
+  --color-stat-ratio: #ffe491;
+  --color-stat-leecher: #ffb1c8;
+  --color-stat-danger: #ff8ba0;
+}
+html.crazy-ice {
+  --cx-radius: 4px 16px 5px 18px;
+  --cx-button-radius: 5px 12px 4px 11px;
+  --cx-saturation: 46%;
+  --cx-glow: hsl(var(--cx-hue) 100% 78%);
+  --cx-card: linear-gradient(
+    118deg,
+    transparent 28%,
+    #ffffff0f 28.2% 41%,
+    transparent 41.2% 55%,
+    #ffffff0a 55.2% 59%,
+    transparent 59.2%
+  );
+  /* Snow on the upper edge */
+  --cx-card-shadow:
+    inset 0 3px 0 -0.5px #f6fcff, inset 0 9px 9px -7px #ffffffa6,
+    inset 0 0 0 1px hsl(var(--cx-hue) 90% 82% / 0.22), 0 10px 24px -8px #000a;
+  /* A cut block: lit bevels, a reflection across */
+  --cx-button:
+    linear-gradient(
+      112deg,
+      transparent 30%,
+      #ffffff57 30.5% 42%,
+      transparent 42.5% 49%,
+      #ffffff33 49.5% 53%,
+      transparent 53.5%
+    ),
+    linear-gradient(
+      170deg,
+      hsl(var(--cx-hue) 90% 78% / 0.55),
+      transparent 60%,
+      hsl(var(--cx-hue) 90% 70% / 0.3)
+    );
+  --cx-button-shadow:
+    inset 0 1.5px 0 #ffffffb8, inset 1.5px 0 0 #ffffff59,
+    inset 0 -2px 0 hsl(var(--cx-hue) 70% 22% / 0.8), 0 3px 9px #0008;
+  --cx-window: ci-crystal;
+  --cx-menu: ci-icicle;
+  --cx-row: ci-glide;
+}
+html.crazy-ice #app button:is(.bg-primary, .border:not(.border-transparent)):not(:disabled)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(110deg, transparent 40%, #fffb 50%, transparent 60%) -120% 0 / 220%
+    100% no-repeat;
+  animation: ci-glint 5s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes ci-glint {
+  0%,
+  62% {
+    background-position: 160% 0;
+  }
+  100% {
+    background-position: -120% 0;
+  }
+}
+/* A bar of ice, a crystal at its end */
+html.crazy-ice td div.bg-muted:has(> div.h-full) {
+  background: hsl(var(--cx-hue) 50% 9%);
+  box-shadow: inset 0 0 0 1px hsl(var(--cx-hue) 60% 70% / 0.4);
+}
+html.crazy-ice td div.h-full {
+  background:
+    linear-gradient(#ffffffa8 0 28%, transparent 40%),
+    repeating-linear-gradient(112deg, #ffffff66 0 1px, transparent 1px 11px),
+    linear-gradient(90deg, hsl(var(--cx-hue) 80% 46%), var(--c));
+}
+html.crazy-ice td div.h-full::after {
+  content: '';
+  position: absolute;
+  right: -7px;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin-top: -7px;
+  background:
+    linear-gradient(#fff 0 0) 50% / 1.6px 100% no-repeat,
+    linear-gradient(30deg, transparent 46%, #fff 46% 54%, transparent 54%),
+    linear-gradient(-30deg, transparent 46%, #fff 46% 54%, transparent 54%);
+  border-radius: 50%;
+  filter: drop-shadow(0 0 3px var(--c));
+  animation: ci-turn 5s linear infinite;
+}
+@keyframes ci-turn {
+  to {
+    rotate: 1turn;
+  }
+}
+html.crazy-ice header > div > img {
+  animation: ci-shiver 2.8s infinite;
+}
+@keyframes ci-shiver {
+  0%,
+  70%,
+  100% {
+    translate: 0 0;
+  }
+  74%,
+  82%,
+  90% {
+    translate: -1px 0;
+    rotate: -4deg;
+  }
+  78%,
+  86%,
+  94% {
+    translate: 1px 0;
+    rotate: 4deg;
+  }
+}
+/* Snow on the logo */
+html.crazy-ice header > div:has(> img)::after {
+  content: '';
+  position: absolute;
+  left: -2px;
+  top: calc(50% - 11px);
+  width: 20px;
+  height: 7px;
+  background:
+    radial-gradient(circle at 50% 100%, #fff 5px, transparent 5.6px),
+    radial-gradient(circle at 25% 100%, #fff 3.4px, transparent 4px),
+    radial-gradient(circle at 75% 100%, #fff 3.4px, transparent 4px);
+}
+html.crazy-ice header img + span {
+  background-image: linear-gradient(
+    180deg,
+    #fff 42%,
+    hsl(var(--cx-hue) 100% 82%) 50%,
+    hsl(var(--cx-hue) 90% 64%) 70%
+  );
+}
+@keyframes ci-glide {
+  0% {
+    opacity: 0;
+    transform: translateX(50vw);
+  }
+  70% {
+    transform: translateX(-9px);
+  }
+}
+@keyframes ci-crystal {
+  0% {
+    opacity: 0;
+    transform: scale(0.1) rotate(60deg);
+    filter: brightness(3) blur(6px);
+    clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%);
+  }
+  60% {
+    filter: brightness(1.5);
+    clip-path: polygon(50% 0, 100% 10%, 100% 90%, 50% 100%, 0 90%, 0 10%);
+  }
+  100% {
+    clip-path: polygon(50% 0, 100% 0, 100% 100%, 50% 100%, 0 100%, 0 0);
+  }
+}
+@keyframes ci-icicle {
+  0% {
+    opacity: 0;
+    clip-path: polygon(0 0, 100% 0, 82% 0, 64% 0, 45% 0, 25% 0, 10% 0);
+  }
+  60% {
+    clip-path: polygon(0 0, 100% 0, 92% 70%, 72% 100%, 52% 60%, 28% 95%, 8% 55%);
+  }
+  100% {
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 72% 100%, 52% 100%, 28% 100%, 0 100%);
+  }
+}

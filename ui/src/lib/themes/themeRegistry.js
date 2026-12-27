@@ -76,6 +76,7 @@ export const THEME_CATEGORIES = {
       'crazy-water',
       'crazy-fire',
       'crazy-wind',
+      'crazy-ice',
     ],
   },
   catppuccin: {
@@ -225,6 +226,16 @@ export const THEMES = {
     category: 'plus-plus',
     icon: 'wind',
     color: '#8fd9ea', // Sky
+    pair: 'plus-light',
+  },
+  'crazy-ice': {
+    id: 'crazy-ice',
+    name: 'Crazy Ice',
+    description: t('In a glacier, with frost and a penguin'),
+    isDark: true,
+    category: 'plus-plus',
+    icon: 'snowflake',
+    color: '#a5e4ff', // Ice
     pair: 'plus-light',
   },
   // Catppuccin themes
