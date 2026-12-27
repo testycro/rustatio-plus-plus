@@ -186,6 +186,10 @@ const EFFECTS = {
     const { startEarthEffects } = await import('./earthEffects.js');
     return settings => [startEarthEffects(settings)];
   },
+  'crazy-water': async () => {
+    const { startWaterEffects } = await import('./waterEffects.js');
+    return settings => [startWaterEffects(settings)];
+  },
 };
 let stopCrazy = [];
 let crazyWanted = null;

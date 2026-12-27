@@ -67,7 +67,7 @@ export const THEME_CATEGORIES = {
   },
   'plus-plus': {
     name: 'Plus Plus',
-    themes: ['plus-dark', 'plus-light', 'crazy-plus', 'crazy-galaxy', 'crazy-earth'],
+    themes: ['plus-dark', 'plus-light', 'crazy-plus', 'crazy-galaxy', 'crazy-earth', 'crazy-water'],
   },
   catppuccin: {
     name: 'Catppuccin',
@@ -186,6 +186,16 @@ export const THEMES = {
     category: 'plus-plus',
     icon: 'mountain',
     color: '#e08a4f', // Clay
+    pair: 'plus-light',
+  },
+  'crazy-water': {
+    id: 'crazy-water',
+    name: 'Crazy Water',
+    description: t('Under the sea, with a tide and a rubber duck'),
+    isDark: true,
+    category: 'plus-plus',
+    icon: 'waves',
+    color: '#4cc9e8', // Lagoon
     pair: 'plus-light',
   },
   // Catppuccin themes

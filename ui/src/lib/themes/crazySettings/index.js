@@ -9,11 +9,13 @@
 import earth from './earth.js';
 import galaxy from './galaxy.js';
 import plus from './plus.js';
+import water from './water.js';
 
 export const CRAZY_SCHEMAS = {
   'crazy-plus': plus,
   'crazy-galaxy': galaxy,
   'crazy-earth': earth,
+  'crazy-water': water,
 };
 
 export const rowsOf = schema => schema.groups.flatMap(([, rows]) => rows);

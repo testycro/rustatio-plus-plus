@@ -14,6 +14,7 @@
     Sparkles,
     Sun,
     Sunrise,
+    Waves,
     Zap,
   } from '@lucide/svelte';
   import { THEMES } from '$lib/themes/themeStore.svelte.js';
@@ -37,6 +38,7 @@
     zap: Zap,
     orbit: Orbit,
     mountain: Mountain,
+    waves: Waves,
   };
 
   let info = $derived(THEMES[theme]);

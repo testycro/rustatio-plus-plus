@@ -1,0 +1,308 @@
+/* Styles shared by the themes of the elements: water, fire, wind, ice and electricity. Each theme
+   sets the variables and adds what is its own in its file. The empty weight of :where() lets it
+   override anything here. */
+@property --cx-a {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+:where(html[class*='crazy-']:not(.crazy-plus, .crazy-galaxy, .crazy-earth)) {
+  /* Settings, overwritten by crazyElement.js */
+  --cx-hue: 200;
+  --cx-hue2: 180;
+  --cx-panel: 68%;
+  --cx-grow: 0.06;
+  /* Look, set by each theme */
+  --cx-radius: 14px;
+  --cx-button-radius: 1.1rem;
+  --cx-saturation: 34%;
+  --cx-card: none;
+  --cx-card-shadow: 0 8px 20px -6px #000a;
+  --cx-button: none;
+  --cx-button-shadow: none;
+  --cx-glow: hsl(var(--cx-hue) 95% 60%);
+  --cx-window: cx-window-in;
+  --cx-menu: cx-menu-in;
+  --cx-row: cx-row-in;
+}
+
+#cx-back,
+#cx-front {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+}
+#cx-back {
+  z-index: -1;
+}
+#cx-front {
+  z-index: 9999;
+}
+.cx-inside {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+:where(html[class*='crazy-']:not(.crazy-plus, .crazy-galaxy, .crazy-earth)) {
+  & body {
+    background: var(--color-background);
+    isolation: isolate;
+  }
+  & #app {
+    text-shadow: 0 1px 3px #000b;
+  }
+  & #app .bg-background {
+    background: transparent !important;
+  }
+  & #app :is(input, select, textarea, header img + span) {
+    text-shadow: none;
+  }
+
+  /* ----- Panels ----- */
+  & #app :is(.bg-card:not(th, td, tr), .app-rail) {
+    background-color: color-mix(in srgb, var(--color-card) var(--cx-panel), transparent);
+    background-image: var(--cx-card);
+  }
+  & #app .bg-card.border {
+    border-radius: var(--cx-radius);
+    box-shadow: var(--cx-card-shadow);
+  }
+
+  /* ----- Buttons ----- */
+  &
+    #app
+    button:is(.bg-primary, .bg-secondary, .bg-destructive, .border:not(.border-transparent)):not(
+      [role='switch']
+    ) {
+    --s: var(--cx-saturation);
+    --l: 22%;
+    color: #fff;
+    background: var(--cx-button), hsl(var(--cx-hue) var(--s) var(--l));
+    border-color: transparent;
+    border-radius: var(--cx-button-radius);
+    box-shadow: var(--cx-button-shadow);
+    transition:
+      scale 0.25s cubic-bezier(0.2, 1.8, 0.4, 1),
+      box-shadow 0.2s,
+      translate 0.12s;
+  }
+  & #app button.bg-primary:not([role='switch']) {
+    --s: 75%;
+    --l: 36%;
+  }
+  & #app button.bg-destructive:not([role='switch']) {
+    --cx-hue: 350;
+    --s: 72%;
+    --l: 40%;
+  }
+  &
+    #app
+    button:is(.bg-primary, .bg-secondary, .bg-destructive, .border:not(.border-transparent)):not(
+      :disabled,
+      [role='switch']
+    ):is(:hover, :focus-visible) {
+    scale: calc(1 + var(--cx-grow));
+    z-index: 3;
+    box-shadow:
+      var(--cx-button-shadow),
+      0 0 24px color-mix(in srgb, var(--cx-glow) 70%, transparent);
+  }
+  & #app button:active:not(:disabled) {
+    scale: 0.96;
+  }
+  &
+    #app
+    button:not(.absolute, .fixed, .sticky, [role='switch']):is(
+      .crazy-lit,
+      .bg-primary,
+      .bg-secondary,
+      .bg-destructive,
+      .border
+    ) {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+  }
+  & #app button.crazy-lit {
+    color: #fff;
+    text-shadow:
+      0 0 3px #000,
+      0 0 4px #000a,
+      0 1px 5px #000;
+  }
+  & #app button.crazy-lit svg.lucide {
+    filter: drop-shadow(0 0 2px #000);
+  }
+  & #app button.crazy-lit:not(.bg-primary, .bg-secondary, .bg-destructive, .border) {
+    border-radius: 10px;
+  }
+
+  /* ----- Table ----- */
+  & #app tbody tr.bg-card {
+    background-color: color-mix(in srgb, var(--color-card) var(--cx-panel), transparent);
+  }
+  & #app thead th {
+    background-color: color-mix(in srgb, var(--color-muted) 40%, var(--color-card));
+  }
+  & #app tbody td.sticky {
+    background-color: inherit;
+  }
+  & #app tbody tr.group:hover {
+    background-color: color-mix(in srgb, var(--color-primary) 16%, var(--color-card));
+  }
+  & #app tbody tr.bg-selected {
+    background-color: color-mix(in srgb, var(--color-primary) 24%, var(--color-card));
+  }
+  & tbody tr.group {
+    animation: var(--cx-row) 0.6s cubic-bezier(0.2, 1.2, 0.4, 1) backwards;
+  }
+  & tbody tr.group:nth-child(3n) {
+    animation-delay: 0.07s;
+  }
+  & tbody tr.group:nth-child(4n) {
+    animation-delay: 0.15s;
+  }
+  & td div.bg-muted:has(> div.h-full) {
+    border-radius: 9px;
+  }
+  & td div.h-full {
+    --c: var(--color-stat-upload);
+    position: relative;
+    border-radius: 9px;
+  }
+  & td div.h-full.bg-stat-leecher {
+    --c: var(--color-stat-leecher);
+  }
+  & .crazy-blink {
+    animation: cx-blink 0.8s ease-out;
+  }
+  & #app span.h-1\.5.w-1\.5.rounded-full:not(.bg-muted-foreground\/60) {
+    color: var(--color-stat-upload);
+    animation: cx-dot 1.7s ease-out infinite;
+  }
+  & #app span.h-1\.5.w-1\.5.rounded-full.bg-stat-ratio {
+    color: var(--color-stat-ratio);
+  }
+
+  /* ----- Header and side columns ----- */
+  & header > div:has(> img) {
+    position: relative;
+  }
+  & header img + span {
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  & .app-rail nav button {
+    position: relative;
+    border-radius: 10px;
+  }
+  & #app .app-rail nav button.bg-muted {
+    color: #fff;
+    background: var(--cx-button), hsl(var(--cx-hue) 62% 28%);
+  }
+
+  /* ----- Windows, menus and fields ----- */
+  & #app [role='dialog'] .bg-card,
+  & #app .dm-wf-full {
+    background-color: var(--color-card) !important;
+  }
+  & #app [role='dialog'] > .bg-card {
+    border-color: color-mix(in srgb, var(--cx-glow) 60%, transparent);
+    box-shadow: 0 0 80px color-mix(in srgb, var(--cx-glow) 35%, transparent);
+    animation: var(--cx-window) 0.7s cubic-bezier(0.2, 1.2, 0.4, 1);
+  }
+  & #app .bg-popover {
+    border-radius: var(--cx-radius);
+    border-color: color-mix(in srgb, var(--cx-glow) 45%, transparent);
+    box-shadow: 0 10px 34px color-mix(in srgb, var(--cx-glow) 28%, #000a);
+    transform-origin: 50% 0;
+    animation: var(--cx-menu) 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+  }
+  & #app :is(input:not([type='range'], [type='checkbox'], [type='radio']), textarea, select):focus {
+    outline: none;
+    border: 1.5px solid transparent;
+    background:
+      linear-gradient(var(--color-background) 0 0) padding-box,
+      conic-gradient(
+          from var(--cx-a),
+          hsl(var(--cx-hue) 80% 32%) 0 240deg,
+          hsl(var(--cx-hue2) 95% 65%) 310deg,
+          #fff 360deg
+        )
+        border-box;
+    box-shadow: 0 0 20px color-mix(in srgb, var(--cx-glow) 55%, transparent);
+    animation: cx-around 1.6s linear infinite;
+  }
+  & input:is([type='checkbox'], [type='radio']):checked {
+    accent-color: var(--color-primary);
+    animation: cx-check 0.5s cubic-bezier(0.2, 1.7, 0.4, 1);
+  }
+
+  /* ----- Panels tilting under the pointer, flat for the same reason as in crazy.css ----- */
+  & .crazy-lean {
+    transition: transform 0.16s ease-out;
+    will-change: transform;
+  }
+  & .crazy-lean:has(.dm-wf-full) {
+    transform: none !important;
+    will-change: auto;
+  }
+}
+
+@keyframes cx-around {
+  to {
+    --cx-a: 360deg;
+  }
+}
+@keyframes cx-check {
+  from {
+    scale: 2.4;
+  }
+}
+@keyframes cx-blink {
+  from {
+    filter: brightness(1.8);
+  }
+}
+@keyframes cx-dot {
+  from {
+    box-shadow: 0 0 0 0 currentColor;
+  }
+  to {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+@keyframes cx-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+}
+@keyframes cx-window-in {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+@keyframes cx-menu-in {
+  from {
+    opacity: 0;
+    scale: 1 0;
+  }
+}
+
+html.crazy-still *,
+html.crazy-still *::before,
+html.crazy-still *::after {
+  animation: none !important;
+  transition: none !important;
+}
