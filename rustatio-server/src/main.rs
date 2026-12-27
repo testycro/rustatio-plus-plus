@@ -2,6 +2,7 @@
 #![allow(clippy::needless_for_each)]
 
 mod api;
+mod cli;
 mod services;
 mod util;
 
@@ -68,8 +69,17 @@ fn cors_layer() -> CorsLayer {
 /// Time left to the requests in progress once the server is stopping.
 const CLOSE_CONNECTIONS_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
 
+#[allow(clippy::print_stdout)]
+fn main() {
+    match cli::action(std::env::args().skip(1)) {
+        cli::Action::Version => println!("{}", cli::version()),
+        cli::Action::Help => println!("{}", cli::help()),
+        cli::Action::Run => serve(),
+    }
+}
+
 #[tokio::main]
-async fn main() {
+async fn serve() {
     tracing_log::LogTracer::init().expect("Failed to set logger");
 
     let data_dir = std::env::var("DATA_DIR").unwrap_or_else(|_| "/data".to_string());

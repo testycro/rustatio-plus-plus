@@ -271,6 +271,23 @@ AppImage (universal):
 chmod +x Rustatio_*.AppImage && ./Rustatio_*.AppImage
 ```
 
+### Standalone Binary (Self-Hosted)
+
+Each release includes the server as a single static binary for Linux, AMD64 (`x86_64`) and ARM64 (`aarch64`, such as a Raspberry Pi or an ARM NAS). It embeds the web UI and the admin daemon, and runs on any distribution without Docker or a glibc version requirement.
+
+```bash
+archive="rustatio-server-$(uname -m)-unknown-linux-musl.tar.gz"
+curl -fL -O "https://github.com/testycro/rustatio-plus-plus/releases/latest/download/$archive"
+curl -fL -O https://github.com/testycro/rustatio-plus-plus/releases/latest/download/SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+tar -xzf "$archive"
+mkdir -p data
+PORT=8080 DATA_DIR=./data ./rustatio-server
+# http://localhost:8080 (or http://<server-ip>:8080)
+```
+
+The server needs a writable data directory (`DATA_DIR`, `/data` by default). It reads the same variables as the Docker image (see the table below), for example `WATCH_DIR` for a watch folder (`/torrents` by default, used if it exists), `AUTH_TOKEN` or `DAEMON_ENABLED`. `./rustatio-server --version` shows the installed version and `--help` the main variables. For VPN routing, use the Docker setup below.
+
 ### Docker (Self-Hosted)
 
 Run Rustatio++ on a server, NAS, or any Docker-enabled system and access the web UI from any device on your network.
