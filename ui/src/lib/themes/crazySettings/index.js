@@ -7,6 +7,7 @@
  * - actions: [method of the running effects, label]
  */
 import earth from './earth.js';
+import electric from './electric.js';
 import fire from './fire.js';
 import galaxy from './galaxy.js';
 import ice from './ice.js';
@@ -22,6 +23,7 @@ export const CRAZY_SCHEMAS = {
   'crazy-fire': fire,
   'crazy-wind': wind,
   'crazy-ice': ice,
+  'crazy-electric': electric,
 };
 
 export const rowsOf = schema => schema.groups.flatMap(([, rows]) => rows);

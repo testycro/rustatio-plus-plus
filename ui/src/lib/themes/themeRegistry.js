@@ -77,6 +77,7 @@ export const THEME_CATEGORIES = {
       'crazy-fire',
       'crazy-wind',
       'crazy-ice',
+      'crazy-electric',
     ],
   },
   catppuccin: {
@@ -236,6 +237,16 @@ export const THEMES = {
     category: 'plus-plus',
     icon: 'snowflake',
     color: '#a5e4ff', // Ice
+    pair: 'plus-light',
+  },
+  'crazy-electric': {
+    id: 'crazy-electric',
+    name: 'Crazy Electric',
+    description: t('Under high voltage, with a hamster in its wheel'),
+    isDark: true,
+    category: 'plus-plus',
+    icon: 'cable',
+    color: '#4df0ff', // Neon
     pair: 'plus-light',
   },
   // Catppuccin themes

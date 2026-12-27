@@ -20,6 +20,7 @@
 @import './lib/themes/fire.css';
 @import './lib/themes/wind.css';
 @import './lib/themes/ice.css';
+@import './lib/themes/electric.css';
 
 html,
 body {

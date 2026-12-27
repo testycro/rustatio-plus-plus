@@ -1,0 +1,160 @@
+/* Crazy Electric theme: an interface under high voltage. The shared styles are in
+   crazyElements.css, the drawings in electricEffects.js */
+:root.crazy-electric,
+.crazy-electric {
+  color-scheme: dark;
+  --color-background: hsl(var(--cx-hue) 50% 4%);
+  --color-foreground: #eefcff;
+  --color-card: hsl(var(--cx-hue) 36% 7%);
+  --color-card-foreground: #eefcff;
+  --color-popover: hsl(var(--cx-hue) 38% 8%);
+  --color-popover-foreground: #eefcff;
+  --color-primary: hsl(var(--cx-hue) 100% 64%);
+  --color-primary-foreground: #00141a;
+  --color-secondary: hsl(var(--cx-hue) 34% 16%);
+  --color-secondary-foreground: #eefcff;
+  --color-muted: hsl(var(--cx-hue) 36% 14%);
+  --color-muted-foreground: hsl(var(--cx-hue) 28% 72%);
+  --color-accent: hsl(var(--cx-hue2) 45% 24%);
+  --color-accent-foreground: #ffffff;
+  --color-destructive: #ff6a88;
+  --color-destructive-foreground: #26000a;
+  --color-border: hsl(var(--cx-hue) 50% 24%);
+  --color-input: hsl(var(--cx-hue) 40% 18%);
+  --color-ring: hsl(var(--cx-hue) 100% 64%);
+  --color-stat-upload: #7dffb2;
+  --color-stat-download: #7fc8ff;
+  --color-stat-ratio: #ffe45c;
+  --color-stat-leecher: #ff9ad5;
+  --color-stat-danger: #ff6a88;
+}
+html.crazy-electric {
+  --cx-radius: 6px;
+  --cx-button-radius: 7px;
+  --cx-saturation: 60%;
+  --cx-glow: hsl(var(--cx-hue) 100% 60%);
+  --cx-card: repeating-linear-gradient(
+    0deg,
+    transparent 0 3px,
+    hsl(var(--cx-hue) 100% 70% / 0.022) 3px 4px
+  );
+  --cx-card-shadow:
+    inset 0 0 0 1px hsl(var(--cx-hue) 100% 60% / 0.28),
+    0 0 18px -4px hsl(var(--cx-hue) 100% 55% / 0.5);
+  --cx-button: linear-gradient(#000000c4 0 0);
+  --cx-button-shadow:
+    inset 0 0 0 1.4px hsl(var(--cx-hue) 100% 60%),
+    inset 0 0 11px hsl(var(--cx-hue) 100% 55% / 0.45), 0 0 9px hsl(var(--cx-hue) 100% 55% / 0.35);
+  --cx-window: cz-screen;
+  --cx-menu: cz-screen;
+  --cx-row: cz-scan;
+}
+html.crazy-electric #app button.bg-primary {
+  --cx-hue: var(--cx-hue2);
+}
+/* A battery: cells that fill up, a spark at the contact */
+html.crazy-electric td div.bg-muted:has(> div.h-full) {
+  border-radius: 2px;
+  background: hsl(var(--cx-hue) 60% 6%);
+  box-shadow: 0 0 0 1px hsl(var(--cx-hue) 80% 50% / 0.55);
+}
+html.crazy-electric td div.h-full {
+  border-radius: 2px;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 4px, #000c 4px 5.5px),
+    linear-gradient(90deg, transparent 20%, #fffc 50%, transparent 80%) 0 0 / 45px 100%,
+    linear-gradient(90deg, hsl(var(--cx-hue) 100% 45%), var(--c));
+  box-shadow: 0 0 9px var(--c);
+  animation: cz-charge 1.1s linear infinite;
+}
+@keyframes cz-charge {
+  to {
+    background-position:
+      0 0,
+      45px 0,
+      0 0;
+  }
+}
+html.crazy-electric td div.h-full::after {
+  content: '';
+  position: absolute;
+  right: -6px;
+  top: 50%;
+  width: 11px;
+  height: 17px;
+  margin-top: -8.5px;
+  background: #fff;
+  clip-path: polygon(58% 0, 8% 56%, 44% 56%, 32% 100%, 94% 38%, 56% 38%);
+  filter: drop-shadow(0 0 4px var(--c));
+  animation: cz-buzz 0.9s steps(3) infinite;
+}
+@keyframes cz-buzz {
+  33% {
+    translate: 1px -1px;
+    rotate: 7deg;
+  }
+  66% {
+    translate: -1px 1px;
+    rotate: -6deg;
+  }
+}
+html.crazy-electric header > div > img {
+  filter: drop-shadow(0 0 5px hsl(var(--cx-hue) 100% 60%));
+  animation: cz-buzz 1.3s steps(3) infinite;
+}
+html.crazy-electric header img + span {
+  background-image: linear-gradient(
+    90deg,
+    hsl(var(--cx-hue) 100% 72%),
+    #fff,
+    hsl(var(--cx-hue2) 100% 78%)
+  );
+  filter: drop-shadow(0 0 6px hsl(var(--cx-hue) 100% 60% / 0.85));
+}
+html.crazy-electric #app .app-rail nav button.bg-muted {
+  box-shadow: var(--cx-button-shadow);
+}
+html.crazy-electric #app :is(h1, h2, h3) {
+  text-shadow: 0 0 9px hsl(var(--cx-hue) 100% 60% / 0.8);
+}
+@keyframes cz-scan {
+  0% {
+    opacity: 0;
+    transform: translateX(-14px) skewX(-30deg);
+    filter: brightness(3) hue-rotate(60deg);
+  }
+  40% {
+    opacity: 1;
+    transform: translateX(6px) skewX(12deg);
+  }
+}
+/* An old screen being switched on */
+@keyframes cz-screen {
+  0% {
+    opacity: 0;
+    transform: scale(0.02, 0.006);
+    filter: brightness(4);
+  }
+  42% {
+    opacity: 1;
+    transform: scale(1, 0.008);
+    filter: brightness(3);
+  }
+}
+html.crazy-electric .crazy-blink {
+  animation: cz-glitch 0.45s ease-out;
+}
+@keyframes cz-glitch {
+  0% {
+    text-shadow:
+      -3px 0 hsl(var(--cx-hue) 100% 60%),
+      3px 0 hsl(var(--cx-hue2) 100% 65%);
+    translate: 2px 0;
+  }
+  50% {
+    text-shadow:
+      2px 0 hsl(var(--cx-hue) 100% 60%),
+      -2px 0 hsl(var(--cx-hue2) 100% 65%);
+    translate: -1px 0;
+  }
+}

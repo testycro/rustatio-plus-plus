@@ -1,5 +1,6 @@
 <script>
   import {
+    Cable,
     Castle,
     CloudMoon,
     Coffee,
@@ -43,6 +44,7 @@
     waves: Waves,
     wind: Wind,
     snowflake: Snowflake,
+    cable: Cable,
   };
 
   let info = $derived(THEMES[theme]);
