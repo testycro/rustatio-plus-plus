@@ -126,7 +126,7 @@ export function startElectricEffects(settings) {
     const light = power => {
       if (now - lastFlash < 1) return;
       lastFlash = now;
-      flash = Math.max(flash, Math.min(1, power) * settings.flash);
+      flash = Math.max(flash, Math.min(1, power));
     };
     const edge = (box, x, y) => [clamp(x, box.left, box.right), clamp(y, box.top, box.bottom)];
     const strike = (x, y, power = 1) => {
@@ -312,7 +312,7 @@ export function startElectricEffects(settings) {
       uniforms: () => ({
         circuit: settings.circuit,
         plasma: settings.plasma,
-        flash,
+        flash: (flash * settings.flash) / 0.3,
         traffic: kit.rate,
       }),
       onPress(x, y, target) {

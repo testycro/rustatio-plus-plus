@@ -16,7 +16,7 @@ export default {
       [
         ['circuit', t('Circuit'), 1, 0, 3, 0.1, '×'],
         ['plasma', t('Plasma clouds'), 1, 0, 3, 0.1, '×'],
-        ['flash', t('Glow of the lightning'), 0.4, 0, 1, 0.05, 'ratio'],
+        ['flash', t('Glow of the lightning'), 0.3, 0, 1, 0.05, 'ratio'],
       ],
     ],
     [
@@ -56,7 +56,7 @@ export default {
         light: 0.3,
       },
     ],
-    [t('Thunderstorm'), { hue: 226, hue2: 52, circuit: 0.2, plasma: 2.4, flash: 0.7, click: 1.6 }],
+    [t('Thunderstorm'), { hue: 226, hue2: 52, circuit: 0.2, plasma: 2.4, flash: 0.6, click: 1.6 }],
     [t('Neon'), { hue: 318, hue2: 186, light: 0.8, circuit: 1.4 }],
     [t('Mainframe'), { hue: 132, hue2: 96, plasma: 0.3, circuit: 2.2, traffic: 4 }],
     [
@@ -66,7 +66,7 @@ export default {
         light: 1.1,
         circuit: 2.4,
         plasma: 2.2,
-        flash: 0.7,
+        flash: 0.6,
         fill: 2.4,
         grow: 0.16,
         click: 2.6,

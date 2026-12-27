@@ -16,7 +16,7 @@ export default {
       [
         ['cracks', t('Cracks in the ice'), 0.6, 0, 1, 0.05, 'ratio'],
         ['aurora', t('Northern lights'), 1, 0, 3, 0.1, '×'],
-        ['snow', t('Snowflakes'), 60, 0, 400, 10, ''],
+        ['snow', t('Snowflakes'), 260, 0, 600, 10, ''],
         ['heap', t('Depth of the snow'), 24, 0, 140, 2, ' px'],
         ['frost', t('Frost on the window'), 0.3, 0, 1.5, 0.05, 'ratio'],
         ['melt', t('Warmth of the pointer'), 130, 0, 400, 10, ' px'],
@@ -56,10 +56,10 @@ export default {
         cracks: 0.4,
       },
     ],
-    [t('Polar night'), { hue: 224, hue2: 144, light: 0.15, aurora: 2.6, snow: 30 }],
+    [t('Polar night'), { hue: 224, hue2: 144, light: 0.15, aurora: 2.6, snow: 80 }],
     [
       t('Blizzard'),
-      { hue: 206, hue2: 200, light: 1, aurora: 0.2, snow: 380, heap: 80, frost: 1.1 },
+      { hue: 206, hue2: 200, light: 1, aurora: 0.2, snow: 560, heap: 80, frost: 1.1 },
     ],
     [t('Strawberry sorbet'), { hue: 336, hue2: 28, light: 0.9, aurora: 1.4, heap: 40 }],
     [
@@ -69,7 +69,7 @@ export default {
         light: 1,
         cracks: 1,
         aurora: 2.6,
-        snow: 340,
+        snow: 520,
         heap: 100,
         frost: 1.2,
         melt: 240,

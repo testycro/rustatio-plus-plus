@@ -14,7 +14,7 @@ export default {
     [
       t('Sky'),
       [
-        ['speed', t('Strength of the wind'), 1, 0, 6, 0.1, '×'],
+        ['speed', t('Strength of the wind'), 3.6, 0, 6, 0.1, '×'],
         ['clouds', t('Clouds'), 0.6, 0, 1, 0.05, 'ratio'],
         ['lines', t('Lines of the gusts'), 7, 0, 40, 1, ''],
         ['leaves', t('Leaves and seeds'), 18, 0, 140, 2, ''],
@@ -56,7 +56,7 @@ export default {
         light: 0.5,
       },
     ],
-    [t('Sunset'), { hue: 330, hue2: 28, light: 0.9, clouds: 0.7 }],
+    [t('Sunset'), { hue: 330, hue2: 28, light: 0.9, speed: 1.6 }],
     [t('Autumn'), { hue: 24, hue2: 44, light: 0.6, leaves: 90, speed: 1.4 }],
     [
       t('Hurricane'),

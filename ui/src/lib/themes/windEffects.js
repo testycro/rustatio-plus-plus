@@ -296,7 +296,7 @@ export function startWindEffects(settings) {
     return {
       fragment: SKY,
       scale: 0.5,
-      uniforms: () => ({ speed: settings.speed, clouds: settings.clouds }),
+      uniforms: () => ({ speed: settings.speed, clouds: settings.clouds * 1.5 }),
       styles: () => ({ sway: settings.sway }),
       onPress: (x, y, target) => twist(x, y, target.closest?.('button') ? 1 : 0.7),
       onMove(x, y) {
