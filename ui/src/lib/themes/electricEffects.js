@@ -1,40 +1,123 @@
 /**
- * Effects of the Crazy Electric theme. Current runs in a circuit behind the interface, the pointer
- * is a Tesla coil, and a hamster produces the electricity. Flashes are soft and never close
- * together. The styles are in electric.css. Loaded by themeStore only while the theme is selected.
+ * Effects of the Crazy Electric theme. An atom glows behind the interface: threads of plasma leave
+ * its nucleus for the whole screen, and electrons are in orbit around it. The pointer is a Tesla coil, and a
+ * hamster produces the electricity. Flashes are soft and never close together. The styles are in electric.css. Loaded by themeStore only while the theme is selected.
  */
 import { between, clamp, startElement } from './crazyElement.js';
 
-const CIRCUIT = `
-uniform float circuit, plasma, flash, traffic;
-float wire(vec2 p, float lane, out float along) {
-  vec2 cell = floor(p), f = fract(p) - .5;
-  float turn = hash(cell + lane);
-  along = 0.;
-  float d;
-  if (turn < .36) { d = abs(f.y); along = p.x; }
-  else if (turn < .6) { d = abs(f.x); along = p.y; }
-  else if (turn < .8) { d = f.x + f.y > 0. ? max(abs(f.x + f.y - .5) * .7, 0.) : abs(f.x + f.y + .5) * .7; along = f.x - f.y + cell.x; }
-  else { d = min(abs(length(f) - .17), 9.); along = 0.; }
-  return d;
-}
+const PLASMA_ATOM = `
+uniform float plasma, flash, atom, reach, threads, force, electrons, spin;
+const float TAU = 6.28318;
+mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+float wrap(float a) { return mod(a + 3.14159, TAU) - 3.14159; }
 vec3 picture(vec2 s, vec2 p, float shock, float near) {
-  vec3 c = c1 * .035 + c2 * .02 * (1. - p.y);
+  float wide = res.x / res.y, R = atom * (1. + view * .22);
+  vec2 q = p - vec2(wide * (.58 - view * .1), .5 + .012 * sin(t * .7));
+  float r = length(q), a = atan(q.y, q.x), on = .55 + light * .9;
+
+  // The room: a faint mist, lit from the middle
   float cloud = fbm(p * 2.1 + vec2(t * .05, -t * .03) + fbm(p * 3. - t * .06));
   float veins = pow(1. - abs(cloud * 2. - 1.), 14.);
-  c += mix(c2, c1, cloud) * (cloud * cloud * .28 + veins * .75) * plasma * (.35 + light * .8 + awake * .3);
-  vec2 q = p + vec2(0., view * 1.6);
-  for (int i = 0; i < 2; i++) {
-    float f = float(i), along;
-    float d = wire(q * (11. + f * 9.) + f * 3.3, f * 7., along);
-    float line = smoothstep(.055, .02, d), halo = exp(-d * 13.);
-    float who = hash(floor(q * (11. + f * 9.) + f * 3.3).yx * vec2(1., 0.) + f);
-    float beat = fract(along * .21 - t * (.35 + traffic * 1.4) * (.5 + who) + who * 9.);
-    float pulse = smoothstep(.86, 1., beat);
-    float on = .16 + light * .22 + near * 1.1 + shock * 1.9 + awake * .15;
-    c += (c1 * (line * on + halo * pulse * .8) + vec3(1.) * line * pulse * 1.1) * circuit * (1. - f * .55);
+  vec3 c = c1 * .03 + c2 * .025 * (1. - p.y);
+  c += mix(c2, c1, cloud) * (cloud * cloud * .2 + veins * .28) * plasma * on * (.5 + awake * .3);
+  c += (mix(c2, c1, .4) * exp(-r * 2.6) * .26 + mix(c1, vec3(1.), .3) * exp(-r * r / (R * R) * 14.) * .55) * force * on;
+
+  // The pointer, as seen from the nucleus: some of the threads run to it
+  vec2 at = ptr / res.y - (p - q);
+  float goal = length(at), aim = atan(at.y, at.x), pull = step(goal, 4.);
+
+  // ----- The threads, all over the screen -----
+  vec3 lit = vec3(0.);
+  for (int i = 0; i < 20; i++) {
+    float f = float(i);
+    if (f >= threads) break;
+    float who = hash(vec2(f, 3.1)), held = pull * step(who, .3);
+    // Each sweeps the screen at its own pace
+    float to = f / threads * TAU + (noise(vec2(t * .13 + f * 9., f)) - .5) * 1.9;
+    float end = reach * (.7 + .3 * noise(vec2(t * .2 + f * 5., 7.)));
+    to = mix(to, aim, held);
+    end = mix(end, min(goal, reach), held);
+    float u = r / end;
+    if (u > 1.2) continue;
+    // A slow bend, then jolts; those that hold the pointer straighten up as they reach it
+    float loose = smoothstep(0., .12, r) * mix(1., clamp((1. - u) * 3., 0., 1.), held);
+    float bend = (noise(vec2(r * 2.6 - t * .5, f * 7. + t * .3)) - .5) * 1.1 * loose;
+    float off = wrap(a - to - bend) * r;
+    if (abs(off) > .55) continue;
+    off += ((noise(vec2(r * 17. - t * 2.2, f * 3.)) - .5) * .06 + (noise(vec2(r * 52. - t * 5., f * 5.)) - .5) * .02) * loose;
+    float d = abs(off);
+    // Two branches leave it on the way, on either side, thinner
+    float r1 = .16 + .22 * who, r2 = r1 + .2 + .2 * hash(vec2(f, 5.5));
+    float b1 = max(0., r - r1), b2 = max(0., r - r2), other = 1. - held;
+    float jolt = (noise(vec2(r * 24. - t * 2.6, f * 17.)) - .5) * .07;
+    float d1 = abs(off - b1 * (.32 + .3 * who) + jolt * smoothstep(0., .1, b1)) + step(b1, 0.) + held;
+    float d2 = abs(off + b2 * (.5 - .3 * who) - jolt * smoothstep(0., .1, b2)) + step(b2, 0.) + held;
+    float beat = .7 + .3 * noise(vec2(t * 7., f * 11.));
+    float tail = smoothstep(1.02, .75, u), mist = smoothstep(1.2, .6, u);
+    if (held > 0.) { tail = smoothstep(1.02, .98, u); mist = tail; }
+    vec3 tone = mix(c1, c2, smoothstep(.05, .75, r) * .8 + .2 * who);
+    float glow = .0042 / (d + .0045) + .5 * .0026 / (d1 + .004) + .5 * .0026 / (d2 + .004);
+    float heart = smoothstep(.0052, .001, d) + .6 * smoothstep(.0032, .0006, min(d1, d2));
+    lit += (tone * (glow * tail + exp(-d * 24.) * .3 * mist) + vec3(1.) * heart * tail) * beat * (1. + held * .3);
   }
-  c += c1 * near * .1;
+  // Where they touch the pointer
+  float touch = dot(q - at, q - at);
+  lit += mix(c2, vec3(1.), .4) * (exp(-touch * 9000.) + exp(-touch * 420.) * .4) * pull * step(goal, reach) * step(.5, threads);
+  c += lit * force * on * (.85 + awake * .4 + shock * .8);
+
+  // ----- The nucleus -----
+  float core = R * .085, front = -9.;
+  vec3 grain = vec3(0.);
+  for (int i = 0; i < 9; i++) {
+    float f = float(i), h = 1. - (f + .5) / 4.5, g = f * 2.4;
+    vec3 o = vec3(sqrt(1. - h * h) * vec2(cos(g), sin(g)), h) * 1.35;
+    o.xz = turn(t * .6) * o.xz;
+    o.xy = turn(t * .37) * o.xy;
+    vec2 e = q / core - o.xy;
+    float m = 1. - dot(e, e);
+    if (m > 0. && o.z + sqrt(m) > front) {
+      front = o.z + sqrt(m);
+      float shade = .3 + .7 * max(0., dot(vec3(e, sqrt(m)), vec3(-.45, -.6, .66)));
+      grain = mix(mod(f, 2.) < .5 ? c1 : c2, vec3(1.), .25 + .5 * pow(shade, 6.)) * shade * 1.15;
+    }
+  }
+  if (front > -9.) c = grain * (.8 + .3 * on);
+
+  // ----- The electrons -----
+  for (int i = 0; i < 12; i++) {
+    float f = float(i);
+    if (f >= electrons) break;
+    float who = hash(vec2(f, 8.3));
+    // Orbits fan out around the nucleus, seen more or less from the side, and slowly turn
+    mat2 lean_ = turn(f * 3.14159 / electrons + .35 + .16 * sin(t * .11 + f) + t * .02);
+    vec2 size = R * vec2(1.32 + .5 * who, .34 + .3 * hash(vec2(f, 2.7)));
+    vec2 o = lean_ * q, e = o / size;
+    float l = length(e) + .0001, d = abs(l - 1.) * l / length(e / size);
+    float where_ = atan(e.y, e.x);
+    float way = mod(f, 2.) < .5 ? 1. : -1.;
+    float now = way * (spin * (.75 + .25 * mod(f, 4.)) + f * 2.4);
+    vec2 spot = size * vec2(cos(now), sin(now));
+    float behind = mod(way * (now - where_), TAU);
+    // Half of the orbit is further away
+    float hidden = .45 * smoothstep(size.y * .3, -size.y * .3, o.y);
+    float path = smoothstep(.0034, .0006, d) * .38 + exp(-d * 110.) * .12;
+    float trail = exp(-behind * 1.9) * (smoothstep(.0058, .001, d) + exp(-d * 60.) * .65 * smoothstep(0., .16, behind));
+    vec3 tone = mod(f, 2.) < .5 ? c1 : c2;
+    c += (tone * path + mix(tone, vec3(1.), .35 * exp(-behind * 3.)) * trail) * on * (1. - hidden);
+    vec2 to = o - spot;
+    float far = dot(to, to) / (R * R);
+    c += (mix(tone, vec3(1.), .85) * smoothstep(.0019, .0008, far) + tone * (exp(-far * 170.) + exp(-far * 26.) * .3)) * on * (1. - .35 * smoothstep(size.y * .3, -size.y * .3, spot.y));
+    // Now and then a spark jumps from the nucleus to the electron
+    float jump = smoothstep(.7, .82, noise(vec2(t * 1.3, f * 13.)));
+    vec2 dir = spot / length(spot);
+    float gap = length(spot) - core, along = dot(o, dir) - core;
+    if (jump > 0. && gap > 0. && along > 0. && along < gap) {
+      float k = along / gap;
+      float side = dot(o, vec2(-dir.y, dir.x)) + (noise(vec2(along * 60. - t * 9., f + floor(t * 14.))) - .5) * .05 * k * (1. - k) * 4.;
+      c += (mix(tone, vec3(1.), .6) * smoothstep(.003, .0006, abs(side)) + tone * exp(-abs(side) * 120.) * .5) * jump * force * on;
+    }
+  }
+  c += c1 * near * .07 + mix(c1, c2, cloud) * shock * .14;
   c += mix(c2, vec3(1.), .5) * flash * (.12 + cloud * .5);
   return c / (1. + max(vec3(0.), c - .7));
 }`;
@@ -48,6 +131,7 @@ export function startElectricEffects(settings) {
       wires = [],
       rings = [];
     let flash = 0,
+      spin = 1,
       lastFlash = -9,
       now = 0,
       targets = [],
@@ -307,13 +391,17 @@ export function startElectricEffects(settings) {
     };
 
     return {
-      fragment: CIRCUIT,
+      fragment: PLASMA_ATOM,
       scale: 0.7,
       uniforms: () => ({
-        circuit: settings.circuit,
         plasma: settings.plasma,
+        atom: settings.atom,
+        reach: settings.span,
+        threads: settings.threads,
+        force: settings.force,
+        electrons: settings.electrons,
+        spin,
         flash: (flash * settings.flash) / 0.3,
-        traffic: kit.rate,
       }),
       onPress(x, y, target) {
         if (settings.hamster && Math.hypot(x - pet.x, y - pet.y) < 28 * settings.hamster)
@@ -400,6 +488,10 @@ export function startElectricEffects(settings) {
       paint(g, dt, t) {
         now = t;
         flash = Math.max(0, flash - dt * 2.4);
+        // The uploads and the clicks hurry the electrons. All of them are back at their place
+        // after four turns
+        spin =
+          (spin + dt * settings.orbit * (0.9 + kit.rate * 0.9 + kit.boost * 2.5)) % (8 * Math.PI);
         targetTimer -= dt;
         if (targetTimer < 0) {
           targetTimer = 0.5;
