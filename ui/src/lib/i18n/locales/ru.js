@@ -1251,6 +1251,7 @@ export default {
   latest: 'последняя',
   'Slate and bright yellow': 'Графит и ярко-жёлтый',
   'Everything turned up to the max, in 3D': 'Все эффекты на максимум, в 3D',
+  'A living galaxy, with cosmic buttons': 'Живая галактика и космические кнопки',
   'Ivory, ink and yellow': 'Слоновая кость, чернила и жёлтый',
   'Edit trackers': 'Изменить трекеры',
   'Enter at least one tracker URL.': 'Введите хотя бы один URL трекера.',

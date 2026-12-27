@@ -1275,6 +1275,7 @@ export default {
   latest: 'neueste',
   'Slate and bright yellow': 'Schiefer und leuchtendes Gelb',
   'Everything turned up to the max, in 3D': 'Alle Effekte voll aufgedreht, in 3D',
+  'A living galaxy, with cosmic buttons': 'Eine lebendige Galaxie mit kosmischen Buttons',
   'Ivory, ink and yellow': 'Elfenbein, Tinte und Gelb',
   'Edit trackers': 'Tracker bearbeiten',
   'Enter at least one tracker URL.': 'Gib mindestens eine Tracker-URL ein.',

@@ -1272,6 +1272,7 @@ export default {
   latest: 'última',
   'Slate and bright yellow': 'Pizarra y amarillo vivo',
   'Everything turned up to the max, in 3D': 'Todos los efectos al máximo, en 3D',
+  'A living galaxy, with cosmic buttons': 'Una galaxia viva con botones cósmicos',
   'Ivory, ink and yellow': 'Marfil, tinta y amarillo',
   'Edit trackers': 'Editar trackers',
   'Enter at least one tracker URL.': 'Introduce al menos una URL de tracker.',

@@ -1273,6 +1273,7 @@ export default {
   latest: 'dernière',
   'Slate and bright yellow': 'Ardoise et jaune vif',
   'Everything turned up to the max, in 3D': 'Tous les effets à fond, en 3D',
+  'A living galaxy, with cosmic buttons': 'Une galaxie vivante et des boutons cosmiques',
   'Ivory, ink and yellow': 'Ivoire, encre et jaune',
   'Edit trackers': 'Modifier les trackers',
   'Enter at least one tracker URL.': 'Saisissez au moins une URL de tracker.',

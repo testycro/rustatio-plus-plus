@@ -67,7 +67,7 @@ export const THEME_CATEGORIES = {
   },
   'plus-plus': {
     name: 'Plus Plus',
-    themes: ['plus-dark', 'plus-light', 'crazy-plus'],
+    themes: ['plus-dark', 'plus-light', 'crazy-plus', 'crazy-galaxy'],
   },
   catppuccin: {
     name: 'Catppuccin',
@@ -166,6 +166,16 @@ export const THEMES = {
     category: 'plus-plus',
     icon: 'zap',
     color: '#ff5fd2', // Pink, to stand out in the list
+    pair: 'plus-light',
+  },
+  'crazy-galaxy': {
+    id: 'crazy-galaxy',
+    name: 'Crazy Galaxy',
+    description: t('A living galaxy, with cosmic buttons'),
+    isDark: true,
+    category: 'plus-plus',
+    icon: 'orbit',
+    color: '#7a6bff', // Violet
     pair: 'plus-light',
   },
   // Catppuccin themes

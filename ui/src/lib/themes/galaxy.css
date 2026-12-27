@@ -1,0 +1,598 @@
+/* Crazy Galaxy theme: the whole interface is a "cosmic button". Asleep it is nearly black, awake it
+   lights up in violet, with a spark running along its edge and a galaxy turning inside
+   (see galaxyEffects.js for the canvas layers and the settings) */
+@property --cg-a {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@property --cg-on {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+:root.crazy-galaxy,
+.crazy-galaxy {
+  color-scheme: dark;
+  /* Settings, overwritten by galaxyEffects.js */
+  --cg-hue: 245;
+  --cg-hue2: 315;
+  --cg-spark: 2.4s;
+  --cg-spark-w: 1.5px;
+  --cg-grow: 0.1;
+  --cg-glow: 1;
+  --cg-panel: 90%;
+  --cg-sheen: 1;
+
+  --color-background: hsl(var(--cg-hue) 70% 5%);
+  --color-foreground: #f1efff;
+  --color-card: hsl(var(--cg-hue) 48% 9%);
+  --color-card-foreground: #f1efff;
+  --color-popover: hsl(var(--cg-hue) 52% 10%);
+  --color-popover-foreground: #f1efff;
+  --color-primary: hsl(var(--cg-hue) 97% 79%);
+  --color-primary-foreground: #0a0620;
+  --color-secondary: hsl(var(--cg-hue) 38% 17%);
+  --color-secondary-foreground: #f1efff;
+  --color-muted: hsl(var(--cg-hue) 40% 16%);
+  --color-muted-foreground: hsl(var(--cg-hue) 32% 76%);
+  --color-accent: hsl(var(--cg-hue) 52% 24%);
+  --color-accent-foreground: #ffffff;
+  --color-destructive: #ff5d7e;
+  --color-destructive-foreground: #1c0310;
+  --color-border: hsl(var(--cg-hue) 40% 27%);
+  --color-input: hsl(var(--cg-hue) 36% 22%);
+  --color-ring: hsl(var(--cg-hue) 97% 79%);
+  --color-stat-upload: #6dffc8;
+  --color-stat-download: #6fd3ff;
+  --color-stat-ratio: #ffd76a;
+  --color-stat-leecher: #ff8ac4;
+  --color-stat-danger: #ff5d7e;
+
+  --shadow-lg: 0 10px 40px hsl(var(--cg-hue) 97% 30% / 0.35);
+  --shadow-xl: 0 18px 60px hsl(var(--cg-hue) 97% 30% / 0.4);
+  --shadow-2xl: 0 26px 90px hsl(var(--cg-hue) 97% 40% / 0.45);
+}
+
+html.crazy-galaxy body {
+  background: var(--color-background);
+  isolation: isolate;
+}
+html.crazy-galaxy #app .bg-background {
+  background: transparent !important;
+}
+/* A dark edge keeps the text readable over the stars */
+html.crazy-galaxy #app {
+  text-shadow:
+    0 0 2px #05030f,
+    0 0 5px #05030f;
+}
+html.crazy-galaxy #app :is(input, select, textarea, header img + span) {
+  text-shadow: none;
+}
+#cg-back,
+#cg-front {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+}
+#cg-back {
+  z-index: -1;
+}
+#cg-front {
+  z-index: 9999;
+}
+
+@keyframes cg-spin {
+  to {
+    --cg-a: 360deg;
+  }
+}
+
+/* ----- Panels: dark glass, lit from the lower right corner like the button ----- */
+html.crazy-galaxy #app :is(.bg-card:not(th, td, tr), .app-rail) {
+  background-color: color-mix(in srgb, var(--color-card) var(--cg-panel), transparent);
+  background-image: radial-gradient(
+    120% 120% at 118% 122%,
+    hsl(var(--cg-hue) 97% 72% / calc(0.3 * var(--cg-sheen))),
+    transparent 46%
+  );
+}
+html.crazy-galaxy #app :is(header, footer).bg-card,
+html.crazy-galaxy #app .app-rail {
+  background-image: linear-gradient(
+    115deg,
+    transparent 55%,
+    hsl(var(--cg-hue) 97% 65% / calc(0.16 * var(--cg-sheen)))
+  );
+}
+html.crazy-galaxy #app .bg-card.border {
+  border-radius: 14px;
+  box-shadow:
+    inset 0 1px 0 hsl(var(--cg-hue) 97% 80% / 0.28),
+    0 0 26px -8px hsl(var(--cg-hue) 97% 61% / calc(0.55 * var(--cg-glow)));
+}
+
+/* ----- The cosmic button ----- */
+html.crazy-galaxy
+  #app
+  button:is(.bg-primary, .bg-secondary, .bg-destructive, .border:not(.border-transparent)):not(
+    [role='switch']
+  ) {
+  --cg-rest: 0;
+  --cg-on: var(--cg-rest);
+  color: hsl(var(--cg-hue) calc(var(--cg-on) * 60%) calc(80% + var(--cg-on) * 18%));
+  background:
+    radial-gradient(
+        120% 120% at 126% 126%,
+        hsl(var(--cg-hue) 97% 96% / calc(var(--cg-on) * 0.85 * var(--cg-sheen))) 34%,
+        transparent 50%
+      )
+      calc(60px - var(--cg-on) * 60px) 0 / 100% 100% no-repeat,
+    radial-gradient(
+        120% 120% at 120% 120%,
+        hsl(var(--cg-hue) 97% 66% / calc(var(--cg-on) * var(--cg-sheen))) 26%,
+        transparent 72%
+      )
+      calc(60px - var(--cg-on) * 60px) 0 / 100% 100% no-repeat,
+    hsl(var(--cg-hue) calc(18% + var(--cg-on) * 80%) calc(15% - var(--cg-on) * 7%));
+  border-color: transparent;
+  border-radius: 1.1rem;
+  box-shadow:
+    0 0 calc(var(--cg-on) * var(--cg-glow) * 2.4rem) calc(var(--cg-on) * var(--cg-glow) * 0.5rem)
+      hsl(var(--cg-hue) 97% 61% / 0.5),
+    inset 0 1px 0 hsl(var(--cg-hue) calc(20% + var(--cg-on) * 77%) calc(34% + var(--cg-on) * 44%)),
+    inset 0 -1px 0 hsl(var(--cg-hue) 97% calc(var(--cg-on) * 12%));
+  transition:
+    --cg-on 0.25s,
+    scale 0.25s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+html.crazy-galaxy #app button.bg-primary {
+  --cg-rest: 0.5;
+}
+html.crazy-galaxy #app button.bg-destructive {
+  --cg-hue: 346;
+  --cg-rest: 0.4;
+}
+html.crazy-galaxy
+  #app
+  button:is(.bg-primary, .bg-secondary, .bg-destructive, .border:not(.border-transparent)):not(
+    :disabled,
+    [role='switch']
+  ):is(:hover, :focus-visible) {
+  --cg-on: 1;
+  scale: calc(1 + var(--cg-grow));
+  z-index: 3;
+}
+html.crazy-galaxy #app button:active:not(:disabled) {
+  scale: 0.97;
+}
+/* Any button can hold a galaxy: its stars go under the label */
+html.crazy-galaxy
+  #app
+  button:not(.absolute, .fixed, .sticky, [role='switch']):is(
+    .cg-lit,
+    .bg-primary,
+    .bg-secondary,
+    .bg-destructive,
+    .border
+  ) {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+html.crazy-galaxy #app button.cg-lit:not(.bg-primary, .bg-secondary, .bg-destructive, .border) {
+  border-radius: 9px;
+  color: #fff;
+  background-color: hsl(var(--cg-hue) 97% 9% / 0.85);
+  background-image: radial-gradient(
+    120% 120% at 120% 120%,
+    hsl(var(--cg-hue) 97% 68% / calc(0.9 * var(--cg-sheen))) 20%,
+    transparent 70%
+  );
+  box-shadow: 0 0 calc(18px * var(--cg-glow)) hsl(var(--cg-hue) 97% 61% / 0.55);
+}
+
+/* The spark that runs along the edge */
+html.crazy-galaxy
+  #app
+  button:is(
+    .cg-lit,
+    .bg-primary,
+    .bg-secondary,
+    .bg-destructive,
+    .border:not(.border-transparent)
+  ):not(.absolute, .fixed, .sticky, [role='switch'])::before,
+html.crazy-galaxy #app .app-rail nav button.bg-muted::before,
+#cg-frame {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: var(--cg-spark-w);
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--cg-a),
+    transparent 0 290deg,
+    hsl(var(--cg-hue) 97% 75%) 330deg,
+    #fff 360deg
+  );
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  pointer-events: none;
+  animation: cg-spin var(--cg-spark) linear infinite;
+}
+html.crazy-galaxy #app button:disabled::before {
+  opacity: 0;
+}
+
+/* The galaxy inside the lit button: same construction as the original */
+.cg-galaxy {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  animation: cg-fade 0.25s;
+}
+@keyframes cg-fade {
+  from {
+    opacity: 0;
+  }
+}
+.cg-galaxy > span {
+  position: absolute;
+  width: 200%;
+  aspect-ratio: 1;
+  top: 50%;
+  left: 50%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%) rotateX(-24deg) rotateY(-30deg) rotateX(68deg);
+  transform-style: preserve-3d;
+}
+.cg-galaxy i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--s) * 1px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fff;
+  opacity: var(--o);
+  animation: cg-orbit calc(var(--t) * 1s) calc(var(--t) * var(--d) * -1s) linear infinite;
+}
+@keyframes cg-orbit {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg) translateY(calc(var(--r) * 1px));
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg) translateY(calc(var(--r) * 1px));
+  }
+}
+
+/* ----- Table ----- */
+html.crazy-galaxy #app tbody tr.bg-card {
+  background-color: color-mix(in srgb, var(--color-card) var(--cg-panel), transparent);
+}
+html.crazy-galaxy #app thead th {
+  background-color: color-mix(in srgb, var(--color-card) 95%, transparent);
+}
+html.crazy-galaxy #app tbody td.sticky {
+  background-color: inherit;
+}
+html.crazy-galaxy #app tbody tr.group:hover {
+  background-color: hsl(var(--cg-hue) 80% 15% / 0.86);
+}
+html.crazy-galaxy #app tbody tr.group:hover td:not(.sticky) {
+  background-image: radial-gradient(
+    340px at var(--mx, -999px) var(--my, -999px),
+    hsl(var(--cg-hue) 97% 68% / 0.34),
+    transparent
+  );
+  background-attachment: fixed;
+}
+html.crazy-galaxy #app tbody tr.bg-selected td {
+  background-image: linear-gradient(
+    100deg,
+    hsl(var(--cg-hue) 97% 62% / 0.34),
+    hsl(var(--cg-hue2) 90% 60% / 0.3),
+    hsl(195 97% 60% / 0.18),
+    hsl(var(--cg-hue) 97% 62% / 0.34)
+  );
+  background-size: 1100px 100%;
+  background-attachment: fixed;
+  animation: cg-nebula 7s linear infinite;
+}
+@keyframes cg-nebula {
+  to {
+    background-position: 1100px 0;
+  }
+}
+/* Rows come out of a wormhole, one after the other */
+html.crazy-galaxy tbody tr.group {
+  animation: cg-arrive 0.6s cubic-bezier(0.15, 0.9, 0.3, 1.1) backwards;
+}
+html.crazy-galaxy tbody tr.group:nth-child(3n) {
+  animation-delay: 0.06s;
+}
+html.crazy-galaxy tbody tr.group:nth-child(4n) {
+  animation-delay: 0.13s;
+}
+@keyframes cg-arrive {
+  from {
+    opacity: 0;
+    transform: perspective(700px) translateZ(-900px) rotateX(50deg);
+  }
+}
+/* The spark frame that slides from row to row */
+#cg-frame {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 9980;
+  border-radius: 8px;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+#cg-frame.on {
+  opacity: 1;
+}
+
+/* Progress: a comet and its tail */
+html.crazy-galaxy td div.bg-muted:has(> div.h-full) {
+  border-radius: 9px;
+  background: hsl(var(--cg-hue) 60% 24% / 0.7);
+}
+html.crazy-galaxy td div.h-full {
+  --c: var(--color-stat-upload);
+  position: relative;
+  border-radius: 9px;
+  background: linear-gradient(90deg, hsl(var(--cg-hue) 97% 60% / 0.25), var(--c));
+}
+html.crazy-galaxy td div.h-full.bg-stat-leecher {
+  --c: hsl(var(--cg-hue2) 95% 72%);
+}
+html.crazy-galaxy td div.h-full::after {
+  content: '';
+  position: absolute;
+  right: -4px;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  translate: 0 -50%;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 6px 1px #fff,
+    0 0 14px 4px var(--c);
+  animation: cg-pulse 1.3s ease-in-out infinite alternate;
+}
+@keyframes cg-pulse {
+  from {
+    scale: 0.65;
+  }
+}
+html.crazy-galaxy td:is(.text-stat-upload, .text-stat-ratio) {
+  text-shadow:
+    0 0 2px #05030f,
+    0 0 10px color-mix(in srgb, currentColor 65%, transparent);
+}
+html.crazy-galaxy .cg-flash {
+  animation: cg-flash 0.9s ease-out;
+}
+@keyframes cg-flash {
+  from {
+    filter: brightness(1.9);
+    text-shadow: 0 0 16px currentColor;
+  }
+}
+
+/* State dots: pulsars */
+html.crazy-galaxy #app span.h-1\.5.w-1\.5.rounded-full:not(.bg-muted-foreground\/60) {
+  color: var(--color-stat-upload);
+  animation: cg-pulsar 1.6s ease-out infinite;
+}
+html.crazy-galaxy #app span.h-1\.5.w-1\.5.rounded-full.bg-stat-ratio {
+  color: var(--color-stat-ratio);
+}
+@keyframes cg-pulsar {
+  from {
+    box-shadow: 0 0 0 0 currentColor;
+  }
+  to {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+
+/* ----- Header: the logo is a planet with its moon ----- */
+html.crazy-galaxy header > div:has(> img) {
+  position: relative;
+}
+html.crazy-galaxy header > div > img {
+  filter: drop-shadow(0 0 7px hsl(var(--cg-hue) 97% 70%));
+  animation: cg-float 4s ease-in-out infinite;
+}
+@keyframes cg-float {
+  50% {
+    translate: 0 -1px;
+    rotate: 14deg;
+  }
+}
+html.crazy-galaxy header > div:has(> img)::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: 50%;
+  width: 30px;
+  height: 30px;
+  margin-top: -15px;
+  border-radius: 50%;
+  border: 1.5px solid hsl(var(--cg-hue) 97% 78% / 0.75);
+  background: radial-gradient(circle at 50% 2px, #fff 0 2.5px, transparent 3px);
+  transform: rotateZ(-22deg) rotateX(68deg);
+  animation: cg-ring 2.6s linear infinite;
+  pointer-events: none;
+}
+@keyframes cg-ring {
+  to {
+    transform: rotateZ(-22deg) rotateX(68deg) rotateZ(360deg);
+  }
+}
+html.crazy-galaxy header img + span {
+  background: linear-gradient(
+      100deg,
+      #fff 30%,
+      hsl(var(--cg-hue) 97% 78%),
+      hsl(var(--cg-hue2) 97% 80%),
+      #fff 70%
+    )
+    0 0 / 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: cg-title 5s linear infinite;
+}
+@keyframes cg-title {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+/* ----- Side columns ----- */
+html.crazy-galaxy .app-rail nav button {
+  position: relative;
+  border-radius: 9px;
+}
+html.crazy-galaxy #app .app-rail nav button.bg-muted {
+  color: #fff;
+  background-color: hsl(var(--cg-hue) 70% 16% / 0.8);
+  background-image: radial-gradient(
+    120% 160% at 112% 130%,
+    hsl(var(--cg-hue) 97% 70% / calc(0.75 * var(--cg-sheen))) 12%,
+    transparent 62%
+  );
+}
+
+/* ----- Windows and menus: out of a wormhole, with a spark around them ----- */
+html.crazy-galaxy #app [role='dialog'] .bg-card,
+html.crazy-galaxy #app .dm-wf-full {
+  background-color: hsl(var(--cg-hue) 50% 8%) !important;
+}
+html.crazy-galaxy #app [role='dialog'] > .bg-card {
+  border: 1.5px solid transparent;
+  border-radius: 18px;
+  background:
+    radial-gradient(
+        110% 110% at 116% 120%,
+        hsl(var(--cg-hue) 97% 66% / calc(0.4 * var(--cg-sheen))),
+        transparent 45%
+      )
+      padding-box,
+    linear-gradient(hsl(var(--cg-hue) 50% 8%) 0 0) padding-box,
+    conic-gradient(
+        from var(--cg-a),
+        hsl(var(--cg-hue) 60% 34%) 0 280deg,
+        hsl(var(--cg-hue) 97% 75%) 325deg,
+        #fff 360deg
+      )
+      border-box !important;
+  box-shadow: 0 0 calc(90px * var(--cg-glow)) hsl(var(--cg-hue) 97% 55% / 0.45);
+  animation:
+    cg-spin calc(var(--cg-spark) * 2) linear infinite,
+    cg-wormhole 0.55s cubic-bezier(0.16, 1.1, 0.3, 1);
+}
+html.crazy-galaxy #app .bg-popover {
+  border-color: hsl(var(--cg-hue) 70% 45%);
+  border-radius: 12px;
+  box-shadow: 0 0 calc(34px * var(--cg-glow)) hsl(var(--cg-hue) 97% 55% / 0.5);
+  animation: cg-wormhole 0.4s cubic-bezier(0.16, 1.3, 0.3, 1);
+}
+@keyframes cg-wormhole {
+  from {
+    opacity: 0;
+    scale: 0.05;
+    rotate: -140deg;
+    filter: blur(9px);
+  }
+}
+html.crazy-galaxy .bg-popover button {
+  transition: translate 0.18s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+html.crazy-galaxy .bg-popover button:hover {
+  translate: 6px 0;
+}
+
+/* ----- Fields: the spark goes around while typing ----- */
+html.crazy-galaxy
+  #app
+  :is(input:not([type='range'], [type='checkbox'], [type='radio']), textarea, select):focus {
+  outline: none;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(hsl(var(--cg-hue) 55% 11%) 0 0) padding-box,
+    conic-gradient(
+        from var(--cg-a),
+        hsl(var(--cg-hue) 97% 45%) 0 260deg,
+        hsl(var(--cg-hue2) 97% 72%) 320deg,
+        #fff 360deg
+      )
+      border-box;
+  box-shadow: 0 0 calc(22px * var(--cg-glow)) hsl(var(--cg-hue) 97% 61% / 0.6);
+  animation: cg-spin 1.4s linear infinite;
+}
+html.crazy-galaxy input:is([type='checkbox'], [type='radio']):checked {
+  accent-color: hsl(var(--cg-hue) 97% 72%);
+  animation: cg-check 0.6s cubic-bezier(0.2, 1.7, 0.4, 1);
+  filter: drop-shadow(0 0 5px hsl(var(--cg-hue) 97% 70%));
+}
+@keyframes cg-check {
+  from {
+    rotate: 1turn;
+    scale: 2.6;
+  }
+}
+
+/* ----- Panels tilting under the pointer, flat for the same reason as in crazy.css ----- */
+html.crazy-galaxy .cg-tilt {
+  transition: transform 0.14s ease-out;
+  will-change: transform;
+}
+html.crazy-galaxy .cg-tilt:has(.dm-wf-full) {
+  transform: none !important;
+  will-change: auto;
+}
+
+/* ----- The black hole that swallows the interface, then gives it back ----- */
+html.crazy-galaxy #app.cg-collapse {
+  pointer-events: none;
+  transform-origin: var(--cg-x, 50%) var(--cg-y, 50%);
+  animation: cg-collapse 2.6s both;
+}
+@keyframes cg-collapse {
+  0% {
+    animation-timing-function: cubic-bezier(0.7, 0, 0.9, 0.4);
+  }
+  46% {
+    transform: rotate(200deg) skew(14deg) scale(0);
+    filter: blur(5px) brightness(2);
+    animation-timing-function: linear;
+  }
+  62% {
+    transform: rotate(-60deg) scale(0);
+    filter: blur(5px) brightness(2);
+    animation-timing-function: cubic-bezier(0.12, 1.3, 0.3, 1);
+  }
+}
+
+html.cg-still.crazy-galaxy *,
+html.cg-still.crazy-galaxy *::before,
+html.cg-still.crazy-galaxy *::after {
+  animation: none !important;
+  transition: none !important;
+}

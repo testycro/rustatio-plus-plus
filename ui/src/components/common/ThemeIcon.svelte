@@ -8,6 +8,7 @@
     Monitor,
     Moon,
     MoonStar,
+    Orbit,
     Palette,
     Sparkles,
     Sun,
@@ -33,6 +34,7 @@
     sunrise: Sunrise,
     palette: Palette,
     zap: Zap,
+    orbit: Orbit,
   };
 
   let info = $derived(THEMES[theme]);

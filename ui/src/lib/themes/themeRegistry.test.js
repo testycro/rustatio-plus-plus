@@ -91,6 +91,7 @@ test('pairPrefs maps a theme to its automatic light and dark counterparts', () =
   assert.deepEqual(pairPrefs('gruvbox-light'), { light: 'gruvbox-light', dark: 'gruvbox-dark' });
   assert.deepEqual(pairPrefs('plus-light'), { light: 'plus-light', dark: 'plus-dark' });
   assert.deepEqual(pairPrefs('crazy-plus'), { light: 'plus-light', dark: 'crazy-plus' });
+  assert.deepEqual(pairPrefs('crazy-galaxy'), { light: 'plus-light', dark: 'crazy-galaxy' });
   assert.equal(pairPrefs('system'), null);
   assert.equal(pairPrefs('nope'), null);
 });

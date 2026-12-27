@@ -165,14 +165,28 @@ function applyThemeClasses(themeName) {
   // before hydration (see the pre-paint script in ui/index.html)
   // Keep data-theme for backwards compatibility
   root.setAttribute('data-theme', themeName);
-  syncCrazyEffects(themeName === 'crazy-plus');
+  syncCrazyEffects(themeName);
 }
 
-// The effects of the Crazy Plus theme are only downloaded and run while it is selected
+// The effects of the Crazy themes are only downloaded and run while one of them is selected
+const EFFECTS = {
+  'crazy-plus': async () => {
+    const [{ startCrazyEffects }, { startCrazyPlusEffects }] = await Promise.all([
+      import('./crazyEffects.js'),
+      import('./crazyPlusEffects.js'),
+    ]);
+    return () => [startCrazyEffects(), startCrazyPlusEffects()];
+  },
+  'crazy-galaxy': async () => {
+    const { startGalaxyEffects } = await import('./galaxyEffects.js');
+    return () => [startGalaxyEffects()];
+  },
+};
 let stopCrazy = [];
-let crazyWanted = false;
+let crazyWanted = null;
 
-async function syncCrazyEffects(wanted) {
+async function syncCrazyEffects(themeName) {
+  const wanted = EFFECTS[themeName] ? themeName : null;
   if (wanted === crazyWanted) return;
   crazyWanted = wanted;
   stopCrazy.forEach(stop => stop());
@@ -180,15 +194,12 @@ async function syncCrazyEffects(wanted) {
   if (!wanted) return;
 
   try {
-    const [{ startCrazyEffects }, { startCrazyPlusEffects }] = await Promise.all([
-      import('./crazyEffects.js'),
-      import('./crazyPlusEffects.js'),
-    ]);
+    const start = await EFFECTS[wanted]();
     // The theme may have changed while the modules were loading
-    if (!crazyWanted || stopCrazy.length) return;
-    stopCrazy = [startCrazyEffects(), startCrazyPlusEffects()];
+    if (crazyWanted !== wanted || stopCrazy.length) return;
+    stopCrazy = start();
   } catch (error) {
-    console.warn('Failed to start the Crazy Plus theme effects:', error);
+    console.warn(`Failed to start the effects of the ${wanted} theme:`, error);
   }
 }
 
