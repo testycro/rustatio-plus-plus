@@ -1,0 +1,158 @@
+/* Crazy Wind theme: an interface hung in the sky. The shared styles are in crazyElements.css, the
+   drawings in windEffects.js */
+:root.crazy-wind,
+.crazy-wind {
+  color-scheme: dark;
+  --color-background: hsl(var(--cx-hue) 40% 12%);
+  --color-foreground: #f4faff;
+  --color-card: hsl(var(--cx-hue) 34% 17%);
+  --color-card-foreground: #f4faff;
+  --color-popover: hsl(var(--cx-hue) 36% 18%);
+  --color-popover-foreground: #f4faff;
+  --color-primary: hsl(var(--cx-hue2) 70% 72%);
+  --color-primary-foreground: #06201d;
+  --color-secondary: hsl(var(--cx-hue) 28% 27%);
+  --color-secondary-foreground: #f4faff;
+  --color-muted: hsl(var(--cx-hue) 30% 25%);
+  --color-muted-foreground: hsl(var(--cx-hue) 32% 80%);
+  --color-accent: hsl(var(--cx-hue2) 34% 30%);
+  --color-accent-foreground: #ffffff;
+  --color-destructive: #ff8f8f;
+  --color-destructive-foreground: #2a0506;
+  --color-border: hsl(var(--cx-hue) 28% 36%);
+  --color-input: hsl(var(--cx-hue) 28% 30%);
+  --color-ring: hsl(var(--cx-hue2) 70% 72%);
+  --color-stat-upload: #93f5c4;
+  --color-stat-download: #9bd8ff;
+  --color-stat-ratio: #ffe08a;
+  --color-stat-leecher: #ffb0b8;
+  --color-stat-danger: #ff8f8f;
+}
+html.crazy-wind {
+  --cx-sway: 1;
+  --cx-radius: 20px 14px 22px 16px;
+  --cx-button-radius: 1.2rem 0.9rem 1.3rem 1rem;
+  --cx-saturation: 32%;
+  --cx-glow: hsl(var(--cx-hue2) 80% 75%);
+  --cx-card: linear-gradient(105deg, #ffffff12, transparent 45%);
+  --cx-card-shadow: inset 0 1px 0 #ffffff38, 0 16px 30px -14px #000b;
+  --cx-button: linear-gradient(170deg, #ffffff4d, #ffffff0f 55%, #0003);
+  --cx-button-shadow: inset 0 1px 0 #ffffff66, 0 7px 12px -5px #000a;
+  --cx-window: cv-land;
+  --cx-menu: cv-unfurl;
+  --cx-row: cv-blow;
+}
+/* Buttons hang from their upper edge */
+html.crazy-wind #app button:is(.bg-primary, .border:not(.border-transparent)):not(:disabled) {
+  transform-origin: 50% -6px;
+  animation: cv-sway 3.1s ease-in-out infinite alternate;
+}
+html.crazy-wind #app button:is(.bg-primary, .border:not(.border-transparent)):nth-child(2n) {
+  animation-delay: -1.7s;
+}
+html.crazy-wind #app button:is(.bg-primary, .border):hover {
+  animation-play-state: paused;
+}
+@keyframes cv-sway {
+  from {
+    transform: rotate(calc(var(--cx-sway) * -1.6deg));
+  }
+  to {
+    transform: rotate(calc(var(--cx-sway) * 2.2deg));
+  }
+}
+html.crazy-wind td div.h-full {
+  background:
+    repeating-linear-gradient(120deg, #fff9 0 2px, transparent 2px 14px) 0 0 / 200% 100%,
+    linear-gradient(90deg, hsl(var(--cx-hue) 60% 55% / 0.4), var(--c));
+  animation: cv-rush 0.8s linear infinite;
+}
+@keyframes cv-rush {
+  to {
+    background-position:
+      16px 0,
+      0 0;
+  }
+}
+/* A pinwheel at the end of the bar */
+html.crazy-wind td div.h-full::after {
+  content: '';
+  position: absolute;
+  right: -7px;
+  top: 50%;
+  width: 15px;
+  height: 15px;
+  margin-top: -7.5px;
+  border-radius: 50%;
+  background: conic-gradient(
+    #fff 0 12%,
+    transparent 0 25%,
+    var(--c) 0 37%,
+    transparent 0 50%,
+    #fff 0 62%,
+    transparent 0 75%,
+    var(--c) 0 87%,
+    transparent 0
+  );
+  animation: cv-spin 1.1s linear infinite;
+}
+html.crazy-wind td div.h-full.bg-stat-leecher::after {
+  animation-duration: 0.45s;
+}
+@keyframes cv-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+html.crazy-wind header > div > img {
+  animation: cv-lift 3.4s ease-in-out infinite;
+}
+@keyframes cv-lift {
+  50% {
+    translate: 5px -3px;
+    rotate: 20deg;
+  }
+}
+html.crazy-wind header img + span {
+  background-image: linear-gradient(100deg, #fff 35%, hsl(var(--cx-hue2) 85% 75%) 50%, #fff 65%);
+  background-size: 260% 100%;
+  animation: cv-breath 3.2s linear infinite;
+}
+@keyframes cv-breath {
+  from {
+    background-position: 160% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@keyframes cv-blow {
+  0% {
+    opacity: 0;
+    transform: translateX(-60vw) skewX(24deg);
+  }
+  70% {
+    transform: translateX(8px) skewX(-4deg);
+  }
+}
+@keyframes cv-land {
+  0% {
+    opacity: 0;
+    transform: translate(-90vw, -40vh) rotate(-50deg) skewX(20deg);
+  }
+  65% {
+    transform: translate(12px, 5px) rotate(3deg);
+  }
+  84% {
+    transform: translate(-4px, 0) rotate(-1.2deg);
+  }
+}
+@keyframes cv-unfurl {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.1) skewY(-18deg);
+  }
+  60% {
+    transform: skewY(5deg);
+  }
+}

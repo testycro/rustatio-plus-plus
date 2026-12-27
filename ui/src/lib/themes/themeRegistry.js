@@ -75,6 +75,7 @@ export const THEME_CATEGORIES = {
       'crazy-earth',
       'crazy-water',
       'crazy-fire',
+      'crazy-wind',
     ],
   },
   catppuccin: {
@@ -214,6 +215,16 @@ export const THEMES = {
     category: 'plus-plus',
     icon: 'flame',
     color: '#ff7a2e', // Embers
+    pair: 'plus-light',
+  },
+  'crazy-wind': {
+    id: 'crazy-wind',
+    name: 'Crazy Wind',
+    description: t('In the sky, with gusts and a kite'),
+    isDark: true,
+    category: 'plus-plus',
+    icon: 'wind',
+    color: '#8fd9ea', // Sky
     pair: 'plus-light',
   },
   // Catppuccin themes

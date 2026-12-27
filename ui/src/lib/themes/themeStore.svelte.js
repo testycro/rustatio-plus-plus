@@ -194,6 +194,10 @@ const EFFECTS = {
     const { startFireEffects } = await import('./fireEffects.js');
     return settings => [startFireEffects(settings)];
   },
+  'crazy-wind': async () => {
+    const { startWindEffects } = await import('./windEffects.js');
+    return settings => [startWindEffects(settings)];
+  },
 };
 let stopCrazy = [];
 let crazyWanted = null;

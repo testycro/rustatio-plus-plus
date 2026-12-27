@@ -18,6 +18,7 @@
 @import './lib/themes/crazyElements.css';
 @import './lib/themes/water.css';
 @import './lib/themes/fire.css';
+@import './lib/themes/wind.css';
 
 html,
 body {
