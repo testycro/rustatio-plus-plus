@@ -1,0 +1,328 @@
+use super::*;
+use tempfile::TempDir;
+
+#[derive(Clone, Default)]
+struct MockEngine {
+    instances: Arc<RwLock<Vec<InstanceState>>>,
+    started: Arc<RwLock<Vec<String>>>,
+}
+
+impl MockEngine {
+    fn with_instances(instances: Vec<InstanceState>) -> Self {
+        Self {
+            instances: Arc::new(RwLock::new(instances)),
+            started: Arc::new(RwLock::new(Vec::new())),
+        }
+    }
+
+    async fn started_ids(&self) -> Vec<String> {
+        self.started.read().await.clone()
+    }
+}
+
+#[async_trait]
+impl WatchEngine for MockEngine {
+    async fn list_instances(&self) -> Vec<InstanceState> {
+        self.instances.read().await.clone()
+    }
+
+    async fn create_instance(&self, _instance: NewInstance) -> Result<(), String> {
+        Ok(())
+    }
+
+    async fn start_instance(&self, id: &str) -> Result<(), String> {
+        self.started.write().await.push(id.to_string());
+        Ok(())
+    }
+
+    async fn delete_instance_by_info_hash(&self, _info_hash: &[u8; 20]) -> Result<(), String> {
+        Ok(())
+    }
+
+    async fn find_instance_by_info_hash(&self, info_hash: &[u8; 20]) -> Option<String> {
+        self.instances
+            .read()
+            .await
+            .iter()
+            .find(|inst| inst.info_hash == *info_hash)
+            .map(|inst| inst.id.clone())
+    }
+
+    async fn update_instance_source_by_info_hash(
+        &self,
+        info_hash: &[u8; 20],
+        source: InstanceSource,
+    ) -> Result<(), String> {
+        let mut instances = self.instances.write().await;
+        for inst in instances.iter_mut() {
+            if inst.info_hash == *info_hash {
+                inst.source = source;
+            }
+        }
+        Ok(())
+    }
+
+    async fn default_config(&self) -> Option<rustatio_core::FakerConfig> {
+        None
+    }
+
+    fn next_instance_id(&self) -> String {
+        "1".to_string()
+    }
+}
+
+fn watch_instance(id: &str, state: &str) -> InstanceState {
+    InstanceState {
+        id: id.to_string(),
+        info_hash: [1; 20],
+        source: InstanceSource::WatchFolder,
+        state: state.to_string(),
+        name: "watch".to_string(),
+    }
+}
+
+#[tokio::test]
+async fn init_from_state_keeps_the_saved_state_of_watch_instances(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let temp = TempDir::new()?;
+    let engine = MockEngine::with_instances(vec![
+        watch_instance("w1", "stopped"),
+        watch_instance("w2", "paused"),
+    ]);
+    let config = EngineConfig {
+        watch_dir: temp.path().to_path_buf(),
+        auto_start: true,
+        enabled: true,
+        max_depth: 1,
+    };
+
+    let service = WatchService::new(config, Arc::new(engine.clone()));
+    service.init_from_state().await;
+
+    // Paused or stopped before the shutdown: they stay that way
+    let started = engine.started_ids().await;
+    assert_eq!(started, Vec::<String>::new());
+    // Their files are known: not loaded a second time
+    assert!(service.loaded_hashes.read().await.contains(&[1; 20]));
+    Ok(())
+}
+
+#[tokio::test]
+async fn init_from_state_does_not_restart_running_watch_instances(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let temp = TempDir::new()?;
+    let engine = MockEngine::with_instances(vec![watch_instance("w1", "running")]);
+    let config = EngineConfig {
+        watch_dir: temp.path().to_path_buf(),
+        auto_start: true,
+        enabled: true,
+        max_depth: 1,
+    };
+
+    let service = WatchService::new(config, Arc::new(engine.clone()));
+    service.init_from_state().await;
+
+    let started = engine.started_ids().await;
+    assert_eq!(started, Vec::<String>::new());
+    Ok(())
+}
+
+#[tokio::test]
+async fn init_from_state_does_not_start_when_auto_start_is_disabled(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let temp = TempDir::new()?;
+    let engine = MockEngine::with_instances(vec![watch_instance("w1", "stopped")]);
+    let config = EngineConfig {
+        watch_dir: temp.path().to_path_buf(),
+        auto_start: false,
+        enabled: true,
+        max_depth: 1,
+    };
+
+    let service = WatchService::new(config, Arc::new(engine.clone()));
+    service.init_from_state().await;
+
+    let started = engine.started_ids().await;
+    assert_eq!(started, Vec::<String>::new());
+    Ok(())
+}
+
+#[tokio::test]
+async fn remove_files_by_info_hash_takes_every_copy() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = TempDir::new()?;
+    let watch_dir = temp.path().join("watch");
+    std::fs::create_dir_all(&watch_dir)?;
+    let archive = temp.path().join("archive");
+    let config = EngineConfig {
+        watch_dir: watch_dir.clone(),
+        auto_start: false,
+        enabled: true,
+        max_depth: 1,
+    };
+    let service = WatchService::new(config, Arc::new(MockEngine::with_instances(vec![])));
+    let hash = [7_u8; 20];
+    let put = || async {
+        for name in ["one.torrent", "copy.torrent", "other.torrent"] {
+            std::fs::write(watch_dir.join(name), name)?;
+            let hash = if name == "other.torrent" { [8; 20] } else { hash };
+            service.path_to_hash.write().await.insert(PathBuf::from(name), hash);
+            service.loaded_hashes.write().await.insert(hash);
+        }
+        Ok::<(), std::io::Error>(())
+    };
+
+    put().await?;
+    assert_eq!(service.remove_files_by_info_hash(&hash, None).await?, 2);
+    assert!(!service.has_file(&hash).await && service.has_file(&[8; 20]).await);
+    assert!(!service.loaded_hashes.read().await.contains(&hash));
+
+    put().await?;
+    let inside = watch_dir.join("archive");
+    assert!(service.remove_files_by_info_hash(&hash, Some(&inside)).await.is_err());
+    assert!(service.has_file(&hash).await);
+    assert_eq!(service.remove_files_by_info_hash(&hash, Some(&archive)).await?, 2);
+    assert!(archive.join("one.torrent").is_file() && archive.join("copy.torrent").is_file());
+    assert!(!service.has_file(&hash).await && service.has_file(&[8; 20]).await);
+    // Nothing left: not an error
+    assert_eq!(service.remove_files_by_info_hash(&hash, Some(&archive)).await?, 0);
+    Ok(())
+}
+
+#[test]
+fn resolve_watch_file_only_accepts_torrents_of_the_folder() -> Result<(), Box<dyn std::error::Error>>
+{
+    let temp = TempDir::new()?;
+    let watch_dir = temp.path().join("watch");
+    std::fs::create_dir_all(watch_dir.join("tracker"))?;
+    std::fs::write(watch_dir.join("tracker").join("one.torrent"), b"d4:infod4:name1:aee")?;
+    std::fs::write(watch_dir.join("notes.txt"), b"keep me")?;
+    std::fs::write(temp.path().join("outside.torrent"), b"x")?;
+
+    let (_, relative) = resolve_watch_file(&watch_dir, "tracker/one.torrent")?;
+    assert_eq!(relative, PathBuf::from("tracker/one.torrent"));
+
+    assert!(resolve_watch_file(&watch_dir, "notes.txt").is_err());
+    assert!(resolve_watch_file(&watch_dir, "tracker").is_err());
+    assert!(resolve_watch_file(&watch_dir, "").is_err());
+    assert!(resolve_watch_file(&watch_dir, "../outside.torrent").is_err());
+    Ok(())
+}
+
+#[tokio::test]
+async fn archive_file_moves_the_torrent_out_of_the_watch_folder(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let temp = TempDir::new()?;
+    let watch_dir = temp.path().join("watch");
+    std::fs::create_dir_all(&watch_dir)?;
+    std::fs::write(watch_dir.join("one.torrent"), b"torrent")?;
+    let archive = temp.path().join("archive");
+    let config = EngineConfig { watch_dir, auto_start: false, enabled: true, max_depth: 1 };
+    let service = WatchService::new(config.clone(), Arc::new(MockEngine::default()));
+
+    let moved = service.archive_file("one.torrent", &archive).await?;
+
+    assert_eq!(moved, archive.join("one.torrent"));
+    assert!(!config.watch_dir.join("one.torrent").exists());
+    assert_eq!(std::fs::read(&moved)?, b"torrent");
+    Ok(())
+}
+
+#[tokio::test]
+async fn archive_file_refuses_a_folder_inside_the_watch_folder(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let temp = TempDir::new()?;
+    let watch_dir = temp.path().join("watch");
+    std::fs::create_dir_all(&watch_dir)?;
+    std::fs::write(watch_dir.join("one.torrent"), b"torrent")?;
+    let config = EngineConfig {
+        watch_dir: watch_dir.clone(),
+        auto_start: false,
+        enabled: true,
+        max_depth: 1,
+    };
+    let service = WatchService::new(config, Arc::new(MockEngine::default()));
+
+    let result = service.archive_file("one.torrent", &watch_dir.join("archive")).await;
+
+    assert!(result.is_err());
+    assert!(watch_dir.join("one.torrent").exists());
+    Ok(())
+}
+
+#[tokio::test]
+async fn archive_by_info_hash_finds_the_file_of_a_watch_instance(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let temp = TempDir::new()?;
+    let watch_dir = temp.path().join("watch");
+    std::fs::create_dir_all(watch_dir.join("tracker"))?;
+    std::fs::write(watch_dir.join("tracker").join("one.torrent"), b"torrent")?;
+    let archive = temp.path().join("archive");
+    let config = EngineConfig {
+        watch_dir: watch_dir.clone(),
+        auto_start: false,
+        enabled: true,
+        max_depth: 2,
+    };
+    let service = WatchService::new(config, Arc::new(MockEngine::default()));
+    service.path_to_hash.write().await.insert(PathBuf::from("tracker/one.torrent"), [7; 20]);
+    service.loaded_hashes.write().await.insert([7; 20]);
+
+    // Unknown hash: nothing to archive
+    assert_eq!(service.archive_by_info_hash(&[9; 20], &archive).await?, None);
+
+    let moved = service.archive_by_info_hash(&[7; 20], &archive).await?;
+
+    assert_eq!(moved, Some(archive.join("one.torrent")));
+    assert!(!watch_dir.join("tracker").join("one.torrent").exists());
+    assert!(service.path_to_hash.read().await.is_empty());
+    assert!(!service.loaded_hashes.read().await.contains(&[7; 20]));
+    // File already gone: no error, nothing archived
+    assert_eq!(service.archive_by_info_hash(&[7; 20], &archive).await?, None);
+    Ok(())
+}
+
+fn torrent_bytes(name: &str) -> Vec<u8> {
+    let mut data = format!(
+        "d8:announce21:http://127.0.0.1:1/an4:infod6:lengthi1e4:name{}:{name}\
+         12:piece lengthi16384e6:pieces20:",
+        name.len()
+    )
+    .into_bytes();
+    data.extend_from_slice(&[7; 20]);
+    data.extend_from_slice(b"ee");
+    data
+}
+
+#[tokio::test]
+async fn files_dropped_together_are_loaded_together() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = TempDir::new()?;
+    let config = EngineConfig {
+        watch_dir: temp.path().to_path_buf(),
+        auto_start: false,
+        enabled: true,
+        max_depth: 1,
+    };
+    let mut service = WatchService::new(config, Arc::new(MockEngine::default()));
+    service.start().await?;
+    // Let the watcher start
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+
+    for i in 0..40 {
+        let name = format!("t{i:02}");
+        std::fs::write(temp.path().join(format!("{name}.torrent")), torrent_bytes(&name))?;
+    }
+    std::fs::remove_file(temp.path().join("t00.torrent"))?;
+
+    // One after the other, they took at least 20 s
+    let mut loaded = 0;
+    for _ in 0..50 {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        loaded = service.loaded_hashes.read().await.len();
+        if loaded == 39 {
+            break;
+        }
+    }
+    assert_eq!(loaded, 39, "all the files but the removed one are loaded within 5 s");
+    service.stop().await;
+    Ok(())
+}

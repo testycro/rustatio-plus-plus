@@ -5,7 +5,7 @@ import { graphToRules, rulesToGraph } from './workflow.js';
 import { WATCH_DIALECT, parseDuration, watchActionIssue, watchSummary } from './watchWorkflow.js';
 
 const DEFAULT_FILE = new URL(
-  '../../../../rustatio-daemon/src/default_watcher_rules.txt',
+  '../../../../crates/rustatio-daemon/src/default_watcher_rules.txt',
   import.meta.url
 );
 const FORMER =

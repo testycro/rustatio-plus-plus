@@ -14,10 +14,10 @@ WORKDIR /app
 # Copy workspace files (use Docker-specific Cargo.toml with minimal workspace)
 COPY Cargo.docker.toml ./Cargo.toml
 COPY Cargo.lock ./
-COPY rustatio-core ./rustatio-core
-COPY rustatio-server ./rustatio-server
-COPY rustatio-daemon ./rustatio-daemon
-COPY rustatio-watch ./rustatio-watch
+COPY crates/rustatio-core ./crates/rustatio-core
+COPY crates/rustatio-server ./crates/rustatio-server
+COPY crates/rustatio-daemon ./crates/rustatio-daemon
+COPY crates/rustatio-watch ./crates/rustatio-watch
 
 # Copy the pre-built UI
 COPY ui/dist ./ui/dist

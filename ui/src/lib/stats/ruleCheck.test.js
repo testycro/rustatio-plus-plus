@@ -11,7 +11,7 @@ import {
 } from './ruleCheck.js';
 
 test('every problem the daemon can report has a text', () => {
-  const file = new URL('../../../../rustatio-daemon/src/rule_check.rs', import.meta.url);
+  const file = new URL('../../../../crates/rustatio-daemon/src/rule_check.rs', import.meta.url);
   const source = fs.readFileSync(file, 'utf8');
   const codes = [
     ...source.matchAll(/(?:Finding::new|report)\(\s*"([a-z_]+)"/g),

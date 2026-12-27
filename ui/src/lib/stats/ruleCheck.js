@@ -1,6 +1,6 @@
 import { t } from '../i18n/index.js';
 
-// Texts of the problems found by the daemon in its rules (rustatio-daemon/src/rule_check.rs).
+// Texts of the problems found by the daemon in its rules (crates/rustatio-daemon/src/rule_check.rs).
 
 const numbers = rules => rules.join(', ');
 

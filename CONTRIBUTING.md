@@ -8,13 +8,13 @@ This guide explains how to set up the project, run it locally, and submit change
 
 Rustatio++ is a multi-crate workspace with a shared UI:
 
-- `rustatio-desktop/` - Tauri desktop app
-- `rustatio-core/` - shared core logic
-- `rustatio-server/` - self-hosted server
-- `rustatio-daemon/` - admin daemon (rules and log watcher)
-- `rustatio-watch/` - watch folder engine
-- `rustatio-cli/` - CLI app
-- `rustatio-wasm/` - WASM bindings
+- `crates/rustatio-desktop/` - Tauri desktop app
+- `crates/rustatio-core/` - shared core logic
+- `crates/rustatio-server/` - self-hosted server
+- `crates/rustatio-daemon/` - admin daemon (rules and log watcher)
+- `crates/rustatio-watch/` - watch folder engine
+- `crates/rustatio-cli/` - CLI app
+- `crates/rustatio-wasm/` - WASM bindings
 - `ui/` - shared web UI for desktop/server/web
 
 ## Prerequisites

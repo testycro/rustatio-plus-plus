@@ -1,12 +1,12 @@
 [workspace]
 members = [
-    "rustatio-desktop",
-    "rustatio-core",
-    "rustatio-wasm",
-    "rustatio-cli",
-    "rustatio-server",
-    "rustatio-watch",
-    "rustatio-daemon",
+    "crates/rustatio-desktop",
+    "crates/rustatio-core",
+    "crates/rustatio-wasm",
+    "crates/rustatio-cli",
+    "crates/rustatio-server",
+    "crates/rustatio-watch",
+    "crates/rustatio-daemon",
 ]
 resolver = "2"
 

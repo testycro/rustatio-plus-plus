@@ -70,7 +70,7 @@ jobs:
 
       - name: cargo fmt, diffs
         run: |
-          for manifest in Cargo.toml rustatio-wasm rustatio-server rustatio-watch rustatio-core rustatio-cli rustatio-desktop; do
+          for manifest in Cargo.toml crates/rustatio-wasm crates/rustatio-server crates/rustatio-watch crates/rustatio-core crates/rustatio-cli crates/rustatio-desktop crates/rustatio-daemon; do
             path="$manifest"
             if [ -d "$manifest" ]; then path="$manifest/Cargo.toml"; fi
             echo "---------------- cargo fmt --check $path ----------------"

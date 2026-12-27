@@ -17,7 +17,7 @@ import re
 import sys
 import urllib.request
 
-CLIENTS_FILE = "rustatio-core/src/torrent/clients.default.json"
+CLIENTS_FILE = "crates/rustatio-core/src/torrent/clients.default.json"
 
 # client id -> (repository, tag prefix). The tag must be `<prefix>X.Y.Z` (no rc/beta).
 SOURCES = {

@@ -30,11 +30,11 @@ local rust_linters = new Mapping<String, Step> {
   ["cargo-clippy"] {
     glob =
       List(
-        "rustatio-core/**/*.rs",
-        "rustatio-cli/**/*.rs",
-        "rustatio-server/**/*.rs",
-        "rustatio-daemon/**/*.rs",
-        "rustatio-watch/**/*.rs",
+        "crates/rustatio-core/**/*.rs",
+        "crates/rustatio-cli/**/*.rs",
+        "crates/rustatio-server/**/*.rs",
+        "crates/rustatio-daemon/**/*.rs",
+        "crates/rustatio-watch/**/*.rs",
         "Cargo.toml",
         "Cargo.lock",
       )
@@ -46,10 +46,10 @@ local rust_linters = new Mapping<String, Step> {
   ["tauri-clippy"] {
     glob =
       List(
-        "rustatio-desktop/**/*.rs",
-        "rustatio-core/**/*.rs",
-        "rustatio-watch/**/*.rs",
-        "rustatio-daemon/**/*.rs",
+        "crates/rustatio-desktop/**/*.rs",
+        "crates/rustatio-core/**/*.rs",
+        "crates/rustatio-watch/**/*.rs",
+        "crates/rustatio-daemon/**/*.rs",
         "Cargo.toml",
         "Cargo.lock",
       )

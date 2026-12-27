@@ -1,0 +1,141 @@
+//! Tracker announces and scrapes: requests, plans and the handling of their answers.
+
+use super::{
+    announce_interval, log_debug, log_info, log_warn, AnnouncePlan, AnnounceRequest,
+    AnnounceResponse, Arc, Duration, FakerState, Instant, RatioFaker, Result, ScrapePlan,
+    TrackerErrorAction, TrackerEvent, SCRAPE_RETRY_DELAY,
+};
+
+impl RatioFaker {
+    pub(super) fn build_periodic_announce_plan(&self) -> AnnouncePlan {
+        // "started" until an announce succeeds in this session: also after a restore (resume of
+        // a paused torrent, retry), the tracker having received "stopped" at the shutdown
+        let started = self.stats.announce_count == 0 || self.stats.last_announce.is_none();
+        self.build_announce_plan(if started { TrackerEvent::Started } else { TrackerEvent::None })
+    }
+
+    pub(super) fn build_announce_plan(&self, event: TrackerEvent) -> AnnouncePlan {
+        AnnouncePlan {
+            tracker_client: Arc::clone(&self.tracker_client),
+            tracker_url: self.torrent.get_tracker_url().to_string(),
+            request: self.build_announce_request(event),
+        }
+    }
+
+    pub(super) fn build_scrape_plan(&self) -> ScrapePlan {
+        ScrapePlan {
+            tracker_client: Arc::clone(&self.tracker_client),
+            tracker_url: self.torrent.get_tracker_url().to_string(),
+            info_hash: self.torrent.info_hash,
+        }
+    }
+
+    pub(super) fn apply_scrape_result(
+        &mut self,
+        result: &Result<crate::protocol::ScrapeResponse>,
+        now: Instant,
+    ) {
+        match result {
+            Ok(scrape_response) => {
+                self.clear_tracker_error();
+                self.stats.seeders = scrape_response.complete;
+                self.stats.leechers = scrape_response.incomplete;
+                self.last_scrape = now;
+                self.scrape_retry_at = None;
+                log_debug!(
+                    "Scrape updated peer counts: seeders={}, leechers={}",
+                    scrape_response.complete,
+                    scrape_response.incomplete
+                );
+            }
+            Err(e) => {
+                // Original behaviour: a scrape error stops the faker too. In retry mode the
+                // faker only stops scraping for a while (the tracker may not support it, or be
+                // overloaded), the announces carry on.
+                if self.config.tracker_error_action == TrackerErrorAction::Stop {
+                    self.apply_tracker_error(e);
+                }
+                log_warn!(
+                    "Scrape failed, next one in {} min: {}",
+                    SCRAPE_RETRY_DELAY.as_secs() / 60,
+                    e
+                );
+                self.scrape_retry_at = Some(now + SCRAPE_RETRY_DELAY);
+            }
+        }
+    }
+
+    pub(super) fn apply_periodic_announce_result(&mut self, result: Result<AnnounceResponse>) {
+        match result {
+            Ok(response) => {
+                self.clear_tracker_error();
+                self.announce_interval = announce_interval(response.interval);
+                if response.tracker_id.is_some() {
+                    self.tracker_id = response.tracker_id;
+                }
+                self.known_peers = response.peers;
+                self.stats.seeders = response.complete;
+                self.stats.leechers = response.incomplete;
+                self.stats.last_announce = Some(Instant::now());
+                self.stats.next_announce = Some(Instant::now() + self.announce_interval);
+                self.stats.announce_count += 1;
+
+                log_info!(
+                    "Periodic announce complete. Seeders: {}, Leechers: {}",
+                    response.complete,
+                    response.incomplete
+                );
+            }
+            Err(e) => {
+                self.apply_tracker_error(&e);
+                if matches!(self.stats.state, FakerState::Stopped) {
+                    log_warn!("Periodic announce failed, stopping faker: {}", e);
+                } else {
+                    log_warn!("Periodic announce failed, will retry next cycle: {}", e);
+                    if self.stats.tracker_error.is_none() {
+                        self.stats.next_announce = Some(Instant::now() + Duration::from_secs(30));
+                    }
+                }
+            }
+        }
+    }
+
+    pub(super) fn build_announce_request(&self, event: TrackerEvent) -> AnnounceRequest {
+        log_debug!(
+            "Preparing announce: event={:?}, uploaded={}, downloaded={}, left={}",
+            event,
+            self.stats.uploaded,
+            self.stats.downloaded,
+            self.stats.left
+        );
+
+        AnnounceRequest {
+            info_hash: self.torrent.info_hash,
+            peer_id: self.peer_id.clone(),
+            port: self.config.port,
+            uploaded: self.stats.uploaded,
+            downloaded: self.stats.downloaded,
+            left: self.stats.left,
+            compact: true,
+            no_peer_id: false,
+            event,
+            ip: None,
+            numwant: Some(self.config.num_want),
+            key: Some(self.key.clone()),
+            tracker_id: self.tracker_id.clone(),
+        }
+    }
+
+    /// Scrape the tracker for stats
+    pub async fn scrape(&self) -> Result<crate::protocol::ScrapeResponse> {
+        let plan = self.build_scrape_plan();
+        let response = plan.execute().await?;
+        log_info!(
+            "Scrape complete. Seeders: {}, Leechers: {}, Downloaded: {}",
+            response.complete,
+            response.incomplete,
+            response.downloaded
+        );
+        Ok(response)
+    }
+}

@@ -22,9 +22,7 @@
     instanceActions,
     saveSession,
     computeEffectiveRatio,
-    getStatsSeedSeconds,
   } from './lib/core/instanceStore.js';
-  import { getPausedStatus, getRunningStatus, getStatusFromStats } from './lib/core/status.js';
   import { sameId } from './lib/core/utils.js';
   import { createVisibilityCheck, statsMode } from './lib/core/viewMode.js';
 
@@ -54,21 +52,31 @@
   import WatchView from './components/watch/WatchView.svelte';
   import DaemonView from './components/daemon/DaemonView.svelte';
   import StatsView from './components/stats/StatsView.svelte';
-  import { buildFakerConfig, getCalculatedInitialDownloaded } from './lib/core/fakerConfig.js';
+  import { buildFakerConfig } from './lib/core/fakerConfig.js';
   import { preferredVersion, setClientCatalog } from './lib/clients/clientCatalog.js';
 
   // Import grid store
-  import { viewMode, gridActions, gridInstances } from './lib/grid/gridStore.js';
+  import { viewMode, gridInstances } from './lib/grid/gridStore.js';
   import { focusWatchQuery } from './lib/watch/watchViewState.js';
   import { createBatcher } from './lib/core/batcher.js';
-  import { aggregateInstances, aggregateSummaries, ratioOf } from './lib/core/aggregate.js';
-  import { resetZoom, zoomIn, zoomOut } from './lib/core/zoomStore.svelte.js';
+  import { aggregateInstances, aggregateSummaries } from './lib/core/aggregate.js';
 
   // Import theme store
   import { initializeTheme, handleClickOutside } from './lib/themes/themeStore.svelte.js';
 
-  // Check if running in Tauri
-  const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  // Parts of the app kept in modules
+  import { devLog } from './lib/core/devLog.js';
+  import { createZoomShortcuts } from './lib/core/zoomShortcuts.js';
+  import {
+    createNetworkStatus,
+    getForwardedPort,
+    getVpnPortSyncEnabled,
+    isNetworkConfigured,
+  } from './lib/app/networkStatus.svelte.js';
+  import { createLogFeed } from './lib/app/logFeed.svelte.js';
+  import { createInstancePolling } from './lib/app/instancePolling.js';
+  import { createFakerActions } from './lib/app/fakerActions.js';
+
   let isServerMode = $derived(getRunMode() === 'server');
 
   // Global transfer totals for the bottom rail (grid summaries in grid mode, stores elsewhere)
@@ -101,12 +109,8 @@
   let clients = $derived(clientInfos.map(c => ({ id: c.id, name: c.name })));
 
   // Logs
-  let logs = $state([]);
+  const logFeed = createLogFeed();
   let showLogs = $state(false);
-
-  // RAF batching for log events — accumulate in plain array, flush once per frame
-  let logBuffer = [];
-  let logRafId = null;
 
   // Sidebar state
   let sidebarOpen = $state(false);
@@ -114,25 +118,6 @@
 
   // Settings dialog
   let showSettings = $state(false);
-
-  // Development logging helper - only logs in development mode
-  function devLog(level, ...args) {
-    if (import.meta.env.DEV) {
-      console[level](...args);
-    }
-  }
-
-  function getForwardedPort(status) {
-    return status?.forwarded_port ?? status?.forwardedPort ?? null;
-  }
-
-  function isNetworkConfigured(status) {
-    return status?.configured !== false;
-  }
-
-  function getVpnPortSyncEnabled(status) {
-    return isNetworkConfigured(status) && (status?.vpn_port_sync_enabled ?? true);
-  }
 
   // Store cleanup functions
   let unsubActiveInstance = null;
@@ -146,11 +131,7 @@
   let windowVisible = $state(true);
   let checkVisibility = null;
   let desktopReconcileIntervalId = null;
-  let trackerRetryIntervalId = null;
-  let networkStatusIntervalId = null;
-  let networkStatus = $state(null);
-  let networkStatusLoading = $state(false);
-  let networkStatusError = $state(null);
+  const network = createNetworkStatus();
   // Debounce timers for syncing config to server, by instance: a change of another instance must
   // not cancel the pending one
   const configSyncTimeouts = new Map();
@@ -195,99 +176,13 @@
     }
   }
 
-  async function refreshNetworkStatus() {
-    networkStatusLoading = true;
-    networkStatusError = null;
-
-    try {
-      const result = await api.getNetworkStatus();
-      if (result) {
-        networkStatus = result;
-        if (isNetworkConfigured(result) === false && !result.proxy_enabled) {
-          stopNetworkStatusPolling();
-        }
-      } else {
-        networkStatus = null;
-        networkStatusError = 'unavailable';
-      }
-    } catch (error) {
-      networkStatusError = error.message || t('Failed to fetch');
-    } finally {
-      networkStatusLoading = false;
-    }
-  }
-
-  function startNetworkStatusPolling() {
-    if (networkStatusIntervalId) return;
-    networkStatusIntervalId = setInterval(refreshNetworkStatus, 15000);
-    refreshNetworkStatus();
-  }
-
-  function stopNetworkStatusPolling() {
-    if (!networkStatusIntervalId) return;
-    clearInterval(networkStatusIntervalId);
-    networkStatusIntervalId = null;
-  }
-
   function showErrorDialog(title, message) {
     errorDialogTitle = title;
     errorDialogMessage = message;
     errorDialogOpen = true;
   }
 
-  // =============================================================================
-  // Interface zoom: Ctrl/Cmd +, -, 0 and Ctrl/Cmd + wheel
-  // =============================================================================
-
-  let zoomWheelAccumulator = 0;
-  let zoomWheelLockedUntil = 0;
-
-  function handleZoomKeydown(event) {
-    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
-
-    const { key, code } = event;
-
-    if (key === '+' || key === '=' || code === 'NumpadAdd') {
-      event.preventDefault();
-      event.stopPropagation();
-      zoomIn();
-      return;
-    }
-
-    if (key === '-' || key === '_' || code === 'NumpadSubtract') {
-      event.preventDefault();
-      event.stopPropagation();
-      zoomOut();
-      return;
-    }
-
-    if (key === '0' || code === 'Numpad0') {
-      event.preventDefault();
-      event.stopPropagation();
-      resetZoom();
-    }
-  }
-
-  function handleZoomWheel(event) {
-    if (!(event.ctrlKey || event.metaKey)) return;
-
-    event.preventDefault();
-
-    const now = Date.now();
-    if (now < zoomWheelLockedUntil) return;
-
-    zoomWheelAccumulator += event.deltaY;
-    if (Math.abs(zoomWheelAccumulator) < 24) return;
-
-    zoomWheelAccumulator = 0;
-    zoomWheelLockedUntil = now + 120;
-
-    if (event.deltaY < 0) {
-      zoomIn();
-    } else {
-      zoomOut();
-    }
-  }
+  const { handleZoomKeydown, handleZoomWheel } = createZoomShortcuts();
 
   // Load configuration on mount
   onMount(async () => {
@@ -580,43 +475,17 @@
     const storedShowLogs = localStorage.getItem('rustatio-show-logs');
     showLogs = storedShowLogs ? JSON.parse(storedShowLogs) : false;
 
-    // Log level priority for filtering
-    const LOG_LEVELS = { error: 0, warn: 1, info: 2, debug: 3, trace: 4 };
-
     // Sync initial log level to backend (gates IPC emission on the Rust side)
     const initialLogLevel = localStorage.getItem('rustatio-log-level') || 'info';
     api.setLogLevel(initialLogLevel);
 
     // Set up log listener with RAF batching
-    logsCleanup = await listenToLogs(logEvent => {
-      // Filter logs based on configured log level
-      const configuredLevel = localStorage.getItem('rustatio-log-level') || 'info';
-      const eventPriority = LOG_LEVELS[logEvent.level] ?? 2;
-      const configuredPriority = LOG_LEVELS[configuredLevel] ?? 2;
-
-      if (eventPriority > configuredPriority) {
-        return;
-      }
-
-      logBuffer.push(logEvent);
-
-      // Schedule a single RAF flush if not already pending
-      if (logRafId === null) {
-        logRafId = requestAnimationFrame(() => {
-          logRafId = null;
-          if (logBuffer.length === 0) return;
-
-          const newLogs = logs.concat(logBuffer);
-          logBuffer = [];
-          logs = newLogs.length > 500 ? newLogs.slice(-500) : newLogs;
-        });
-      }
-    });
+    logsCleanup = await listenToLogs(logFeed.push);
 
     // Initialize instance store (will restore session from localStorage)
     await instanceActions.initialize();
-    startNetworkStatusPolling();
-    window.addEventListener('rustatio:refresh-network-status', refreshNetworkStatus);
+    network.startNetworkStatusPolling();
+    window.addEventListener('rustatio:refresh-network-status', network.refreshNetworkStatus);
     window.addEventListener('rustatio:clients-changed', refreshClientInfos);
     // WASM has no backend scheduler, so the frontend drives tracker retries.
     // Desktop and server handle retries in their backend schedulers.
@@ -770,7 +639,7 @@
     document.removeEventListener('click', handleClickOutside);
     window.removeEventListener('keydown', handleZoomKeydown, true);
     window.removeEventListener('wheel', handleZoomWheel, true);
-    window.removeEventListener('rustatio:refresh-network-status', refreshNetworkStatus);
+    window.removeEventListener('rustatio:refresh-network-status', network.refreshNetworkStatus);
     window.removeEventListener('rustatio:clients-changed', refreshClientInfos);
 
     // Clean up beforeunload handler
@@ -779,7 +648,7 @@
     }
 
     createdInstances.stop();
-    stopNetworkStatusPolling();
+    network.stopNetworkStatusPolling();
     stopTrackerRetryPolling();
 
     // Clean up config sync timeouts
@@ -787,373 +656,24 @@
     configSyncTimeouts.clear();
 
     // Clean up log RAF batching
-    if (logRafId !== null) {
-      cancelAnimationFrame(logRafId);
-    }
+    logFeed.cancel();
   });
 
   let trackerDialogOpen = $state(false);
   let editDialogOpen = $state(false);
 
-  // Select torrent file (called from TorrentSelector with File object)
-  async function selectTorrent(file) {
-    if (!$activeInstance) {
-      alert(t('No active instance'));
-      return;
-    }
-
-    // Another instance may be shown by the time the tracker answers
-    const active = $activeInstance;
-    const id = active.id;
-
-    if (!file) {
-      // User cancelled - only update status if no torrent is loaded
-      if (!active.torrent) {
-        instanceActions.updateInstance(id, {
-          statusMessage: t('Select a torrent file to begin'),
-          statusType: 'warning',
-        });
-      } else {
-        // Keep existing status (torrent still loaded)
-        instanceActions.updateInstance(id, {
-          statusMessage: t('Ready to start faking'),
-          statusType: 'idle',
-        });
-      }
-      return;
-    }
-
-    try {
-      instanceActions.updateInstance(id, {
-        statusMessage: t('Loading torrent...'),
-        statusType: 'running',
-      });
-
-      // Register the torrent with the backend instance
-      // This ensures the instance appears in grid view's listSummaries
-      const torrent = await api.loadInstanceTorrent(id, file);
-      devLog('log', 'Loaded torrent:', torrent);
-
-      // For desktop (Tauri): save the full file path
-      // For web: save the torrent name (we'll serialize the torrent object itself)
-      const torrentPath = isTauri ? file : file.name;
-
-      // Update instance with torrent info
-      const summary = await api.getInstanceSummary(id).catch(() => null);
-
-      instanceActions.updateInstance(id, {
-        torrent: summary || torrent,
-        torrentPath,
-        statusMessage: t('Torrent loaded successfully'),
-        statusType: 'success',
-      });
-
-      setTimeout(() => {
-        // Only update status if the instance is not running
-        const instance = $instances.find(i => sameId(i.id, id));
-        if (instance && !instance.isRunning) {
-          instanceActions.updateInstance(id, {
-            statusMessage: t('Ready to start faking'),
-            statusType: 'idle',
-            statusIcon: null,
-          });
-        }
-      }, 2000);
-    } catch (error) {
-      const message = t('Failed to load torrent: ') + error;
-      instanceActions.updateInstance(id, {
-        statusMessage: message,
-        statusType: 'error',
-      });
-      showErrorDialog(t('Torrent Load Failed'), message);
-    }
-  }
-
-  // =============================================================================
-  // Polling Helper Functions
-  // =============================================================================
-
-  // Get instance by ID from the store
-  function getInstance(instanceId) {
-    return $instances.find(i => sameId(i.id, instanceId));
-  }
-
-  // Clear all polling intervals for an instance
-  function clearInstanceIntervals(instanceId) {
-    const instance = getInstance(instanceId);
-    if (instance) {
-      if (instance.updateInterval) clearInterval(instance.updateInterval);
-    }
-    // Clear active live stats if this instance owns it
-    if (sameId(activeLiveStatsInstanceId, instanceId)) {
-      stopLiveStats();
-    }
-  }
-
-  // Handle auto-stop when a stop condition is met
-  async function handleAutoStop(instanceId, stats) {
-    if (stats?.tracker_error) {
-      clearInstanceIntervals(instanceId);
-      instanceActions.updateInstance(instanceId, {
-        isRunning: false,
-        isPaused: false,
-        updateInterval: null,
-        stats,
-        ...getStatusFromStats(stats),
-      });
-      return;
-    }
-
-    // Desktop and server schedulers already called stop() when the condition
-    // was met. Only WASM still needs the frontend to stop its faker.
-    if (getRunMode() === 'wasm') {
-      try {
-        await api.stopFaker(instanceId);
-      } catch (error) {
-        console.warn('Failed to stop faker on backend:', error);
-      }
-    }
-
-    clearInstanceIntervals(instanceId);
-
-    // Save cumulative stats (convert bytes to MB)
-    const cumulativeUploaded = Math.round(stats.uploaded / (1024 * 1024));
-    const cumulativeDownloaded = Math.round(stats.downloaded / (1024 * 1024));
-    const seedSecs = getStatsSeedSeconds(stats);
-    const currentSeed = $instances.find(i => sameId(i.id, instanceId))?.cumulativeSeedTime || 0;
-    const cumulativeSeedTime = seedSecs !== null ? Math.max(seedSecs, currentSeed) : currentSeed;
-
-    instanceActions.updateInstance(instanceId, {
-      isRunning: false,
-      updateInterval: null,
-      statusMessage: t('Stopped automatically - condition met'),
-      statusType: 'success',
-      statusIcon: null,
-      cumulativeUploaded,
-      cumulativeDownloaded,
-      cumulativeSeedTime,
-    });
-
-    if (getRunMode() === 'wasm') {
-      await saveSession(get(instances), instanceId);
-    }
-  }
-
-  // Handle post-stop delete action (delete_instance)
-  // Backend stopped the faker; this removes the instance from the frontend store.
-  async function handlePostStopDelete(instanceId, stats) {
-    if (!stats.stop_condition_met || stats.post_stop_action !== 'delete_instance') {
-      return false;
-    }
-
-    clearInstanceIntervals(instanceId);
-
-    // The desktop and the server own deletion and emit instance-deleted; removing
-    // here would race with that event and issue a redundant backend delete.
-    if (getRunMode() !== 'wasm') {
-      return true;
-    }
-
-    // Use removeInstance which creates a replacement empty instance when deleting the last one
-    try {
-      await instanceActions.removeInstance(instanceId, true);
-    } catch (error) {
-      console.warn('Post-stop delete cleanup error:', error);
-    }
-    return true;
-  }
-
-  // Handle polling error
-  function handlePollingError(instanceId, error) {
-    devLog('error', 'Polling error:', error);
-    clearInstanceIntervals(instanceId);
-
-    instanceActions.updateInstance(instanceId, {
-      isRunning: false,
-      updateInterval: null,
-      statusMessage: t('Error: ') + error,
-      statusType: 'error',
-      statusIcon: null,
-    });
-  }
-
-  // Check if stats indicate the faker should auto-stop
-  function shouldAutoStop(stats) {
-    return stats.state === 'Stopped';
-  }
-
-  function shouldRetryTracker(stats) {
-    return stats?.state === 'Stopped' && stats?.tracker_error === 'Tracker unavailable';
-  }
-
-  async function refreshTrackerRetryStatuses() {
-    const currentInstances = get(instances);
-    const retryable = currentInstances.filter(inst => shouldRetryTracker(inst.stats));
-
-    for (const instance of retryable) {
-      try {
-        const stats = await api.getStats(instance.id);
-        instanceActions.updateInstance(instance.id, {
-          isRunning: stats.state !== 'Stopped',
-          isPaused: false,
-          stats,
-          ...getStatusFromStats(stats),
-        });
-
-        if (!shouldRetryTracker(stats)) {
-          if (stats.state !== 'Stopped') {
-            startPollingForInstance(instance.id, instance.updateIntervalSeconds ?? 5);
-          }
-          continue;
-        }
-
-        if (getRunMode() !== 'server' && stats.tracker_retry_at_ms != null) {
-          if (stats.tracker_retry_at_ms <= Date.now()) {
-            const nextStats = await api.recoverTrackerFaker(instance.id);
-            instanceActions.updateInstance(instance.id, {
-              isRunning: nextStats.state !== 'Stopped',
-              isPaused: false,
-              stats: nextStats,
-              ...getStatusFromStats(nextStats),
-            });
-
-            if (nextStats.state !== 'Stopped') {
-              startPollingForInstance(instance.id, instance.updateIntervalSeconds ?? 5);
-            }
-          }
-        }
-      } catch (error) {
-        console.debug('Tracker retry refresh error:', error);
-      }
-    }
-  }
-
-  function startTrackerRetryPolling() {
-    if (trackerRetryIntervalId) return;
-    trackerRetryIntervalId = setInterval(() => {
-      refreshTrackerRetryStatuses();
-    }, 1000);
-    refreshTrackerRetryStatuses();
-  }
-
-  function stopTrackerRetryPolling() {
-    if (!trackerRetryIntervalId) return;
-    clearInterval(trackerRetryIntervalId);
-    trackerRetryIntervalId = null;
-  }
-
-  // =============================================================================
-  // Polling Intervals
-  // =============================================================================
-
-  // Create tracker announce interval. Only WASM calls this; desktop and
-  // server advance fakers in their backend schedulers.
-  function createTrackerAnnounceInterval(instanceId, intervalMs) {
-    return setInterval(async () => {
-      const instance = getInstance(instanceId);
-
-      if (!instance || !instance.isRunning) {
-        devLog('log', 'Update skipped - not running');
-        return;
-      }
-
-      if (instance.isPaused) {
-        devLog('log', 'Update skipped - paused');
-        return;
-      }
-
-      try {
-        await api.updateFaker(instanceId);
-        const stats = await api.getStats(instanceId);
-
-        const updates = {
-          stats,
-          ...getStatusFromStats(stats),
-        };
-
-        if (stats.torrent_completion !== undefined) {
-          updates.completionPercent = stats.torrent_completion;
-        }
-
-        // Sync backend's effective ratio to frontend
-        if (stats.effective_stop_at_ratio != null) {
-          updates.effectiveStopAtRatio = stats.effective_stop_at_ratio;
-        }
-
-        instanceActions.updateInstance(instanceId, updates);
-
-        if (await handlePostStopDelete(instanceId, stats)) {
-          return;
-        }
-        if (shouldAutoStop(stats)) {
-          await handleAutoStop(instanceId, stats);
-        }
-      } catch (error) {
-        handlePollingError(instanceId, error);
-      }
-    }, intervalMs);
-  }
-
-  // Create live stats interval (updates UI every second for the active instance)
-  // Desktop and server read stats while their backend schedulers advance them.
-  // WASM still advances stats locally because it has no backend scheduler.
-  function createLiveStatsInterval(instanceId) {
-    const mode = getRunMode();
-    const isServer = mode === 'server';
-
-    return setInterval(
-      async () => {
-        const instance = getInstance(instanceId);
-
-        if (!instance || !instance.isRunning || instance.isPaused) {
-          return;
-        }
-
-        try {
-          const stats =
-            mode === 'wasm'
-              ? await api.updateStatsOnly(instanceId)
-              : await api.getStats(instanceId);
-
-          if (stats && instance.isRunning) {
-            const updates = {
-              stats,
-              ...getStatusFromStats(stats),
-            };
-
-            if (stats.torrent_completion !== undefined) {
-              updates.completionPercent = stats.torrent_completion;
-            }
-
-            // Sync backend's effective ratio to frontend
-            if (stats.effective_stop_at_ratio != null) {
-              updates.effectiveStopAtRatio = stats.effective_stop_at_ratio;
-            }
-
-            instanceActions.updateInstance(instanceId, updates);
-
-            if (await handlePostStopDelete(instanceId, stats)) {
-              return;
-            }
-            if (shouldAutoStop(stats)) {
-              await handleAutoStop(instanceId, stats);
-            }
-          }
-        } catch (error) {
-          console.debug('Live stats fetch error:', error);
-        }
-      },
-      isServer ? 5000 : 1000
-    );
-  }
-
-  // =============================================================================
-  // Main Polling Entry Point
-  // =============================================================================
-
-  // Track the current live stats interval (only one at a time — the active instance)
-  let activeLiveStatsInstanceId = null;
-  let activeLiveStatsIntervalId = null;
+  const polling = createInstancePolling({ isWindowVisible: () => windowVisible });
+  const {
+    getInstance,
+    handleAutoStop,
+    handlePostStopDelete,
+    shouldAutoStop,
+    startTrackerRetryPolling,
+    stopTrackerRetryPolling,
+    startLiveStatsForInstance,
+    stopLiveStats,
+    startPollingForInstance,
+  } = polling;
 
   // Function to save the "remember my choice" application setting
   function saveCloseBehaviorSetting(behavior) {
@@ -1162,508 +682,23 @@
     }
   }
 
-  // Start live stats polling for a specific instance (only call for the active/visible instance)
-  function startLiveStatsForInstance(instanceId) {
-    if (!windowVisible) return;
-
-    // Already polling this instance
-    if (sameId(activeLiveStatsInstanceId, instanceId) && activeLiveStatsIntervalId) {
-      return;
-    }
-
-    // Clear any existing live stats polling
-    stopLiveStats();
-
-    const instance = getInstance(instanceId);
-    if (statsMode(instance) !== 'live') return;
-
-    activeLiveStatsInstanceId = instanceId;
-    activeLiveStatsIntervalId = createLiveStatsInterval(instanceId);
-  }
-
-  // Stop live stats polling (when switching instances or entering grid mode)
-  function stopLiveStats() {
-    if (activeLiveStatsIntervalId) {
-      clearInterval(activeLiveStatsIntervalId);
-      activeLiveStatsIntervalId = null;
-    }
-    activeLiveStatsInstanceId = null;
-  }
-
-  // Start tracker announce polling for an instance (created for ALL running instances)
-  // Live stats polling is managed separately — only for the active instance
-  function startPollingForInstance(instanceId, intervalSeconds = 5) {
-    let updateIntervalId = null;
-
-    // Desktop and server schedulers advance fakers in Rust. Only WASM still
-    // needs a per-instance tracker interval from the frontend.
-    if (getRunMode() === 'wasm') {
-      const intervalMs = intervalSeconds * 1000;
-      updateIntervalId = createTrackerAnnounceInterval(instanceId, intervalMs);
-
-      // Store interval ID in instance for cleanup
-      instanceActions.updateInstance(instanceId, {
-        updateInterval: updateIntervalId,
-      });
-    }
-
-    // Start live stats only if this is the currently active instance
-    const currentActiveId = get(activeInstanceId);
-    if (sameId(instanceId, currentActiveId) && get(viewMode) !== 'grid') {
-      startLiveStatsForInstance(instanceId);
-    }
-
-    return { updateIntervalId };
-  }
-
-  // Start faking
-  async function startFaking() {
-    if (!$activeInstance) {
-      alert(t('No active instance'));
-      return;
-    }
-
-    // Another instance may be shown by the time the tracker answers
-    const active = $activeInstance;
-    const id = active.id;
-
-    if (!active.torrent) {
-      instanceActions.updateInstance(id, {
-        statusMessage: t('Please select a torrent file first'),
-        statusType: 'error',
-      });
-      alert(t('Please select a torrent file first'));
-      return;
-    }
-
-    try {
-      // Calculate downloaded from completion percentage and torrent size
-      const torrentSize = active.torrent?.total_size || 0;
-      const calculatedDownloaded = getCalculatedInitialDownloaded(active);
-
-      // For display purposes (placeholder stats), use cumulative values if available
-      // This ensures the UI shows the correct totals immediately while starting
-      const hasCumulativeStats = active.cumulativeUploaded > 0 || active.cumulativeDownloaded > 0;
-      const displayUploaded = hasCumulativeStats
-        ? parseInt(active.cumulativeUploaded ?? 0) * 1024 * 1024
-        : parseInt(active.initialUploaded ?? 0) * 1024 * 1024;
-      const displayDownloaded = hasCumulativeStats
-        ? parseInt(active.cumulativeDownloaded ?? 0) * 1024 * 1024
-        : calculatedDownloaded;
-
-      // Preserve cumulative stats display while starting
-      // Create initial stats object to show cumulative values immediately
-      const calculatedLeft = torrentSize - calculatedDownloaded;
-
-      // Ratio progress is based on session ratio (starts at 0), not cumulative ratio
-      // So initial ratio progress should always be 0 when starting a new session
-
-      const placeholderStats = hasCumulativeStats
-        ? {
-            // Cumulative (from previous sessions)
-            uploaded: displayUploaded,
-            downloaded: displayDownloaded,
-            ratio: ratioOf(displayUploaded, calculatedDownloaded),
-
-            // Torrent state
-            left: calculatedLeft,
-            seeders: 0,
-            leechers: 0,
-            state: 'Starting',
-
-            // Session (starts fresh)
-            session_uploaded: 0,
-            session_downloaded: 0,
-            session_ratio: 0.0,
-            session_time: { secs: 0, nanos: 0 },
-            elapsed_time: active.stats?.elapsed_time ?? { secs: 0, nanos: 0 },
-
-            // Rates
-            current_upload_rate: 0,
-            current_download_rate: 0,
-            average_upload_rate: 0,
-            average_download_rate: 0,
-
-            // Progress (given by the backend)
-            upload_progress: 0,
-            download_progress: 0,
-            ratio_progress: 0,
-            seed_time_progress: 0,
-
-            // ETA
-            eta_ratio: null,
-            eta_uploaded: null,
-            eta_seed_time: null,
-
-            // History
-            upload_rate_history: [],
-            download_rate_history: [],
-            ratio_history: [],
-          }
-        : null;
-
-      instanceActions.updateInstance(id, {
-        stats: placeholderStats,
-        statusMessage: t('Starting ratio faker...'),
-        statusType: 'running',
-      });
-
-      const fakerConfig = buildFakerConfig(active, clientVersions, {
-        isServerMode,
-        useCalculatedInitialDownloaded: true,
-      });
-
-      await api.startFaker(id, active.torrent, fakerConfig);
-
-      // Update instance status
-      instanceActions.updateInstance(id, {
-        isRunning: true,
-        isPaused: false,
-        statusMessage: t('Actively faking ratio...'),
-        statusType: 'running',
-        statusIcon: 'rocket',
-      });
-
-      // Start polling intervals for UI updates
-      const intervalSeconds = active.updateIntervalSeconds ?? 5;
-      startPollingForInstance(id, intervalSeconds);
-
-      // Get initial stats
-      const initialStats = await api.getStats(id);
-      const initialUpdates = { stats: initialStats };
-      // Sync backend's effective ratio to frontend on start
-      if (initialStats.effective_stop_at_ratio != null) {
-        initialUpdates.effectiveStopAtRatio = initialStats.effective_stop_at_ratio;
-      }
-      instanceActions.updateInstance(id, initialUpdates);
-    } catch (error) {
-      instanceActions.updateInstance(id, {
-        statusMessage: t('Failed to start: ') + error,
-        statusType: 'error',
-      });
-      alert(t('Failed to start faker: ') + error);
-    }
-  }
-
-  // Stop faking
-  async function stopFaking() {
-    if (!$activeInstance) {
-      alert(t('No active instance'));
-      return;
-    }
-
-    // Another instance may be shown by the time the tracker answers
-    const active = $activeInstance;
-    const id = active.id;
-
-    try {
-      instanceActions.updateInstance(id, {
-        statusMessage: t('Stopping faker...'),
-        statusType: 'running',
-      });
-
-      // Get final stats from backend before stopping to save cumulative totals
-      let finalStats = null;
-      try {
-        finalStats = await api.getStats(id);
-      } catch (error) {
-        console.warn('Failed to get final stats before stopping:', error);
-        finalStats = getInstance(id)?.stats; // Fallback to current stats
-      }
-
-      await api.stopFaker(id);
-
-      // Clear intervals
-      clearInstanceIntervals(id);
-
-      // Save cumulative stats for next session
-      const updates = {
-        isRunning: false,
-        updateInterval: null,
-        statusMessage: t('Stopped successfully - Stats available for review'),
-        statusType: 'success',
-        statusIcon: null,
-      };
-
-      // Update cumulative stats with final totals (convert bytes to MB)
-      if (finalStats) {
-        updates.cumulativeUploaded = Math.round(finalStats.uploaded / (1024 * 1024));
-        updates.cumulativeDownloaded = Math.round(finalStats.downloaded / (1024 * 1024));
-        const finalSeedSecs = getStatsSeedSeconds(finalStats);
-        if (finalSeedSecs !== null) {
-          updates.cumulativeSeedTime = Math.max(
-            finalSeedSecs,
-            getInstance(id)?.cumulativeSeedTime || 0
-          );
-        }
-      }
-
-      // Update instance - keep stats visible for review
-      instanceActions.updateInstance(id, updates);
-
-      setTimeout(() => {
-        // Only update status if the instance is not running
-        const instance = $instances.find(i => sameId(i.id, id));
-        if (instance && !instance.isRunning) {
-          instanceActions.updateInstance(id, {
-            statusMessage: t('Ready to start a new session'),
-            statusType: 'idle',
-            statusIcon: null,
-          });
-        }
-      }, 2000);
-    } catch (error) {
-      instanceActions.updateInstance(id, {
-        statusMessage: t('Failed to stop: ') + error,
-        statusType: 'error',
-        statusIcon: null,
-      });
-      alert(t('Failed to stop faker: ') + error);
-    }
-  }
-
-  // Pause faking
-  async function pauseFaking() {
-    if (!$activeInstance) {
-      alert(t('No active instance'));
-      return;
-    }
-
-    // Another instance may be shown by the time the tracker answers
-    const active = $activeInstance;
-    const id = active.id;
-
-    try {
-      await api.pauseFaker(id);
-      instanceActions.updateInstance(id, {
-        isPaused: true,
-        ...getPausedStatus(),
-      });
-    } catch (error) {
-      devLog('error', 'Pause error:', error);
-      instanceActions.updateInstance(id, {
-        statusMessage: t('Failed to pause: ') + error,
-        statusType: 'error',
-      });
-    }
-  }
-
-  async function resumeInstance(id) {
-    await api.resumeFaker(id);
-    const stats = await api.getStats(id);
-    instanceActions.updateInstance(id, {
-      isRunning: true,
-      isPaused: false,
-      stats,
-      ...getStatusFromStats(stats),
-    });
-    if (
-      getRunMode() === 'desktop' &&
-      get(viewMode) === 'standard' &&
-      sameId(get(activeInstanceId), id)
-    ) {
-      startLiveStatsForInstance(id);
-    }
-  }
-
-  // Resume faking
-  async function resumeFaking() {
-    if (!$activeInstance) {
-      alert(t('No active instance'));
-      return;
-    }
-
-    const id = $activeInstance.id;
-    try {
-      await resumeInstance(id);
-    } catch (error) {
-      devLog('error', 'Resume error:', error);
-      instanceActions.updateInstance(id, {
-        statusMessage: t('Failed to resume: ') + error,
-        statusType: 'error',
-      });
-    }
-  }
-
-  // Start all instances with torrents loaded (bulk)
-  async function startAllInstances() {
-    const currentInstances = get(instances);
-    const instancesToStart = currentInstances.filter(inst => inst.torrent && !inst.isRunning);
-
-    if (instancesToStart.length === 0) return;
-
-    // Build per-instance configs and sync to backend
-    const configEntries = instancesToStart.map(instance => ({
-      id: instance.id,
-      config: buildFakerConfig(instance, clientVersions, { isServerMode }),
-    }));
-
-    try {
-      await api.bulkUpdateConfigs(configEntries);
-    } catch (error) {
-      console.error('Failed to sync configs before bulk start:', error);
-      return;
-    }
-
-    // Start all instances via single bulk command
-    const ids = instancesToStart.map(inst => inst.id);
-    try {
-      await gridActions.startMany(ids);
-    } catch (error) {
-      console.error('Failed to bulk start instances:', error);
-      return;
-    }
-
-    // startMany() updated the UI state: start polling for each
-    for (const instance of instancesToStart) {
-      const intervalSeconds = instance.updateIntervalSeconds ?? 5;
-      startPollingForInstance(instance.id, intervalSeconds);
-    }
-  }
-
-  // Stop all running instances (bulk)
-  async function stopAllInstances() {
-    const currentInstances = get(instances);
-    const instancesToStop = currentInstances.filter(inst => inst.isRunning);
-
-    if (instancesToStop.length === 0) return;
-
-    const ids = instancesToStop.map(inst => inst.id);
-    try {
-      await gridActions.stopMany(ids);
-    } catch (error) {
-      console.error('Failed to bulk stop instances:', error);
-      return;
-    }
-
-    // Update UI state and stop polling for each
-    for (const instance of instancesToStop) {
-      if (instance.updateInterval) clearInterval(instance.updateInterval);
-      if (sameId(activeLiveStatsInstanceId, instance.id)) {
-        stopLiveStats();
-      }
-    }
-    instanceActions.updateInstances(ids, {
-      isRunning: false,
-      updateInterval: null,
-      statusMessage: t('Stopped successfully'),
-      statusType: 'success',
-      statusIcon: null,
-    });
-  }
-
-  function logFailedActions(action, result) {
-    for (const { id, error } of result?.failed ?? []) {
-      console.error(`Failed to ${action} instance ${id}:`, error);
-    }
-  }
-
-  // Pause all running instances (bulk)
-  async function pauseAllInstances() {
-    const ids = get(instances)
-      .filter(inst => inst.isRunning && !inst.isPaused)
-      .map(inst => inst.id);
-    if (ids.length === 0) return;
-
-    try {
-      logFailedActions('pause', await gridActions.pauseMany(ids));
-    } catch (error) {
-      console.error('Failed to bulk pause instances:', error);
-    }
-  }
-
-  // Resume all paused instances (bulk)
-  async function resumeAllInstances() {
-    const ids = get(instances)
-      .filter(inst => inst.isRunning && inst.isPaused)
-      .map(inst => inst.id);
-    if (ids.length === 0) return;
-
-    try {
-      logFailedActions('resume', await gridActions.resumeMany(ids));
-    } catch (error) {
-      console.error('Failed to bulk resume instances:', error);
-      return;
-    }
-    const activeId = get(activeInstanceId);
-    if (
-      getRunMode() === 'desktop' &&
-      get(viewMode) === 'standard' &&
-      ids.some(id => sameId(id, activeId))
-    ) {
-      startLiveStatsForInstance(activeId);
-    }
-  }
-
-  // Manual update
-  async function manualUpdate() {
-    if (!$activeInstance || !$activeInstance.isRunning) {
-      return;
-    }
-
-    // Another instance may be shown by the time the tracker answers
-    const active = $activeInstance;
-    const id = active.id;
-
-    try {
-      const isPausedBeforeUpdate = active.isPaused;
-
-      instanceActions.updateInstance(id, {
-        statusMessage: t('Manually updating stats...'),
-        statusType: 'running',
-      });
-
-      await api.updateFaker(id);
-      const stats = await api.getStats(id);
-
-      // Restore the correct status message based on paused state or idling
-      let statusMessage, statusType, statusIcon;
-      if (isPausedBeforeUpdate) {
-        ({ statusMessage, statusType, statusIcon } = getPausedStatus());
-      } else {
-        const statusFromStats = getStatusFromStats(stats);
-        statusMessage = statusFromStats.statusMessage;
-        statusType = statusFromStats.statusType;
-        statusIcon = statusFromStats.statusIcon;
-      }
-
-      instanceActions.updateInstance(id, {
-        stats,
-        statusMessage,
-        statusType,
-        statusIcon,
-      });
-    } catch (error) {
-      devLog('error', 'Manual update error:', error);
-      instanceActions.updateInstance(id, {
-        statusMessage: t('Update failed: ') + error,
-        statusType: 'error',
-      });
-
-      setTimeout(() => {
-        // Only update status if the instance is still running
-        const instance = $instances.find(i => sameId(i.id, id));
-        if (instance && instance.isRunning) {
-          let statusMessage, statusType, statusIcon;
-          if (instance.isPaused) {
-            ({ statusMessage, statusType, statusIcon } = getPausedStatus());
-          } else if (instance.stats?.is_idling) {
-            const statusFromStats = getStatusFromStats(instance.stats);
-            statusMessage = statusFromStats.statusMessage;
-            statusType = statusFromStats.statusType;
-            statusIcon = statusFromStats.statusIcon;
-          } else {
-            ({ statusMessage, statusType, statusIcon } = getRunningStatus());
-          }
-          instanceActions.updateInstance(id, {
-            statusMessage,
-            statusType,
-            statusIcon,
-          });
-        }
-      }, 2000);
-    }
-  }
+  const {
+    selectTorrent,
+    startFaking,
+    stopFaking,
+    pauseFaking,
+    resumeFaking,
+    startAllInstances,
+    stopAllInstances,
+    pauseAllInstances,
+    resumeAllInstances,
+    manualUpdate,
+  } = createFakerActions({
+    polling,
+    getClientVersions: () => clientVersions,
+    isServerMode: () => isServerMode,
+    showErrorDialog,
+  });
 
   // Format bytes
   function formatBytes(bytes) {
@@ -1848,11 +883,15 @@
                   selectedClient={$activeInstance.selectedClient}
                   selectedClientVersion={$activeInstance.selectedClientVersion}
                   port={$activeInstance.port}
-                  currentForwardedPort={getForwardedPort(networkStatus)}
+                  currentForwardedPort={getForwardedPort(network.networkStatus)}
                   vpnPortSyncVisible={isServerMode}
-                  networkStatusConfigured={isServerMode ? isNetworkConfigured(networkStatus) : true}
-                  vpnPortSyncEnabled={isServerMode ? getVpnPortSyncEnabled(networkStatus) : false}
-                  {networkStatusError}
+                  networkStatusConfigured={isServerMode
+                    ? isNetworkConfigured(network.networkStatus)
+                    : true}
+                  vpnPortSyncEnabled={isServerMode
+                    ? getVpnPortSyncEnabled(network.networkStatus)
+                    : false}
+                  networkStatusError={network.networkStatusError}
                   vpnPortSync={$activeInstance.vpnPortSync}
                   uploadRate={$activeInstance.uploadRate}
                   downloadRate={$activeInstance.downloadRate}
@@ -1980,7 +1019,7 @@
 
             <!-- Logs Section -->
             <Logs
-              bind:logs
+              bind:logs={logFeed.logs}
               bind:showLogs
               onUpdate={async updates => {
                 if (updates.showLogs !== undefined) {
@@ -1995,10 +1034,10 @@
 
       <TransferRail
         totals={railTotals}
-        {networkStatus}
-        {networkStatusLoading}
-        {networkStatusError}
-        onRefreshNetworkStatus={refreshNetworkStatus}
+        networkStatus={network.networkStatus}
+        networkStatusLoading={network.networkStatusLoading}
+        networkStatusError={network.networkStatusError}
+        onRefreshNetworkStatus={network.refreshNetworkStatus}
       />
     </div>
   </div>

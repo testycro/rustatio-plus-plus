@@ -19,7 +19,7 @@ import {
 } from './workflow.js';
 
 const DEFAULT_RULES = readFileSync(
-  new URL('../../../../rustatio-daemon/src/default_rules.txt', import.meta.url),
+  new URL('../../../../crates/rustatio-daemon/src/default_rules.txt', import.meta.url),
   'utf8'
 );
 
