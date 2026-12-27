@@ -120,6 +120,98 @@ The images follow the light or dark theme of your browser.
   </tr>
 </table>
 
+### Crazy themes
+
+Eight animated themes for those who find the others too quiet. Each one has its own settings, behind the button next to the theme menu.
+
+<details>
+<summary><b>Show the collection</b> (16 screenshots)</summary>
+
+<table>
+  <tr>
+    <td width="50%">
+      <a href="screenshots/themes/plus-grid.webp"><img src="screenshots/themes/plus-grid.webp" alt="Crazy Plus, instances grid"></a>
+      <p align="center"><em>Crazy Plus, instances grid</em></p>
+    </td>
+    <td width="50%">
+      <a href="screenshots/themes/plus-instance.webp"><img src="screenshots/themes/plus-instance.webp" alt="Crazy Plus, instance view"></a>
+      <p align="center"><em>Crazy Plus, instance view</em></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <a href="screenshots/themes/galaxy-grid.webp"><img src="screenshots/themes/galaxy-grid.webp" alt="Crazy Galaxy, instances grid"></a>
+      <p align="center"><em>Crazy Galaxy, instances grid</em></p>
+    </td>
+    <td width="50%">
+      <a href="screenshots/themes/galaxy-instance.webp"><img src="screenshots/themes/galaxy-instance.webp" alt="Crazy Galaxy, instance view"></a>
+      <p align="center"><em>Crazy Galaxy, instance view</em></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <a href="screenshots/themes/earth-grid.webp"><img src="screenshots/themes/earth-grid.webp" alt="Crazy Earth, instances grid"></a>
+      <p align="center"><em>Crazy Earth, instances grid</em></p>
+    </td>
+    <td width="50%">
+      <a href="screenshots/themes/earth-instance.webp"><img src="screenshots/themes/earth-instance.webp" alt="Crazy Earth, instance view"></a>
+      <p align="center"><em>Crazy Earth, instance view</em></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <a href="screenshots/themes/water-grid.webp"><img src="screenshots/themes/water-grid.webp" alt="Crazy Water, instances grid"></a>
+      <p align="center"><em>Crazy Water, instances grid</em></p>
+    </td>
+    <td width="50%">
+      <a href="screenshots/themes/water-instance.webp"><img src="screenshots/themes/water-instance.webp" alt="Crazy Water, instance view"></a>
+      <p align="center"><em>Crazy Water, instance view</em></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <a href="screenshots/themes/fire-grid.webp"><img src="screenshots/themes/fire-grid.webp" alt="Crazy Fire, instances grid"></a>
+      <p align="center"><em>Crazy Fire, instances grid</em></p>
+    </td>
+    <td width="50%">
+      <a href="screenshots/themes/fire-instance.webp"><img src="screenshots/themes/fire-instance.webp" alt="Crazy Fire, instance view"></a>
+      <p align="center"><em>Crazy Fire, instance view</em></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <a href="screenshots/themes/wind-grid.webp"><img src="screenshots/themes/wind-grid.webp" alt="Crazy Wind, instances grid"></a>
+      <p align="center"><em>Crazy Wind, instances grid</em></p>
+    </td>
+    <td width="50%">
+      <a href="screenshots/themes/wind-instance.webp"><img src="screenshots/themes/wind-instance.webp" alt="Crazy Wind, instance view"></a>
+      <p align="center"><em>Crazy Wind, instance view</em></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <a href="screenshots/themes/ice-grid.webp"><img src="screenshots/themes/ice-grid.webp" alt="Crazy Ice, instances grid"></a>
+      <p align="center"><em>Crazy Ice, instances grid</em></p>
+    </td>
+    <td width="50%">
+      <a href="screenshots/themes/ice-instance.webp"><img src="screenshots/themes/ice-instance.webp" alt="Crazy Ice, instance view"></a>
+      <p align="center"><em>Crazy Ice, instance view</em></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <a href="screenshots/themes/electric-grid.webp"><img src="screenshots/themes/electric-grid.webp" alt="Crazy Electric, instances grid"></a>
+      <p align="center"><em>Crazy Electric, instances grid</em></p>
+    </td>
+    <td width="50%">
+      <a href="screenshots/themes/electric-instance.webp"><img src="screenshots/themes/electric-instance.webp" alt="Crazy Electric, instance view"></a>
+      <p align="center"><em>Crazy Electric, instance view</em></p>
+    </td>
+  </tr>
+</table>
+
+</details>
+
 ## Features
 
 - **Modern GUI**: Built with Tauri and Svelte 5
