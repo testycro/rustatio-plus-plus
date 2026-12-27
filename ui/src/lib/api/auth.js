@@ -81,6 +81,17 @@ export async function checkAuthStatus() {
 }
 
 /**
+ * Version of the server behind the UI, or null when it is unknown (older servers do not say it).
+ * @returns {Promise<string|null>}
+ */
+export async function getCurrentServerVersion() {
+  if (!runtime.isServerMode) return null;
+  const response = await request(`${runtime.serverBaseUrl}/api/auth/status`);
+  const data = await response.json();
+  return typeof data?.data?.version === 'string' ? data.data.version : null;
+}
+
+/**
  * Verify the current authentication token
  * @returns {Promise<{valid: boolean, rejected?: boolean, error?: string}>} `rejected` is true
  *   only when the server refused the token, not when it could not be checked

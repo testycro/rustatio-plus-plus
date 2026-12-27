@@ -218,6 +218,26 @@ export const serverApi = {
   deleteClientDefinition: async id => {
     await serverFetch(`/clients/definitions/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
+  checkClientUpdates: async () => {
+    // Servers older than this feature answer with the web page: nothing to offer, no error
+    const token = getAuthToken();
+    const response = await request(`${runtime.serverBaseUrl}/api/clients/updates`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    const data = await response.json().catch(() => null);
+    if (response.status === 404 || !data || typeof data !== 'object') {
+      return { updates: [], catalog_error: null };
+    }
+    if (!data.success) throw new Error(data.error || `HTTP ${response.status}`);
+    return data.data;
+  },
+  applyClientUpdates: async updates => {
+    const result = await serverFetch('/clients/updates', {
+      method: 'POST',
+      body: JSON.stringify({ updates }),
+    });
+    return result?.added ?? 0;
+  },
   getNetworkStatus: async () => {
     return serverFetch('/network/status', { method: 'GET' });
   },

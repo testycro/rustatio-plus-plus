@@ -4,6 +4,7 @@
 mod api;
 mod cli;
 mod services;
+mod updates;
 mod util;
 
 use axum::{http::HeaderValue, middleware, routing::get, Router};
@@ -74,12 +75,21 @@ fn main() {
     match cli::action(std::env::args().skip(1)) {
         cli::Action::Version => println!("{}", cli::version()),
         cli::Action::Help => println!("{}", cli::help()),
-        cli::Action::Run => serve(),
+        cli::Action::Run => {
+            if let Some(updates) = serve() {
+                // The state is saved and the instances are stopped: start the new version
+                let error = updates.restart_into_update();
+                tracing::error!("{error}");
+                std::process::exit(1);
+            }
+        }
     }
 }
 
+/// Runs the server until it is stopped. Returns the updates when it stopped to restart into a
+/// new version.
 #[tokio::main]
-async fn serve() {
+async fn serve() -> Option<updates::UpdateService> {
     tracing_log::LogTracer::init().expect("Failed to set logger");
 
     let data_dir = std::env::var("DATA_DIR").unwrap_or_else(|_| "/data".to_string());
@@ -169,10 +179,13 @@ async fn serve() {
     let port: u16 = std::env::var("PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8080);
 
     let daemon = build_daemon(&data_dir, port);
+    let updates = updates::UpdateService::new(std::path::Path::new(&data_dir));
+    updates.start();
     let server_state = ServerState {
         app: state.clone(),
         watch: Arc::clone(&watch_service),
         daemon: daemon.clone(),
+        updates: updates.clone(),
     };
     let cors = cors_layer();
 
@@ -207,9 +220,19 @@ async fn serve() {
     let vpn_port_sync_for_shutdown = Arc::clone(&vpn_port_sync);
     let peer_listener_for_shutdown = Arc::clone(&peer_listener);
     let daemon_for_shutdown = daemon.clone();
+    let updates_for_shutdown = updates.clone();
+    // Set only when the server stops to start a new version: a stop signal must stop it
+    let restart = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let restart_for_shutdown = Arc::clone(&restart);
 
     tokio::spawn(async move {
-        shutdown_signal().await;
+        tokio::select! {
+            () = shutdown_signal() => {}
+            () = updates_for_shutdown.restart_requested() => {
+                tracing::info!("Stopping the server to start the new version...");
+                restart_for_shutdown.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
 
         // Everything below waits for the trackers for some seconds: save first, in case the
         // server is killed before the final save (`docker stop` waits 10 s)
@@ -274,6 +297,7 @@ async fn serve() {
     }
 
     tracing::info!("Server shutdown complete");
+    restart.load(std::sync::atomic::Ordering::SeqCst).then_some(updates)
 }
 
 /// Admin daemon (rules + log watcher), only with `DAEMON_ENABLED=true`: its default rules can

@@ -69,6 +69,27 @@ pub async fn delete_client_definition(
     state.save_state().await
 }
 
+/// New versions of the clients, from the catalog of this build and the latest catalog of the
+/// project (asked at launch and every 12 hours by the interface)
+#[tauri::command]
+pub async fn check_client_updates(
+    state: State<'_, AppState>,
+) -> Result<rustatio_core::ClientUpdatesCheck, String> {
+    let http = state.http_client().await;
+    Ok(rustatio_core::check_client_updates(&http).await)
+}
+
+/// Adds the versions the user accepted. Instances keep their version.
+#[tauri::command]
+pub async fn apply_client_updates(
+    updates: Vec<rustatio_core::ClientUpdate>,
+    state: State<'_, AppState>,
+) -> Result<usize, String> {
+    let added = rustatio_core::apply_client_updates(&updates)?;
+    state.save_state().await?;
+    Ok(added)
+}
+
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
 pub fn set_log_level(level: String) {

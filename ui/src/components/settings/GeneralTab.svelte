@@ -15,6 +15,7 @@
   import { getZoom, resetZoom, zoomIn, zoomOut } from '$lib/core/zoomStore.svelte.js';
   import { Monitor, ZoomIn, ZoomOut } from '@lucide/svelte';
   import PeerSharingSettings from '../layout/PeerSharingSettings.svelte';
+  import UpdatesSection from './UpdatesSection.svelte';
 
   let { peerSharingUnlocked = false } = $props();
 
@@ -110,6 +111,8 @@
       {t('Note: Log level changes apply to the backend.')}
     </p>
   </div>
+
+  <UpdatesSection />
 
   <!-- Window Behavior Section (Tauri only) -->
   {#if isTauri}

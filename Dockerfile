@@ -72,6 +72,9 @@ ENV PUID=1000
 ENV PGID=1000
 # Daemon d'administration (intégré au serveur) : DAEMON_ENABLED=true pour l'activer
 ENV DAEMON_ENABLED=false
+# Tells the server it runs in a container: it then only reports new releases (pull the new
+# image to update) and never tries to replace its own binary
+ENV RUSTATIO_CONTAINER=1
 
 # Expose default port
 EXPOSE 8080

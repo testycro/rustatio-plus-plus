@@ -1,25 +1,44 @@
 <script>
+  // Updates of the desktop app. The mode chosen by the user (at first launch or in the
+  // settings) decides: auto installs a new release at once, ask offers it, notify only tells,
+  // off never checks. Checks run at launch, then every 12 hours.
   import { t } from '$lib/i18n/index.js';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import Button from '$lib/components/ui/button.svelte';
   import { devLog } from '$lib/core/devLog.js';
+  import { fetchLatestRelease } from '$lib/core/latestRelease.js';
+  import { isNewerVersion } from '$lib/core/versions.js';
+  import { openExternal } from '$lib/core/openExternal.js';
+  import { startUpdateSchedule } from '$lib/core/updateSchedule.js';
+  import { effectiveMode, releaseNotesUrl } from '$lib/core/updateModes.js';
+  import {
+    desktopUpdates,
+    desktopUpdateModes,
+    isDesktop,
+    isPortable,
+  } from '$lib/core/desktopUpdateMode.svelte.js';
   import { X } from '@lucide/svelte';
 
   let updateAvailable = $state(false);
   let updateVersion = $state('');
   let currentVersion = $state('');
   let checking = $state(false);
-  let downloading = $state(false);
+  let installing = $state(false);
+  let progress = $state(null);
   let error = $state('');
   let installMethod = $state('unknown');
   let downloadUrl = $state('');
+  // Update object of the Tauri updater, kept to install without checking again
+  let pending = $state.raw(null);
+  // Only the check at launch shows that it is running: the ones every 12 hours stay silent
+  let firstCheck = true;
+  let ready = false;
 
-  // Check if we're running in Tauri. The portable Windows edition is updated by hand (the new
-  // ZIP extracted over the old files): it has no updater.
-  const isTauri =
-    typeof window !== 'undefined' &&
-    '__TAURI_INTERNALS__' in window &&
-    !window.__RUSTATIO_PORTABLE__;
+  const mode = $derived(effectiveMode(desktopUpdates.mode, desktopUpdateModes));
+  // Installed by the updater of the app (Windows, macOS, AppImage); .deb and .rpm packages
+  // are downloaded for the package manager, the portable edition from the release page
+  const selfInstall = $derived(installMethod === 'appimage' && pending !== null);
+  const notesUrl = $derived(updateVersion ? releaseNotesUrl(updateVersion) : '');
 
   async function resolveLinuxPackageType() {
     try {
@@ -36,7 +55,10 @@
   }
 
   async function detectInstallMethod() {
-    if (!isTauri) return;
+    if (isPortable) {
+      installMethod = 'portable';
+      return;
+    }
 
     try {
       const { platform } = await import('@tauri-apps/plugin-os');
@@ -68,27 +90,44 @@
     }
   }
 
-  async function checkForUpdates() {
-    if (!isTauri) return;
+  function found(version, current) {
+    const isNew = version !== updateVersion;
+    updateVersion = version;
+    currentVersion = current;
+    if (isNew) error = '';
+    if (mode === 'auto' && selfInstall) {
+      install();
+    } else {
+      updateAvailable = true;
+    }
+  }
 
-    checking = true;
-    error = '';
+  async function checkForUpdates() {
+    if (!isDesktop || installing || mode === 'off') return;
+    if (isPortable) {
+      await checkLatestRelease();
+      return;
+    }
+
+    checking = firstCheck;
+    firstCheck = false;
 
     try {
       const { check } = await import('@tauri-apps/plugin-updater');
-
       const update = await check();
 
       if (update?.available) {
-        updateAvailable = true;
-        updateVersion = update.version;
-        currentVersion = update.currentVersion;
+        // Each check holds a resource of the updater: free the previous one
+        if (pending && pending !== update) {
+          pending.close?.().catch(e => console.error('Failed to release update:', e));
+        }
+        pending = update;
         devLog('log', `Update available: ${update.currentVersion} -> ${update.version}`);
-
         // If not AppImage, prepare download URL for manual download
         if (installMethod !== 'appimage') {
-          await prepareManualDownload();
+          await prepareManualDownload(update.version);
         }
+        found(update.version, update.currentVersion);
       } else {
         devLog('log', 'No updates available');
       }
@@ -103,42 +142,35 @@
       ) {
         // This means running as .deb/.rpm on Linux - try manual update check
         devLog('log', 'Using manual update check for package installation');
-        await checkManualUpdate();
-      } else {
-        error = t('Failed to check for updates: {e}', { e });
+        pending = null;
+        await checkLatestRelease();
       }
     } finally {
       checking = false;
     }
   }
 
-  async function checkManualUpdate() {
+  // Version of the latest release, for the editions the updater does not handle
+  async function checkLatestRelease() {
     try {
-      // Fetch the latest.json to get version info
-      const response = await fetch(
-        'https://github.com/testycro/rustatio-plus-plus/releases/latest/download/latest.json'
-      );
-      const data = await response.json();
-
-      if (data.version) {
-        const { getVersion } = await import('@tauri-apps/api/app');
-        const current = await getVersion();
-
-        if (data.version !== current) {
-          updateAvailable = true;
-          updateVersion = data.version;
-          currentVersion = current;
-          devLog('log', `Manual update available: ${current} -> ${data.version}`);
-
-          await prepareManualDownload();
-        }
+      const [{ getVersion }, latest] = await Promise.all([
+        import('@tauri-apps/api/app'),
+        fetchLatestRelease(),
+      ]);
+      const current = await getVersion();
+      if (!isNewerVersion(latest.version, current)) return;
+      if (isPortable) {
+        downloadUrl = latest.url;
+      } else {
+        await prepareManualDownload(latest.version);
       }
+      found(latest.version, current);
     } catch (e) {
-      console.error('Failed to check for manual updates:', e);
+      console.error('Failed to check for updates:', e);
     }
   }
 
-  async function prepareManualDownload() {
+  async function prepareManualDownload(version) {
     const { arch } = await import('@tauri-apps/plugin-os');
     const currentArch = arch();
 
@@ -152,115 +184,194 @@
     const archString = currentArch === 'x86_64' ? 'amd64' : currentArch;
 
     if (installMethod === 'deb') {
-      downloadUrl = `https://github.com/testycro/rustatio-plus-plus/releases/download/v${updateVersion}/Rustatio_${updateVersion}_${archString}.deb`;
+      downloadUrl = `https://github.com/testycro/rustatio-plus-plus/releases/download/v${version}/Rustatio_${version}_${archString}.deb`;
     } else if (installMethod === 'rpm') {
-      downloadUrl = `https://github.com/testycro/rustatio-plus-plus/releases/download/v${updateVersion}/Rustatio-${updateVersion}-1.x86_64.rpm`;
+      downloadUrl = `https://github.com/testycro/rustatio-plus-plus/releases/download/v${version}/Rustatio-${version}-1.x86_64.rpm`;
     }
   }
 
-  async function downloadAndInstall() {
-    if (!isTauri || !updateAvailable) return;
+  async function install() {
+    if (installing) return;
 
-    // For .deb/.rpm installations, open download URL instead of auto-update
-    if (installMethod === 'deb' || installMethod === 'rpm') {
-      if (downloadUrl) {
-        const { open } = await import('@tauri-apps/plugin-shell');
-        await open(downloadUrl);
-      }
+    // The portable edition and the Linux packages are updated outside the app
+    if (!selfInstall) {
+      if (downloadUrl) await openExternal(downloadUrl);
       return;
     }
 
-    // For AppImage, use the built-in updater
-    downloading = true;
+    installing = true;
+    updateAvailable = true;
     error = '';
+    progress = null;
+    let total = 0;
+    let received = 0;
 
     try {
-      const { check } = await import('@tauri-apps/plugin-updater');
       const process = await import('@tauri-apps/plugin-process');
+      await pending.download(event => {
+        if (event.event === 'Started') {
+          total = event.data.contentLength ?? 0;
+        } else if (event.event === 'Progress') {
+          received += event.data.chunkLength;
+          progress = total ? Math.min(100, Math.floor((received * 100) / total)) : null;
+        } else if (event.event === 'Finished') {
+          progress = 100;
+        }
+      });
+      // On Windows the installer ends the app at once: save the instances first
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('save_state_before_update').catch(e =>
+        console.error('Failed to save the state before the update:', e)
+      );
+      await pending.install();
 
-      const update = await check();
-
-      if (update?.available) {
-        devLog('log', 'Downloading update...');
-
-        await update.downloadAndInstall(progress => {
-          if (progress.event === 'Progress') {
-            devLog('log', `Download progress: ${progress.data.chunkLength} bytes received`);
-          }
-        });
-
-        devLog('log', 'Update downloaded and installed, relaunching...');
-        await process.relaunch();
-      }
+      devLog('log', 'Update downloaded and installed, relaunching...');
+      await process.relaunch();
     } catch (e) {
       console.error('Failed to download and install update:', e);
       error = t('Failed to install update: {e}', { e });
-    } finally {
-      downloading = false;
+      installing = false;
     }
   }
 
+  function openNotes() {
+    openExternal(notesUrl).catch(e => console.error('Failed to open the release notes:', e));
+  }
+
+  // Asked again at the next launch or after 12 hours
   function dismissUpdate() {
     updateAvailable = false;
   }
 
-  // Check for updates on mount
-  onMount(async () => {
-    if (isTauri) {
-      await detectInstallMethod();
-      checkForUpdates();
-    }
+  // A new mode applies at once: off hides the alert, auto installs what was found, and leaving
+  // off checks again
+  let lastMode = null;
+  $effect(() => {
+    const current = mode;
+    const previous = lastMode;
+    lastMode = current;
+    if (!ready || previous === null || current === previous) return;
+    // Only the mode starts this: what the actions read must not run it again
+    untrack(() => {
+      if (current === 'off') {
+        if (!installing) updateAvailable = false;
+      } else if (current === 'auto' && updateVersion && selfInstall) {
+        install();
+      } else if (previous === 'off') {
+        checkForUpdates();
+      }
+    });
+  });
+
+  // Check for updates at launch, then every 12 hours
+  onMount(() => {
+    if (!isDesktop) return undefined;
+    let stop = () => {};
+    let stopped = false;
+    detectInstallMethod().then(() => {
+      ready = true;
+      if (!stopped) stop = startUpdateSchedule(checkForUpdates);
+    });
+    return () => {
+      stopped = true;
+      stop();
+    };
   });
 </script>
 
-{#if isTauri && updateAvailable}
-  <div class="fixed bottom-10 right-3 z-50 max-w-sm border border-border bg-card p-3">
+{#if isDesktop && updateAvailable && (mode !== 'off' || installing)}
+  <div
+    class="pointer-events-auto w-full border border-border bg-card p-3"
+    role="alertdialog"
+    aria-labelledby="app-update-title"
+  >
     <div class="flex flex-col gap-3">
       <div class="flex items-start justify-between">
         <div>
-          <h3 class="font-semibold text-foreground">{t('Update Available')}</h3>
+          <h3 id="app-update-title" class="font-semibold text-foreground">
+            {installing ? t('Installing the update') : t('Update Available')}
+          </h3>
           <p class="text-sm text-muted-foreground mt-1">
             {t('Version {updateVersion} is available', { updateVersion })}
           </p>
           <p class="text-xs text-muted-foreground">
             {t('Current version: {currentVersion}', { currentVersion })}
           </p>
+          {#if mode !== 'notify' && !installing}
+            <button
+              onclick={openNotes}
+              class="mt-1 text-xs text-foreground underline underline-offset-2 hover:text-primary"
+            >
+              {t('Release notes')}
+            </button>
+          {/if}
         </div>
-        <button
-          onclick={dismissUpdate}
-          class="text-muted-foreground hover:text-foreground"
-          aria-label={t('Dismiss')}
-        >
-          <X size={20} />
-        </button>
+        {#if !installing}
+          <button
+            onclick={dismissUpdate}
+            class="text-muted-foreground hover:text-foreground"
+            aria-label={t('Dismiss')}
+          >
+            <X size={20} />
+          </button>
+        {/if}
       </div>
+
+      {#if installing}
+        <div class="flex flex-col gap-1">
+          <div class="h-1.5 w-full overflow-hidden bg-muted">
+            <div
+              class="h-full bg-primary transition-[width]"
+              style="width: {progress ?? 15}%"
+            ></div>
+          </div>
+          <p class="text-xs text-muted-foreground">
+            {progress === null
+              ? t('Downloading...')
+              : t('Downloading... {progress}%', { progress })}
+            {t('Rustatio++ restarts by itself when it is done.')}
+          </p>
+        </div>
+      {/if}
 
       {#if error}
         <p class="text-sm text-destructive">{error}</p>
       {/if}
 
       <div class="flex gap-2">
-        <Button onclick={downloadAndInstall} disabled={downloading} class="flex-1">
-          {#if installMethod === 'deb' || installMethod === 'rpm'}
-            {t('Download (.{installMethod})', { installMethod })}
-          {:else}
-            {downloading ? 'Installing...' : t('Update Now')}
-          {/if}
-        </Button>
-        <Button onclick={dismissUpdate} variant="outline">{t('Later')}</Button>
+        {#if mode === 'notify' || installing}
+          <Button onclick={openNotes} variant={installing ? 'outline' : 'default'} class="flex-1">
+            {t('Release notes')}
+          </Button>
+        {:else}
+          <Button onclick={install} class="flex-1">
+            {#if installMethod === 'deb' || installMethod === 'rpm'}
+              {t('Download (.{installMethod})', { installMethod })}
+            {:else}
+              {t('Update Now')}
+            {/if}
+          </Button>
+        {/if}
+        {#if !installing}
+          <Button onclick={dismissUpdate} variant="outline">{t('Later')}</Button>
+        {/if}
       </div>
 
-      {#if installMethod === 'deb' || installMethod === 'rpm'}
+      {#if !installing && (installMethod === 'deb' || installMethod === 'rpm') && mode !== 'notify'}
         <p class="text-xs text-muted-foreground">
           {t('The package will be downloaded. Install it with your package manager.')}
+        </p>
+      {:else if !installing && installMethod === 'portable'}
+        <p class="text-xs text-muted-foreground">
+          {t('Download the new ZIP and extract it over this folder: your data is kept.')}
         </p>
       {/if}
     </div>
   </div>
 {/if}
 
-{#if isTauri && !updateAvailable && checking}
-  <div class="fixed bottom-10 right-3 z-50 border border-border bg-card p-3">
+{#if isDesktop && !updateAvailable && checking}
+  <div class="pointer-events-auto border border-border bg-card p-3">
     <p class="text-sm text-muted-foreground">{t('Checking for updates...')}</p>
   </div>
 {/if}

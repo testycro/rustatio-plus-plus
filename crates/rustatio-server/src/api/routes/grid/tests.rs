@@ -27,7 +27,12 @@ async fn grid_delete_archives_only_in_the_allowed_folders() {
         ids: vec!["a".to_string()],
         archive_dir: Some(dir.display().to_string()),
     };
-    let state = ServerState { app: app.clone(), watch, daemon: None };
+    let state = ServerState {
+        app: app.clone(),
+        watch,
+        daemon: None,
+        updates: crate::updates::UpdateService::new(std::env::temp_dir().as_path()),
+    };
     let response = grid_delete(State(state), Json(request)).await;
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     assert!(app.instance_exists("a").await && !dir.exists());
@@ -50,7 +55,12 @@ async fn thousands_of_configs_are_updated_in_one_request() {
         .header("content-type", "application/json")
         .body(axum::body::Body::from(body))
         .expect("request");
-    let state = ServerState { app, watch, daemon: None };
+    let state = ServerState {
+        app,
+        watch,
+        daemon: None,
+        updates: crate::updates::UpdateService::new(std::env::temp_dir().as_path()),
+    };
     let response = super::router().with_state(state).oneshot(request).await.expect("answer");
     assert_eq!(response.status(), StatusCode::OK);
 }

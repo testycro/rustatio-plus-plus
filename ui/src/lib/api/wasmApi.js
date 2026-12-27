@@ -71,6 +71,9 @@ export const wasmApi = {
     runtime.wasm.delete_client_definition(id);
     persistClientDefinitions();
   },
+  // The web version always ships the clients of its build: nothing to download.
+  checkClientUpdates: async () => ({ updates: [], catalog_error: null }),
+  applyClientUpdates: async () => 0,
   getNetworkStatus: async () => {
     // Use fallback function for WASM
     // Note: Some services may have CORS issues on GitHub Pages

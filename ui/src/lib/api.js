@@ -12,9 +12,11 @@ export {
   setAuthToken,
   clearAuthToken,
   checkAuthStatus,
+  getCurrentServerVersion,
   verifyAuthToken,
 } from './api/auth.js';
 export { initRunMode, initWasm, getProxyUrl, setProxyUrl } from './api/init.js';
+export { getServerUpdate, installServerUpdate, setServerUpdateMode } from './api/serverUpdates.js';
 export { listenToLogs, listenToInstanceEvents, emitLog } from './api/events.js';
 
 // Dynamic API getter that returns the appropriate implementation

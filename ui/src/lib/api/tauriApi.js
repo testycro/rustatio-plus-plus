@@ -97,6 +97,14 @@ export const tauriApi = {
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke('delete_client_definition', { id });
   },
+  checkClientUpdates: async () => {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke('check_client_updates');
+  },
+  applyClientUpdates: async updates => {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke('apply_client_updates', { updates });
+  },
   getNetworkStatus: async () => {
     const { invoke } = await import('@tauri-apps/api/core');
     const local = await invoke('get_network_status');

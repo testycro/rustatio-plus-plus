@@ -23,6 +23,8 @@ pub struct ServerState {
     pub watch: Arc<RwLock<WatchService>>,
     /// Built-in admin daemon, `None` unless `DAEMON_ENABLED=true`.
     pub daemon: Option<Arc<rustatio_daemon::service::DaemonService>>,
+    /// Updates of the server itself
+    pub updates: crate::updates::UpdateService,
 }
 
 struct SecurityAddon;
@@ -64,7 +66,8 @@ impl Modify for SecurityAddon {
         (name = "network", description = "Network and VPN status"),
         (name = "watch", description = "Watch folder management"),
         (name = "config", description = "Default configuration and presets"),
-        (name = "events", description = "Server-Sent Events streams")
+        (name = "events", description = "Server-Sent Events streams"),
+        (name = "updates", description = "Updates of the server itself")
     ),
     paths(
         // Auth
@@ -96,6 +99,11 @@ impl Modify for SecurityAddon {
         routes::clients::get_client_definitions,
         routes::clients::upsert_client_definition,
         routes::clients::delete_client_definition,
+        routes::clients::get_client_updates,
+        routes::clients::apply_client_updates,
+        routes::updates::get_update_status,
+        routes::updates::set_update_settings,
+        routes::updates::install_update,
         // Network
         routes::network::get_network_status,
         routes::network::get_proxy,
@@ -208,6 +216,7 @@ pub fn router() -> Router<ServerState> {
         .merge(routes::grid::router())
         .merge(routes::browse::router())
         .merge(routes::daemon::router())
+        .merge(routes::updates::router())
 }
 
 pub fn public_router() -> Router<ServerState> {

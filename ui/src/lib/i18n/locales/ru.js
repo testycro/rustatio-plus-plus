@@ -126,7 +126,6 @@ export default {
   'Select torrent file': 'Выбрать torrent-файл',
   'Release to load': 'Отпустите для загрузки',
   'Click to browse or drag and drop': 'Нажмите для выбора или перетащите файл',
-  'Failed to check for updates: {e}': 'Не удалось проверить обновления: {e}',
   'Failed to install update: {e}': 'Не удалось установить обновление: {e}',
   'Update Available': 'Доступно обновление',
   'Version {updateVersion} is available': 'Доступна версия {updateVersion}',
@@ -1542,4 +1541,73 @@ export default {
   'Enter an address like http://192.168.1.10:8080.': 'Введите адрес вида http://192.168.1.10:8080.',
   'Remove the user name and password from the address.':
     'Удалите имя пользователя и пароль из адреса.',
+  'Client updates available': 'Доступны обновления клиентов',
+  '1 new client version': '1 новая версия клиента',
+  '{count} new client versions': 'Новых версий клиентов: {count}',
+  'and {count} more clients': 'и ещё клиентов: {count}',
+  'Instances keep their current client version.': 'Экземпляры сохраняют текущую версию клиента.',
+  'Failed to update the clients: {e}': 'Не удалось обновить клиенты: {e}',
+  'Updating...': 'Обновление...',
+  'Update clients': 'Обновить клиенты',
+  'Server update available': 'Доступно обновление сервера',
+  'Version {latestVersion} of the server is available': 'Доступна версия сервера {latestVersion}',
+  'Server version: {currentVersion}': 'Версия сервера: {currentVersion}',
+  'With Docker, run next to your compose file:': 'С Docker выполните рядом с файлом compose:',
+  'With the standalone binary, replace it with the one of the new release.':
+    'Для автономного бинарного файла замените его файлом из нового выпуска.',
+  'Release notes': 'Примечания к выпуску',
+  'Download the new ZIP and extract it over this folder: your data is kept.':
+    'Скачайте новый ZIP и распакуйте его поверх этой папки: ваши данные сохранятся.',
+  'Installing the update': 'Установка обновления',
+  'Downloading...': 'Загрузка...',
+  'Downloading... {progress}%': 'Загрузка... {progress}%',
+  'Rustatio++ restarts by itself when it is done.': 'Rustatio++ перезапустится сам по завершении.',
+  'Could not save the choice: {e}': 'Не удалось сохранить выбор: {e}',
+  'App updates': 'Обновления приложения',
+  'New versions are looked for at launch, then every 12 hours.':
+    'Новые версии ищутся при запуске, затем каждые 12 часов.',
+  'This app': 'Это приложение',
+  'The portable edition is updated by hand: extract the new ZIP over this folder.':
+    'Портативная версия обновляется вручную: распакуйте новый ZIP поверх этой папки.',
+  'The server': 'Сервер',
+  'This server runs in Docker: update it by pulling the new image.':
+    'Этот сервер работает в Docker: обновите его, загрузив новый образ.',
+  'This server cannot replace its binary (build from the sources, or folder not writable): update it by hand.':
+    'Этот сервер не может заменить свой бинарный файл (собран из исходников или папка недоступна для записи): обновите его вручную.',
+  'This setting applies to everyone using this server.':
+    'Эта настройка действует для всех пользователей сервера.',
+  'Checking the new version...': 'Проверка новой версии...',
+  'Saving the state and restarting the server...': 'Сохранение состояния и перезапуск сервера...',
+  'Downloading the new version...': 'Загрузка новой версии...',
+  'Server update failed. Check the server logs and try again.':
+    'Не удалось обновить сервер. Проверьте журналы сервера и повторите попытку.',
+  'Could not confirm the update. Check the server logs and reload this page.':
+    'Не удалось подтвердить обновление. Проверьте журналы сервера и перезагрузите страницу.',
+  'Could not start the update: {e}': 'Не удалось начать обновление: {e}',
+  'Updating the server': 'Обновление сервера',
+  'This page reloads by itself once the server is back.':
+    'Страница перезагрузится сама, когда сервер вернётся.',
+  'The server restarts after the installation: running instances start again.':
+    'После установки сервер перезапустится: запущенные экземпляры возобновятся.',
+  'Install and restart': 'Установить и перезапустить',
+  'Server updates': 'Обновления сервера',
+  'Updates of Rustatio++': 'Обновления Rustatio++',
+  'How should this server install new versions? Instances that were running start again after a restart.':
+    'Как этот сервер должен устанавливать новые версии? Запущенные экземпляры возобновятся после перезапуска.',
+  'How should Rustatio++ install new versions?':
+    'Как Rustatio++ должен устанавливать новые версии?',
+  'You can change this at any time in Settings, General tab.':
+    'Это можно изменить в любой момент в Настройках, вкладка «Общие».',
+  'Installs each new version as soon as it is found, then restarts the server.':
+    'Устанавливает каждую новую версию сразу после обнаружения, затем перезапускает сервер.',
+  'Installs each new version as soon as it is found, then restarts the app.':
+    'Устанавливает каждую новую версию сразу после обнаружения, затем перезапускает приложение.',
+  Ask: 'Спрашивать',
+  'Offers each new version: nothing is installed without your consent.':
+    'Предлагает каждую новую версию: без вашего согласия ничего не устанавливается.',
+  'Notify only': 'Только уведомлять',
+  'Tells you about new versions, with their release notes: you update yourself.':
+    'Сообщает о новых версиях с примечаниями к выпуску: вы обновляете сами.',
+  Off: 'Выключено',
+  'Never looks for new versions.': 'Никогда не ищет новые версии.',
 };

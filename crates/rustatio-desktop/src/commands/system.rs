@@ -60,6 +60,16 @@ pub fn close_to_tray(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Saves the state before an update is installed: on Windows the installer ends the app at
+/// once, without the save done when the app exits. Instances that were running start again
+/// after the update.
+#[tauri::command]
+pub async fn save_state_before_update(
+    state: tauri::State<'_, crate::state::AppState>,
+) -> Result<(), String> {
+    state.save_state().await
+}
+
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]
 pub fn quit_app(app: tauri::AppHandle) {

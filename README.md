@@ -297,7 +297,7 @@ PORT=8080 DATA_DIR=./data ./rustatio-server
 # http://localhost:8080 (or http://<server-ip>:8080)
 ```
 
-The server needs a writable data directory (`DATA_DIR`, `/data` by default). It reads the same variables as the Docker image (see the table below), for example `WATCH_DIR` for a watch folder (`/torrents` by default, used if it exists), `AUTH_TOKEN` or `DAEMON_ENABLED`. `./rustatio-server --version` shows the installed version and `--help` the main variables. For VPN routing, use the Docker setup below.
+The server needs a writable data directory (`DATA_DIR`, `/data` by default). It reads the same variables as the Docker image (see the table below), for example `WATCH_DIR` for a watch folder (`/torrents` by default, used if it exists), `AUTH_TOKEN` or `DAEMON_ENABLED`. `./rustatio-server --version` shows the installed version and `--help` the main variables. It can update itself (see [Updates](#updates)). For VPN routing, use the Docker setup below.
 
 ### Docker (Self-Hosted)
 
@@ -445,6 +445,26 @@ To add a language or fix a translation, edit `ui/src/lib/i18n/locales/<code>.js`
 | rTorrent | 0.16.32 |
 
 Each client is emulated with its proper peer ID format, User-Agent header, HTTP protocol version, and query parameter ordering; older versions remain selectable in the UI.
+
+## Updates
+
+At launch, then every 12 hours while it stays open, Rustatio++ looks for updates and shows each kind in its own alert, with a link to the release notes. **Later** asks again at the next launch or after 12 hours.
+
+**App updates** (desktop app and standalone server) follow a mode, asked at first launch (**Later** asks again at the next launch) and changed in **Settings → General → App updates**:
+
+| Mode | What happens with a new version |
+|------|---------------------------------|
+| Automatic | Installed as soon as it is found, then the app or the server restarts (running instances start again) |
+| Ask | An alert offers to install it; nothing is installed without your consent |
+| Notify only | An alert tells it is out, with its release notes; you update yourself |
+| Off | No check at all |
+
+- **Desktop app**: installed editions update with the built-in updater (signed packages). `.deb` and `.rpm` packages are downloaded for your package manager instead, so Automatic acts like Ask there. The portable edition only offers Notify only and Off: extract the new ZIP over its folder.
+- **Standalone server**: it checks the latest release itself (at startup, then every 12 hours), downloads the archive for its processor, checks its SHA-256 against the release and runs the new binary with `--version`. It then saves the state, stops the instances, moves the new binary over the old one and starts it with the same process ID, arguments and environment (systemd and other supervisors see no exit). The folder of the binary must be writable by the user running the server; otherwise only Notify only and Off are offered. The mode applies to everyone using the server and is kept in `DATA_DIR/app-updates.json`. `UPDATE_RELEASES_URL` points the check to another copy of the latest release (GitHub API format), such as a mirror.
+- **Docker**: the server only tells that a release is out (Notify only or Off): update with `docker compose pull`, then `docker compose up -d`. The image sets `RUSTATIO_CONTAINER=1` so the server never replaces its own binary.
+- **Clients**: the new versions found in the latest `clients.default.json` of the repository (the file `auto-update-clients.yml` updates) and in the app itself. **Update clients** adds them to the saved clients; instances keep their version, and a client whose default was its newest version moves to the new one. In server mode the server downloads the file, so the clients of everyone using that server change. The web version (GitHub Pages) always ships the clients of its build.
+
+The desktop app shows the alerts of the remote server it controls besides its own.
 
 ## Automation
 

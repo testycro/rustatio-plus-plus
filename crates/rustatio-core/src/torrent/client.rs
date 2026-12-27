@@ -272,7 +272,7 @@ pub fn remove_client_definition(id: &str) -> Result<(), String> {
     update_definitions(|list| without_client(list, id))
 }
 
-fn update_definitions<F>(change: F) -> Result<(), String>
+pub(super) fn update_definitions<F>(change: F) -> Result<(), String>
 where
     F: FnOnce(Vec<ClientDefinition>) -> Result<Vec<ClientDefinition>, String>,
 {

@@ -45,7 +45,7 @@
   import RateGraph from './components/stats/RateGraph.svelte';
   import Logs from './components/common/Logs.svelte';
   import ProxySettings from './components/common/ProxySettings.svelte';
-  import UpdateChecker from './components/common/UpdateChecker.svelte';
+  import UpdateNotices from './components/updates/UpdateNotices.svelte';
   import AuthPage from './components/common/AuthPage.svelte';
   import BaseModal from './components/common/BaseModal.svelte';
   import Button from './lib/components/ui/button.svelte';
@@ -1176,5 +1176,9 @@
   onConfirm={handleQuitFromPrompt}
 />
 
-<!-- Update Checker (only shown in Tauri) -->
-<UpdateChecker />
+<!-- Update alerts: the desktop app, the server and the client catalog -->
+<UpdateNotices
+  ready={isInitialized && !serverUnavailable && !showAuthDialog}
+  serverMode={isInitialized && getRunMode() === 'server'}
+  onClientsUpdated={refreshClientInfos}
+/>

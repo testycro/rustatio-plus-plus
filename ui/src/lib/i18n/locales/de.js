@@ -127,7 +127,6 @@ export default {
   'Select torrent file': 'Torrent-Datei auswählen',
   'Release to load': 'Zum Laden loslassen',
   'Click to browse or drag and drop': 'Zum Durchsuchen klicken oder per Drag-and-drop ablegen',
-  'Failed to check for updates: {e}': 'Update-Suche fehlgeschlagen: {e}',
   'Failed to install update: {e}': 'Update-Installation fehlgeschlagen: {e}',
   'Update Available': 'Update verfügbar',
   'Version {updateVersion} is available': 'Version {updateVersion} ist verfügbar',
@@ -1568,4 +1567,75 @@ export default {
     'Geben Sie eine Adresse wie http://192.168.1.10:8080 ein.',
   'Remove the user name and password from the address.':
     'Entfernen Sie Benutzername und Passwort aus der Adresse.',
+  'Client updates available': 'Client-Updates verfügbar',
+  '1 new client version': '1 neue Client-Version',
+  '{count} new client versions': '{count} neue Client-Versionen',
+  'and {count} more clients': 'und {count} weitere Clients',
+  'Instances keep their current client version.':
+    'Instanzen behalten ihre aktuelle Client-Version.',
+  'Failed to update the clients: {e}': 'Aktualisierung der Clients fehlgeschlagen: {e}',
+  'Updating...': 'Wird aktualisiert...',
+  'Update clients': 'Clients aktualisieren',
+  'Server update available': 'Server-Update verfügbar',
+  'Version {latestVersion} of the server is available':
+    'Version {latestVersion} des Servers ist verfügbar',
+  'Server version: {currentVersion}': 'Server-Version: {currentVersion}',
+  'With Docker, run next to your compose file:': 'Mit Docker neben Ihrer Compose-Datei ausführen:',
+  'With the standalone binary, replace it with the one of the new release.':
+    'Beim eigenständigen Binary ersetzen Sie es durch das der neuen Version.',
+  'Release notes': 'Versionshinweise',
+  'Download the new ZIP and extract it over this folder: your data is kept.':
+    'Laden Sie das neue ZIP herunter und entpacken Sie es über diesen Ordner: Ihre Daten bleiben erhalten.',
+  'Installing the update': 'Update wird installiert',
+  'Downloading...': 'Wird heruntergeladen...',
+  'Downloading... {progress}%': 'Wird heruntergeladen... {progress} %',
+  'Rustatio++ restarts by itself when it is done.': 'Rustatio++ startet danach von selbst neu.',
+  'Could not save the choice: {e}': 'Auswahl konnte nicht gespeichert werden: {e}',
+  'App updates': 'App-Updates',
+  'New versions are looked for at launch, then every 12 hours.':
+    'Neue Versionen werden beim Start und danach alle 12 Stunden gesucht.',
+  'This app': 'Diese App',
+  'The portable edition is updated by hand: extract the new ZIP over this folder.':
+    'Die portable Version wird von Hand aktualisiert: Entpacken Sie das neue ZIP über diesen Ordner.',
+  'The server': 'Der Server',
+  'This server runs in Docker: update it by pulling the new image.':
+    'Dieser Server läuft in Docker: Aktualisieren Sie ihn, indem Sie das neue Image ziehen.',
+  'This server cannot replace its binary (build from the sources, or folder not writable): update it by hand.':
+    'Dieser Server kann seine Binärdatei nicht ersetzen (aus den Quellen gebaut oder Ordner nicht beschreibbar): Aktualisieren Sie ihn von Hand.',
+  'This setting applies to everyone using this server.':
+    'Diese Einstellung gilt für alle, die diesen Server nutzen.',
+  'Checking the new version...': 'Neue Version wird geprüft...',
+  'Saving the state and restarting the server...':
+    'Zustand wird gespeichert und Server neu gestartet...',
+  'Downloading the new version...': 'Neue Version wird heruntergeladen...',
+  'Server update failed. Check the server logs and try again.':
+    'Server-Update fehlgeschlagen. Prüfen Sie die Server-Logs und versuchen Sie es erneut.',
+  'Could not confirm the update. Check the server logs and reload this page.':
+    'Update konnte nicht bestätigt werden. Prüfen Sie die Server-Logs und laden Sie die Seite neu.',
+  'Could not start the update: {e}': 'Update konnte nicht gestartet werden: {e}',
+  'Updating the server': 'Server wird aktualisiert',
+  'This page reloads by itself once the server is back.':
+    'Diese Seite lädt neu, sobald der Server wieder da ist.',
+  'The server restarts after the installation: running instances start again.':
+    'Der Server startet nach der Installation neu: laufende Instanzen starten wieder.',
+  'Install and restart': 'Installieren und neu starten',
+  'Server updates': 'Server-Updates',
+  'Updates of Rustatio++': 'Updates von Rustatio++',
+  'How should this server install new versions? Instances that were running start again after a restart.':
+    'Wie soll dieser Server neue Versionen installieren? Laufende Instanzen starten nach einem Neustart wieder.',
+  'How should Rustatio++ install new versions?': 'Wie soll Rustatio++ neue Versionen installieren?',
+  'You can change this at any time in Settings, General tab.':
+    'Sie können das jederzeit unter Einstellungen, Reiter Allgemein ändern.',
+  'Installs each new version as soon as it is found, then restarts the server.':
+    'Installiert jede neue Version, sobald sie gefunden wird, und startet den Server neu.',
+  'Installs each new version as soon as it is found, then restarts the app.':
+    'Installiert jede neue Version, sobald sie gefunden wird, und startet die App neu.',
+  Ask: 'Fragen',
+  'Offers each new version: nothing is installed without your consent.':
+    'Bietet jede neue Version an: Ohne Ihre Zustimmung wird nichts installiert.',
+  'Notify only': 'Nur benachrichtigen',
+  'Tells you about new versions, with their release notes: you update yourself.':
+    'Meldet neue Versionen mit ihren Versionshinweisen: Sie aktualisieren selbst.',
+  Off: 'Aus',
+  'Never looks for new versions.': 'Sucht nie nach neuen Versionen.',
 };

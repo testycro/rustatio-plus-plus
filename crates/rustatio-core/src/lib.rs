@@ -31,11 +31,15 @@ pub use peer_listener::{PeerCatalog, PeerListenerService, PeerListenerStatus, Pe
 #[cfg(not(target_arch = "wasm32"))]
 pub use peer_sharing::PeerSharing;
 pub use proxy::ProxySettings;
+#[cfg(all(feature = "native", not(target_arch = "wasm32")))]
+pub use torrent::check_client_updates;
 pub use torrent::{
-    builtin_client_definitions, client_definition, client_definitions, default_client_definition,
+    apply_client_updates, builtin_client_definitions, client_definition, client_definitions,
+    default_client_definition, parse_catalog, pending_updates_for_current,
     remove_client_definition, reset_client_definitions, set_client_definitions,
-    upsert_client_definition, ClientConfig, ClientDefinition, ClientInfo, ClientType, HttpVersion,
-    TorrentError, TorrentFile, TorrentInfo, TorrentSummary, VersionScheme,
+    upsert_client_definition, ClientConfig, ClientDefinition, ClientInfo, ClientType, ClientUpdate,
+    ClientUpdatesCheck, HttpVersion, TorrentError, TorrentFile, TorrentInfo, TorrentSummary,
+    VersionScheme,
 };
 pub use validation::*;
 
