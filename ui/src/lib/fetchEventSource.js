@@ -33,10 +33,18 @@ export function createEventParser(onEvent) {
  * Build an EventSource-like class over `fetcher`, reconnecting until closed.
  * The server sends a keep-alive every 15 seconds, so a longer silence means
  * the connection died without being closed (e.g. the computer slept).
+ * `onRejected(status)` is called when the server refuses the token (401/403): retrying with the
+ * same token cannot work, so returning true stops the retries.
  */
 export function createFetchEventSource(
   fetcher,
-  { headers = {}, onStatus = () => {}, retryMs = 3000, silenceMs = 45000 } = {}
+  {
+    headers = {},
+    onStatus = () => {},
+    onRejected = () => false,
+    retryMs = 3000,
+    silenceMs = 45000,
+  } = {}
 ) {
   return class FetchEventSource {
     #handlers = new Map();
@@ -76,6 +84,13 @@ export function createFetchEventSource(
           headers: { Accept: 'text/event-stream', ...headers },
           signal: abort.signal,
         });
+        if (response.status === 401 || response.status === 403) {
+          onStatus(false);
+          if (onRejected(response.status)) {
+            this.close();
+            return;
+          }
+        }
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         if (this.#closed) return;
         onStatus(true);

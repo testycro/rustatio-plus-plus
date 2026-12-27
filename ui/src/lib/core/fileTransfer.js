@@ -1,11 +1,13 @@
-import { getRunMode } from '$lib/api.js';
+// Check if running in Tauri: the desktop app saves through its own dialog, also when it controls
+// a remote server (its webview does not download files)
+const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 // Saves `data` as a JSON file the user chooses (desktop) or downloads (browser).
 // Returns false when the user cancelled the save dialog.
 export async function saveJsonFile(defaultFilename, data) {
   const json = JSON.stringify(data, null, 2);
 
-  if (getRunMode() === 'desktop') {
+  if (isTauri) {
     const { save } = await import('@tauri-apps/plugin-dialog');
     const path = await save({
       defaultPath: defaultFilename,

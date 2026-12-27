@@ -22,8 +22,12 @@ COPY crates/rustatio-watch ./crates/rustatio-watch
 # Copy the pre-built UI
 COPY ui/dist ./ui/dist
 
+# Version reported by the server (API, servers of the desktop app): the release sets it
+ARG VERSION=0.1.0
+
 # Build the server with embedded UI
-RUN cargo build --release -p rustatio-server
+RUN sed -i "s/^version = \".*\"/version = \"${VERSION}\"/" Cargo.toml \
+    && cargo build --release -p rustatio-server
 
 # Runtime stage
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e

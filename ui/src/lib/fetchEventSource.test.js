@@ -79,3 +79,36 @@ test('gives up on a silent connection', async () => {
   await until(() => calls >= 2);
   source.close();
 });
+
+test('a refused token stops the retries when asked to', async () => {
+  for (const stop of [true, false]) {
+    let calls = 0;
+    const rejected = [];
+    const status = [];
+    const Source = createFetchEventSource(
+      async () => {
+        calls += 1;
+        return new Response('{}', { status: 401 });
+      },
+      {
+        onStatus: connected => status.push(connected),
+        onRejected: code => {
+          rejected.push(code);
+          return stop;
+        },
+        retryMs: 1,
+      }
+    );
+    const source = new Source('http://nas/api/stream');
+    source.onerror = () => {};
+    await new Promise(r => setTimeout(r, 30));
+    source.close();
+    if (stop) {
+      assert.equal(calls, 1);
+      assert.deepEqual(rejected, [401]);
+    } else {
+      assert.ok(calls > 1, 'keeps retrying when not stopped');
+    }
+    assert.equal(status[0], false);
+  }
+});

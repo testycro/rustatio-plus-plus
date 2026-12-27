@@ -33,6 +33,19 @@ async function streamUrl() {
   return `${base}?ticket=${encodeURIComponent(data.data.ticket)}`;
 }
 
+// The token of the remote server was changed or removed on the server: reloading shows the login
+// page, which asks for the new one. At most once a minute, so that a server refusing the stream
+// for another reason cannot make the app reload in a loop.
+const STREAM_REJECTED_KEY = 'rustatio-stream-rejected-at';
+
+function reloadForNewToken() {
+  const last = Number(sessionStorage.getItem(STREAM_REJECTED_KEY) || 0);
+  if (Date.now() - last < 60000) return false;
+  sessionStorage.setItem(STREAM_REJECTED_KEY, String(Date.now()));
+  window.location.reload();
+  return true;
+}
+
 function getEventStream() {
   if (!eventStream && runtime.remoteServer) {
     // The desktop app reads the stream of its remote server through Rust, which can send the
@@ -41,6 +54,7 @@ function getEventStream() {
     const Source = createFetchEventSource(remoteFetch, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       onStatus: connected => remoteConnected.set(connected),
+      onRejected: reloadForNewToken,
     });
     eventStream = createEventStream(`${runtime.serverBaseUrl}/api/stream`, Source);
   }

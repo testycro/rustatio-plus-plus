@@ -18,9 +18,6 @@ use thiserror::Error;
 #[cfg(not(target_arch = "wasm32"))]
 use tokio::sync::{watch, Mutex};
 
-#[cfg(target_arch = "wasm32")]
-use js_sys;
-
 mod access;
 mod announce;
 mod config;
