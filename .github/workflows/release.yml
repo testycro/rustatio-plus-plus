@@ -738,6 +738,29 @@ jobs:
             jq -r .body "$RUNNER_TEMP/release-notes.json" > "$RUNNER_TEMP/release-notes.md"
           fi
 
+      # The Windows x64 and ARM64 jobs both add themselves to latest.json (the manifest of the
+      # in-app updates). If they finish together one entry can be lost: that architecture would
+      # then not update itself. Better stop here: re-running the matching build-tauri job puts
+      # it back.
+      - name: Check the updater manifest
+        env:
+          GH_TOKEN: ${{ secrets.G_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare-release.outputs.tag }}
+        run: |
+          gh release download "$TAG" --pattern latest.json --dir "$RUNNER_TEMP/manifest" --clobber
+          missing=""
+          for platform in windows-x86_64 windows-aarch64; do
+            if ! jq -e --arg p "$platform" '.platforms | keys | any(startswith($p))' \
+                "$RUNNER_TEMP/manifest/latest.json" > /dev/null; then
+              missing="$missing $platform"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::latest.json has no entry for:$missing. Re-run the matching build-tauri job."
+            exit 1
+          fi
+
       # One SHA256SUMS for every file of the release, so downloads (the standalone
       # server above all) can be checked with `sha256sum -c SHA256SUMS --ignore-missing`.
       - name: Generate checksums
