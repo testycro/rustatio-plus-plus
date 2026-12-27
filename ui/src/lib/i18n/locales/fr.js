@@ -1504,4 +1504,9 @@ export default {
   'Glow on hover': 'Lueur au survol',
   'Intensity of the glow': 'Intensité de la lueur',
   'Size of the glow': 'Taille de la lueur',
+  'Fluorescence of the crystals': 'Fluorescence des cristaux',
+  Fireflies: 'Lucioles',
+  'Number of fireflies': 'Nombre de lucioles',
+  'Light of the fireflies': 'Lumière des lucioles',
+  'Hue of the fireflies': 'Teinte des lucioles',
 };

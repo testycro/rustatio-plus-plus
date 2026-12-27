@@ -15,7 +15,7 @@
   --ce-gem: 165;
   --ce-panel: 68%;
   --ce-texture: none; /* shadows of the rock, see-through so that the panel stays so */
-  --ce-open: 30%;
+  --ce-facets: none; /* broken crystal, painted by earthEffects.js */
   --ce-block: 4px;
   --ce-grow: 0.06;
   /* Rules of the daemon: these cards lie on a panel that is already tinted, so they are lighter */
@@ -100,25 +100,31 @@ html.crazy-earth #app header {
   box-shadow: 0 2px 0 hsl(var(--ce-moss) 55% 36%);
 }
 
-/* ----- The button: a block of rock, a geode inside ----- */
+/* ----- The button: a slice of geode. Crust, two bands of agate, crystal in the middle ----- */
 html.crazy-earth
   #app
   button:is(.bg-primary, .bg-secondary, .bg-destructive, .border:not(.border-transparent)):not(
     [role='switch']
   ) {
-  --l: 25%;
-  --s: 20%;
-  color: #fdf3e4;
+  --gem: var(--ce-gem);
+  --glass: 22%; /* light of the crystal */
+  color: #f6fffb;
+  text-shadow:
+    0 0 3px #000c,
+    0 1px 4px #000c;
   background:
-    linear-gradient(180deg, #fff3, transparent 38%, #0006),
-    linear-gradient(hsl(var(--ce-clay) var(--s) var(--l) / 0.62) 0 0),
-    var(--ce-rock) hsl(var(--ce-clay) var(--s) var(--l));
-  background-blend-mode: normal, normal, multiply;
+    linear-gradient(168deg, #fff5, #fff0 42%),
+    var(--ce-facets) 0 0 / 135px,
+    radial-gradient(ellipse at 50% 125%, hsl(var(--gem) 100% 62% / 0.75), transparent 72%),
+    hsl(var(--gem) 72% var(--glass) / 0.72);
   border-color: transparent;
   border-radius: 11px 15px 12px 16px / 14px 11px 16px 12px;
+  --slice:
+    inset 0 0 0 1.5px hsl(var(--ce-clay) 30% 30%), inset 0 0 0 2.5px hsl(var(--gem) 55% 84%),
+    inset 0 0 0 3.5px hsl(var(--gem) 65% 34%), inset 0 0 0 4px hsl(var(--gem) 70% 76% / 0.8),
+    inset 0 0 9px 4px hsl(var(--gem) 90% 6% / 0.75);
   box-shadow:
-    inset 0 1px 0 #ffffff3d,
-    inset 1px 0 0 #ffffff1c,
+    var(--slice),
     0 var(--ce-block) 0 var(--ce-edge),
     0 calc(var(--ce-block) + 3px) 7px #000a;
   transition:
@@ -127,13 +133,11 @@ html.crazy-earth
     box-shadow 0.16s;
 }
 html.crazy-earth #app button.bg-primary {
-  --l: 40%;
-  --s: 66%;
+  --glass: 34%;
 }
 html.crazy-earth #app button.bg-destructive {
-  --ce-clay: 6;
-  --l: 38%;
-  --s: 66%;
+  --gem: 352;
+  --glass: 32%;
 }
 html.crazy-earth
   #app
@@ -145,9 +149,8 @@ html.crazy-earth
   scale: calc(1 + var(--ce-grow));
   z-index: 3;
   box-shadow:
-    inset 0 1px 0 #ffffff3d,
-    0 calc(var(--ce-block) + 2px) 0 var(--ce-edge),
-    0 0 24px hsl(var(--ce-gem) 90% 50% / 0.65);
+    var(--slice),
+    0 calc(var(--ce-block) + 2px) 0 var(--ce-edge);
 }
 /* Pressed: driven into the ground */
 html.crazy-earth
@@ -202,16 +205,17 @@ html.crazy-earth
   overflow: hidden;
   border-radius: inherit;
   pointer-events: none;
-  background: hsl(var(--ce-gem) 80% 9%);
 }
-.ce-geode svg {
+.ce-geode canvas {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
   animation: ce-glint 1.6s ease-in-out infinite alternate;
 }
 @keyframes ce-glint {
   from {
-    filter: brightness(0.72) saturate(1.1);
+    filter: brightness(0.85) saturate(1.15);
   }
   to {
     filter: brightness(1.25);
@@ -220,21 +224,47 @@ html.crazy-earth
 .ce-geode b {
   position: absolute;
   inset: 0 48% 0 0;
+  z-index: 1;
   background:
     linear-gradient(hsl(var(--ce-clay) 26% 27% / 0.6) 0 0),
     var(--ce-rock) hsl(var(--ce-clay) 26% 27%);
   background-blend-mode: normal, multiply;
-  translate: calc(var(--ce-open) * -2) 0;
-  animation: ce-split 0.38s cubic-bezier(0.3, 1.5, 0.5, 1);
+  translate: -110% 0;
+  animation: ce-split 0.45s cubic-bezier(0.5, 0, 0.3, 1);
 }
 .ce-geode b:last-child {
   inset: 0 0 0 48%;
-  translate: calc(var(--ce-open) * 2) 0;
+  translate: 110% 0;
 }
 @keyframes ce-split {
   0%,
   18% {
     translate: 0 0;
+  }
+}
+
+/* A star at the tip of a few crystals */
+.ce-geode i {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  margin: -5.5px;
+  background:
+    radial-gradient(closest-side, #fff, #fff0 45%),
+    linear-gradient(#fff0, #fff, #fff0) 50% / 1px 100% no-repeat,
+    linear-gradient(90deg, #fff0, #fff, #fff0) 50% / 100% 1px no-repeat;
+  scale: 0;
+  animation: ce-star 1.8s ease-in-out infinite;
+}
+@keyframes ce-star {
+  30% {
+    scale: 1;
+    rotate: 45deg;
+  }
+  60%,
+  100% {
+    scale: 0;
+    rotate: 90deg;
   }
 }
 

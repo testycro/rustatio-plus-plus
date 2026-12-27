@@ -1501,4 +1501,9 @@ export default {
   'Glow on hover': 'Resplandor al pasar el puntero',
   'Intensity of the glow': 'Intensidad del resplandor',
   'Size of the glow': 'Tamaño del resplandor',
+  'Fluorescence of the crystals': 'Fluorescencia de los cristales',
+  Fireflies: 'Luciérnagas',
+  'Number of fireflies': 'Número de luciérnagas',
+  'Light of the fireflies': 'Luz de las luciérnagas',
+  'Hue of the fireflies': 'Tono de las luciérnagas',
 };

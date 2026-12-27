@@ -15,6 +15,37 @@ const texture = grain => {
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 };
 
+/** Broken crystal, to lay over any color: a sheet of triangles, each with its own light. */
+const FACETS = (() => {
+  const COLS = 10,
+    LINES = 6,
+    SIZE = 18;
+  const spots = Array.from({ length: COLS * LINES }, () => [
+    between(-0.4, 0.4),
+    between(-0.4, 0.4),
+  ]);
+  // The sheet repeats: its edges meet
+  const at = (i, j) => {
+    const [x, y] = spots[(j % LINES) * COLS + (i % COLS)];
+    return `${((i + x) * SIZE).toFixed(1)} ${((j + y) * SIZE).toFixed(1)}`;
+  };
+  let paths = '';
+  const facet = (...corners) => {
+    const v = random();
+    const fill =
+      v < 0.5
+        ? `%23000' fill-opacity='${(0.5 - v).toFixed(2)}`
+        : `%23fff' fill-opacity='${((v - 0.5) * 0.62).toFixed(2)}`;
+    paths += `<path fill='${fill}' d='M${corners.join('L')}Z'/>`;
+  };
+  for (let j = 0; j < LINES; j++)
+    for (let i = 0; i < COLS; i++) {
+      facet(at(i, j), at(i + 1, j), at(i, j + 1));
+      facet(at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
+    }
+  return `url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='${COLS * SIZE}' height='${LINES * SIZE}'><g stroke='%23fff' stroke-opacity='.16' stroke-width='.5'>${paths}</g></svg>")`;
+})();
+
 const SCREEN = `
 attribute vec2 a;
 void main() { gl_Position = vec4(a, 0., 1.); }`;
@@ -101,35 +132,59 @@ void main() {
       height += shape * .45;
     }
   }
-  // Crystals, in clusters
+  // Crystals, in clusters: six-sided prisms seen through, lit from their root
   vec3 light = vec3(0.);
+  float glass = 0.;
   {
-    vec2 q = p * 3.4, cell = floor(q);
+    vec2 q = p * 2.7, cell = floor(q);
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
       vec2 c = cell + vec2(float(x), float(y));
-      float deep = smoothstep(.25, 2.4, c.y / 3.4);
-      if (hash(c + 40.) > gems * (.18 + .75 * deep)) continue;
+      float deep = smoothstep(.25, 2.4, c.y / 2.7);
+      if (hash(c + 40.) > gems * (.2 + .75 * deep)) continue;
       vec2 o = q - c - .25 - .5 * hash2(c + 41.);
       float base = hash(c + 42.) * 6.28;
-      light += mix(gem, moss, .25 * hash(c + 47.)) * .11 * exp(-dot(o, o) * 16.);
-      for (int k = 0; k < 6; k++) {
+      vec3 tint = mix(gem, moss, .3 * hash(c + 47.));
+      // The rock around it takes its light
+      float far = dot(o, o);
+      light += tint * (.2 * exp(-far * 9.) + .3 * exp(-far * 55.)) * (.5 + height);
+      for (int k = 0; k < 8; k++) {
         float f = float(k), h = hash(c + f * 3.1 + 50.);
-        vec2 d = turn(base + (f - 2.5) * .42 + h * .3) * o;
-        float len = .14 + .22 * h, wide = .022 + .03 * hash(c + f + 9.);
-        float w = wide * min(1., (len - d.y) / (wide * 2.2));
-        float in_ = smoothstep(0., .006, w - abs(d.x)) * step(0., d.y);
-        if (in_ > 0.) {
-          float side = d.x / wide;
-          float face = side < -.25 ? .35 : side < .4 ? 1. : .6;
-          vec3 g = mix(gem, vec3(1.), .22 * face + .3 * step(.86, h));
-          color = mix(color, g * face * .6, in_);
-          height = .75 + side * .3;
-          light = mix(light, g * face * (.5 + .5 * d.y / len), in_);
-        }
+        // The long ones in the middle, behind; the short ones around, in front
+        float side = (mod(f, 2.) < .5 ? 1. : -1.) * floor((f + 1.) * .5);
+        vec2 d = turn(base + side * .27 + (h - .5) * .22) * (o - (hash2(c + f + 60.) - .5) * .05);
+        float len = (.46 - .045 * f) * (.75 + .5 * h), wide = .034 + .026 * hash(c + f + 9.);
+        float tip = wide * (1.5 + h), body = len - tip;
+        float slant = (h - .5) * wide;
+        // Pointed end, a little off its axis
+        float w = d.y < body ? wide * (.82 + .18 * d.y / body) : wide * (len - d.y) / tip;
+        float x_ = d.x - slant * smoothstep(body, len, d.y);
+        float in_ = smoothstep(0., .005, w - abs(x_)) * smoothstep(-.02, .01, d.y);
+        if (in_ <= 0.) continue;
+        float u = x_ / max(w, .001), up = clamp(d.y / len, 0., 1.);
+        // Three visible faces, cut again at the point
+        float face = u < -.38 ? .3 : u < .3 ? .72 : 1.;
+        if (d.y > body) face = u < -.1 ? .55 : 1.15;
+        float ridge = smoothstep(.1, 0., abs(u + .38)) + smoothstep(.1, 0., abs(u - .3));
+        ridge *= step(d.y, body);
+        float cut = smoothstep(.007, 0., abs(d.y - body + abs(u) * wide * .5));
+        float rim = smoothstep(.72, 1., abs(u));
+        // What is inside: veils, growth lines, and the light that climbs from the root
+        float veil = fbm(vec2(d.x * 38., d.y * 9.) + c * 5. + f);
+        float lines = .5 + .5 * sin(d.y * 210. + veil * 9.);
+        float core = exp(-u * u * 2.6) * (1.25 - up);
+        vec3 pale = mix(tint, vec3(1.), .55);
+        vec3 inner = tint * (.16 + .5 * face * (.45 + .75 * veil)) + tint * core * .55 + tint * lines * .05;
+        vec3 edge_ = pale * (rim * .5 + ridge * .4 + cut * .55 + smoothstep(.8, 1., up) * .35);
+        // The rock and the crystals behind stay visible through it
+        float solid = in_ * (.34 + .26 * (1. - up) + .25 * rim);
+        color = mix(color, inner * .75 + edge_ * .6, solid);
+        light = mix(light, light * .5 + inner * .42 + edge_ * .5, in_);
+        height = mix(height, .62 + u * .3 + .1 * face, in_);
+        glass = max(glass, in_ * (.55 + .45 * face));
       }
     }
   }
-  if (glowing > .5) gl_FragColor = vec4(light, 1.);
+  if (glowing > .5) gl_FragColor = vec4(light, glass);
   else gl_FragColor = vec4(color, clamp(height, 0., 1.));
 }`.replaceAll('DEPTH_', DEPTH.toFixed(1));
 
@@ -137,7 +192,7 @@ const LIGHT = `
 precision highp float;
 uniform vec2 res, tex, ptr;
 uniform sampler2D ground, glow;
-uniform float scroll, screen, dpr, t, day, lamp, lampSize, relief, awake;
+uniform float scroll, screen, dpr, t, day, lamp, lampSize, relief, awake, fluo;
 uniform vec4 waves[5]; // x, y, age, power
 void main() {
   vec2 s = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y);
@@ -165,8 +220,22 @@ void main() {
   float shine = pow(max(0., dot(reflect(-toLamp, n), vec3(0., 0., 1.))), 22.) * flame;
   vec3 c = here.rgb * (max(0., dot(n, sun)) * (.25 + day * 1.5) + .1 + day * .25);
   c += here.rgb * vec3(1.35, 1.08, .78) * torch * 1.9 + vec3(1., .85, .6) * shine * .16 * here.a;
-  float pulse = .65 + .35 * sin(t * 1.4 + uv.x * 23. + uv.y * 31.);
-  c += texture2D(glow, uv).rgb * (.35 + .55 * awake + flame * .8 + lit * 1.6) * pulse;
+  vec4 crystal = texture2D(glow, uv);
+  if (crystal.a > .01) {
+    // Seen through: the ground behind is bent by the faces, with a slight split of its colors
+    vec2 bend = n.xy * vec2(1., res.x / screen / 3.2) * .02;
+    vec3 behind = vec3(texture2D(ground, uv + bend).r, texture2D(ground, uv + bend * 1.25).g, texture2D(ground, uv + bend * 1.5).b);
+    c = mix(c, c * .6 + behind * crystal.rgb * 1.6, crystal.a * .6);
+    // A reflection slides along the faces with the lamp
+    float glint = pow(max(0., sin(dot(s - ptr, vec2(.011, .017)) / dpr + n.x * 5. + t * .5)), 18.);
+    c += mix(crystal.rgb, vec3(1.), .5) * glint * crystal.a * (.1 + flame * .5);
+  }
+  // Fluorescent: they shine on their own, brighter near the lamp
+  float pulse = .78 + .22 * sin(t * 1.4 + uv.x * 23. + uv.y * 31.);
+  c += crystal.rgb * (.8 + .5 * awake + flame * .5 + lit * 1.4) * pulse * fluo;
+  // Too bright, a color would turn into another one: keep its hue
+  float top = max(c.r, max(c.g, c.b));
+  if (top > .75) c = mix(c * (1. - .25 * exp((.75 - top) * 2.2)) / top, vec3(1.), min(.35, (top - .75) * .1));
   c *= 1. - .35 * smoothstep(.35, 1.1, length(s / res - .5) * 1.25);
   gl_FragColor = vec4(c, 1.);
 }`;
@@ -298,7 +367,8 @@ export function startEarthEffects(settings) {
         (i / n) * 6.283 + between(-0.25, 0.25),
         between(0.7, 1.15),
       ]),
-      color: isGem ? gem(between(55, 75)) : clay(between(22, 48), 1, between(18, 50)),
+      isGem,
+      color: isGem ? gem(between(48, 66), 0.62) : clay(between(22, 48), 1, between(18, 50)),
       light: isGem ? gem(88) : clay(62, 1, 35),
       ...extra,
     });
@@ -499,30 +569,278 @@ export function startEarthEffects(settings) {
     setTimeout(() => (falling = false), 3500 + longest);
   };
 
-  // The button is a geode: two halves of rock, crystals between them
+  // The button is a geode: its two halves of rock slide apart and show the stone cut in slices.
+  // From the edge to the heart: crust, bands of agate, then crystals around a hollow full of light
   const geode = button => {
     const box = document.createElement('span');
     box.className = 'ce-geode';
     const w = button.offsetWidth,
       h = button.offsetHeight,
-      n = Math.max(6, Math.round(settings.facets * Math.min(1, 0.25 + w / 150)));
-    let shards = '';
-    for (let i = 0; i < n; i++) {
-      const x = (i / n) * w + between(-6, 6),
-        top = random() < 0.5,
-        tall = between(0.45, 1.05) * h,
-        half = between(3, 8),
-        slope = between(-5, 5),
-        y0 = top ? -2 : h + 2,
-        y1 = top ? tall : h - tall,
-        l = between(16, 44);
-      shards += `<path fill="${gem(l)}" d="M${x - half} ${y0}L${x + slope} ${y1}L${x} ${y0}Z"/><path fill="${gem(l + 20)}" d="M${x + half} ${y0}L${x + slope} ${y1}L${x} ${y0}Z"/>`;
+      scale = Math.min(2, devicePixelRatio || 1);
+    const hue = button.classList.contains('bg-destructive') ? 352 : settings.gem;
+    const tint = (l, a = 1, s = 85, shift = 0) => `hsl(${hue + shift} ${s}% ${l}% / ${a})`;
+    const canvas = document.createElement('canvas');
+    canvas.width = w * scale;
+    canvas.height = h * scale;
+    const g = canvas.getContext('2d');
+    g.scale(scale, scale);
+    g.lineJoin = 'round';
+
+    // A wobbly outline, always further inside: thicker at both ends, like a cut stone
+    const waves = Array.from({ length: 4 }, (_, i) => [
+      between(0.4, 1) / (i + 1),
+      2 + i * 2 + ((random() * 2) | 0),
+      random() * 6.28,
+    ]);
+    const shut = 1 - settings.open * 2,
+      thin = Math.min(w, h) / 2;
+    const ring = (depth, rough = 1) => {
+      const points = [];
+      for (let i = 0; i < 72; i++) {
+        const a = (i / 72) * 6.283,
+          c = Math.cos(a),
+          s = Math.sin(a),
+          wave = waves.reduce((sum, [size, n, from]) => sum + size * Math.sin(a * n + from), 0);
+        const inset = depth * thin + wave * rough * thin * 0.07;
+        const rx = Math.max(
+            1,
+            w / 2 - inset - Math.min(w * 0.16, thin) * shut * Math.min(1, depth * 5)
+          ),
+          ry = Math.max(1, h / 2 - inset);
+        points.push([
+          w / 2 + Math.sign(c) * Math.abs(c) ** 0.4 * rx,
+          h / 2 + Math.sign(s) * Math.abs(s) ** 0.4 * ry,
+        ]);
+      }
+      return points;
+    };
+    const trace = points => {
+      g.beginPath();
+      for (const point of points) g.lineTo(...point);
+      g.closePath();
+    };
+
+    // Crust, then agate: thin bands, milky or deep, seen through
+    const crust = 0.05 + shut * 0.12;
+    const bands = [
+      [0, clay(12)],
+      [crust * 0.5, clay(34, 1, 30)],
+      [crust, tint(90, 1, 45)],
+      [crust + 0.05, tint(40, 1, 70)],
+      [crust + 0.11, tint(74, 1, 65, 12)],
+      [crust + 0.15, tint(26, 1, 80)],
+      [crust + 0.2, tint(94, 1, 50)],
+      [crust + 0.23, tint(18, 1, 90)],
+    ];
+    for (const [depth, color] of bands) {
+      trace(depth ? ring(depth) : ring(-0.4, 0));
+      g.fillStyle = color;
+      g.fill();
     }
-    const jag = Array.from({ length: 7 }, () => between(-4, 4));
-    const edge = jag.map((v, i) => `calc(100% + ${v - 4}px) ${(i / 6) * 100}%`);
-    const other = jag.map((v, i) => `${v + 4}px ${(i / 6) * 100}%`).reverse();
-    box.innerHTML = `<svg width="${w}" height="${h}">${shards}</svg><b style="clip-path:polygon(0 0,${edge.join()},0 100%)"></b><b style="clip-path:polygon(100% 0,100% 100%,${other.join()})"></b>`;
+    const heart = ring(crust + 0.23);
+    g.save();
+    trace(heart);
+    g.clip();
+    const light = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    light.addColorStop(0, tint(48, 0.95, 100));
+    light.addColorStop(0.55, tint(28, 0.9, 95));
+    light.addColorStop(1, tint(9, 1, 90));
+    g.save();
+    g.translate(w / 2, h / 2);
+    g.scale(w / 2, h / 2);
+    g.fillStyle = light;
+    g.fillRect(-1, -1, 2, 2);
+    g.restore();
+
+    // Crystals grow from the wall to the hollow, the longest first
+    const wall = ring(crust + 0.2);
+    const around = [];
+    let total = 0;
+    for (let i = 0; i < wall.length; i++) {
+      const [x, y] = wall[i],
+        [nx, ny] = wall[(i + 1) % wall.length];
+      around.push([total, x, y, nx, ny]);
+      total += Math.hypot(nx - x, ny - y);
+    }
+    const n = Math.round(settings.facets * Math.min(3, Math.max(0.45, total / 190)));
+    const points = Array.from({ length: n }, (_, i) => {
+      const at = ((i + random() * 0.8) / n) * total,
+        [from, x0, y0, x1, y1] = around.findLast(([start]) => start <= at),
+        side = Math.hypot(x1 - x0, y1 - y0) || 1,
+        k = (at - from) / side;
+      return {
+        x: x0 + (x1 - x0) * k,
+        y: y0 + (y1 - y0) * k,
+        long: thin * between(0.3, 0.85),
+        wide: Math.min(4.6, thin * between(0.1, 0.24)) + 0.8,
+      };
+    }).sort((p, q) => q.long - p.long);
+    const tips = [];
+    for (const p of points) {
+      const { long, wide } = p,
+        neck = long - wide * 1.7,
+        l = between(24, 42);
+      g.save();
+      g.translate(p.x, p.y);
+      // Along x: toward the middle line of the hollow
+      const goal = Math.max(thin, Math.min(w - thin, p.x));
+      g.rotate(Math.atan2(h / 2 - p.y, goal - p.x) + between(-0.5, 0.5));
+      const shine = (a, b) => {
+        const color = g.createLinearGradient(0, 0, long, 0);
+        color.addColorStop(0, a);
+        color.addColorStop(1, b);
+        return color;
+      };
+      const facet = (fill, ...corners) => {
+        g.beginPath();
+        for (const corner of corners) g.lineTo(...corner);
+        g.closePath();
+        g.fillStyle = fill;
+        g.fill();
+      };
+      const off = wide * 0.25;
+      facet(
+        shine(tint(l - 26, 0.9), tint(l - 6, 0.55)),
+        [0, -wide],
+        [neck, -wide],
+        [long, off],
+        [neck, -off],
+        [0, -off]
+      );
+      facet(
+        shine(tint(l - 8, 0.85), tint(l + 20, 0.5)),
+        [0, -off],
+        [neck, -off],
+        [long, off],
+        [neck, wide * 0.6],
+        [0, wide * 0.6]
+      );
+      facet(
+        shine(tint(l + 6, 0.9), tint(l + 34, 0.7)),
+        [0, wide * 0.6],
+        [neck, wide * 0.6],
+        [long, off],
+        [neck, wide],
+        [0, wide]
+      );
+      g.strokeStyle = tint(90, 0.75);
+      g.lineWidth = 0.5;
+      g.beginPath();
+      g.moveTo(0, -off);
+      g.lineTo(neck, -off);
+      g.lineTo(long, off);
+      g.lineTo(neck, wide * 0.6);
+      g.lineTo(0, wide * 0.6);
+      g.stroke();
+      const m = g.getTransform();
+      tips.push([(m.a * long + m.e) / scale, (m.b * long + m.f) / scale]);
+      g.restore();
+    }
+    g.restore();
+    // The hollow is darker where the text is
+    const hollow = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    hollow.addColorStop(0, tint(10, 0.62, 90));
+    hollow.addColorStop(0.6, tint(10, 0.4, 90));
+    hollow.addColorStop(1, tint(10, 0, 90));
+    g.save();
+    g.translate(w / 2, h / 2);
+    g.scale(w * 0.52, thin * 0.8);
+    g.fillStyle = hollow;
+    g.fillRect(-1, -1, 2, 2);
+    g.restore();
+    // Polished: one reflection across the whole slice
+    const polish = g.createLinearGradient(0, 0, w * 0.4, h);
+    polish.addColorStop(0, '#fff5');
+    polish.addColorStop(0.45, '#fff0');
+    g.fillStyle = polish;
+    g.fillRect(0, 0, w, h);
+
+    const stars = Array.from({ length: Math.min(7, 2 + Math.round(w / 34)) }, () => {
+      const [x, y] = tips[(random() * tips.length) | 0];
+      return `<i style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;animation-delay:${between(-1.8, 0).toFixed(2)}s"></i>`;
+    });
+    const jag = Array.from({ length: 9 }, () => between(-5, 5));
+    const cut = (shift, from) =>
+      jag.map((v, i) => `calc(${from} + ${v + shift}px) ${(i / 8) * 100}%`);
+    box.innerHTML = `${stars.join('')}<b style="clip-path:polygon(0 0,${cut(-5, '100%').join()},0 100%)"></b><b style="clip-path:polygon(100% 0,100% 100%,${cut(5, '0px').reverse().join()})"></b>`;
+    box.prepend(canvas);
     return box;
+  };
+
+  // ----- Fireflies: they wander, blink, come to look at the pointer and flee the clicks -----
+  const flies = [];
+  const halos = new Map();
+  /** A small light, painted once for each hue. */
+  const halo = hue => {
+    if (halos.has(hue)) return halos.get(hue);
+    if (halos.size > 8) halos.clear();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const brush = canvas.getContext('2d'),
+      glow = brush.createRadialGradient(32, 32, 0, 32, 32, 32);
+    glow.addColorStop(0, `hsl(${hue} 100% 94%)`);
+    glow.addColorStop(0.09, `hsl(${hue} 100% 78%)`);
+    glow.addColorStop(0.2, `hsl(${hue} 100% 58% / 0.42)`);
+    glow.addColorStop(0.5, `hsl(${hue} 100% 50% / 0.1)`);
+    glow.addColorStop(1, `hsl(${hue} 100% 50% / 0)`);
+    brush.fillStyle = glow;
+    brush.fillRect(0, 0, 64, 64);
+    halos.set(hue, canvas);
+    return canvas;
+  };
+  const drawFlies = (dt, t, dim) => {
+    const { g, w, pointer } = kit;
+    while (flies.length < settings.flies)
+      flies.push({
+        x: random() * w,
+        y: random() * floor,
+        vx: 0,
+        vy: 0,
+        a: random() * 6.28,
+        seed: random() * 60,
+        size: between(0.65, 1.35),
+      });
+    flies.length = settings.flies;
+    if (!flies.length) return;
+    const light = halo(settings.flyHue);
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    for (const p of flies) {
+      p.a += (Math.sin(t * 0.9 + p.seed) + Math.sin(t * 2.3 + p.seed * 3)) * 1.7 * dt;
+      p.vx += (Math.cos(p.a) * 34 - p.vx) * Math.min(1, dt * 1.8);
+      p.vy += (Math.sin(p.a) * 24 - p.vy) * Math.min(1, dt * 1.8);
+      if (pointer) {
+        const dx = pointer.x - p.x,
+          dy = pointer.y - p.y,
+          d = Math.hypot(dx, dy) + 1;
+        // Curious, but not too close: the text under the pointer stays readable
+        const pull = d < 70 ? -260 : d < 260 ? 46 : 0;
+        p.vx += (dx / d) * pull * dt;
+        p.vy += (dy / d) * pull * dt;
+      }
+      for (const v of waves) {
+        const dx = p.x - v.x,
+          dy = p.y - v.y,
+          d = Math.hypot(dx, dy) + 1;
+        if (v.age < 0.3 && d < 320) {
+          p.vx += (dx / d) * 2600 * dt * v.power;
+          p.vy += (dy / d) * 2600 * dt * v.power;
+        }
+      }
+      p.x += p.vx * dt;
+      if (p.x < -20) p.x = w + 20;
+      if (p.x > w + 20) p.x = -20;
+      p.y += p.vy * dt;
+      if (p.y < 20) p.a = 1.57;
+      if (p.y > floor - 16) p.a = -1.57;
+      p.y = Math.max(-10, Math.min(floor, p.y));
+      // Each at its own pace, with a dark pause
+      const beat = Math.max(0, Math.sin(t * (0.9 + (p.seed % 1)) + p.seed)) ** 0.7;
+      const size = 46 * p.size * settings.flyGlow;
+      g.globalAlpha = dim * (0.12 + 0.88 * beat);
+      g.drawImage(light, p.x - size / 2, p.y - size / 2, size, size);
+    }
+    g.restore();
   };
 
   let walked = null;
@@ -598,7 +916,7 @@ export function startEarthEffects(settings) {
         gem: settings.gem,
         panel: `${settings.panel}%`,
         texture: texture(settings.grain),
-        open: `${Math.round(settings.open * 100)}%`,
+        facets: FACETS,
         block: `${settings.block}px`,
         grow: settings.grow,
       });
@@ -653,6 +971,7 @@ export function startEarthEffects(settings) {
           lamp: settings.lamp,
           lampSize: settings.lampSize,
           relief: settings.relief,
+          fluo: settings.fluo,
           waves: list,
         },
       });
@@ -774,6 +1093,7 @@ export function startEarthEffects(settings) {
       }
       g.globalAlpha = dim;
       moveMole(dt, t);
+      drawFlies(dt, t, dim);
       if (total > 1) {
         for (let i = plants.length - 1; i >= 0; i--) {
           const p = plants[i];
@@ -849,6 +1169,15 @@ export function startEarthEffects(settings) {
         }
         g.save();
         g.translate(p.x, p.y);
+        // Gems shine on their own, and are seen through
+        if (p.isGem && settings.fluo) {
+          const size = p.r * 7;
+          g.globalCompositeOperation = 'lighter';
+          g.globalAlpha = Math.min(1, 0.55 * settings.fluo);
+          g.drawImage(halo(settings.gem), -size / 2, -size / 2, size, size);
+          g.globalCompositeOperation = 'source-over';
+          g.globalAlpha = 1;
+        }
         g.rotate(p.a);
         g.beginPath();
         p.points.forEach(([a, r], j) =>

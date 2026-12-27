@@ -1503,4 +1503,9 @@ export default {
   'Glow on hover': 'Leuchten beim Überfahren',
   'Intensity of the glow': 'Stärke des Leuchtens',
   'Size of the glow': 'Größe des Leuchtens',
+  'Fluorescence of the crystals': 'Fluoreszenz der Kristalle',
+  Fireflies: 'Glühwürmchen',
+  'Number of fireflies': 'Anzahl der Glühwürmchen',
+  'Light of the fireflies': 'Licht der Glühwürmchen',
+  'Hue of the fireflies': 'Farbton der Glühwürmchen',
 };

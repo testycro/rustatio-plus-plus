@@ -1478,4 +1478,9 @@ export default {
   'Glow on hover': 'Свечение при наведении',
   'Intensity of the glow': 'Сила свечения',
   'Size of the glow': 'Размер свечения',
+  'Fluorescence of the crystals': 'Флуоресценция кристаллов',
+  Fireflies: 'Светлячки',
+  'Number of fireflies': 'Количество светлячков',
+  'Light of the fireflies': 'Свет светлячков',
+  'Hue of the fireflies': 'Оттенок светлячков',
 };
