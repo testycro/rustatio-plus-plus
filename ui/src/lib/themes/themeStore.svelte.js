@@ -190,6 +190,10 @@ const EFFECTS = {
     const { startWaterEffects } = await import('./waterEffects.js');
     return settings => [startWaterEffects(settings)];
   },
+  'crazy-fire': async () => {
+    const { startFireEffects } = await import('./fireEffects.js');
+    return settings => [startFireEffects(settings)];
+  },
 };
 let stopCrazy = [];
 let crazyWanted = null;

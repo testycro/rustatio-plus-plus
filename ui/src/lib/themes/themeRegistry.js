@@ -67,7 +67,15 @@ export const THEME_CATEGORIES = {
   },
   'plus-plus': {
     name: 'Plus Plus',
-    themes: ['plus-dark', 'plus-light', 'crazy-plus', 'crazy-galaxy', 'crazy-earth', 'crazy-water'],
+    themes: [
+      'plus-dark',
+      'plus-light',
+      'crazy-plus',
+      'crazy-galaxy',
+      'crazy-earth',
+      'crazy-water',
+      'crazy-fire',
+    ],
   },
   catppuccin: {
     name: 'Catppuccin',
@@ -196,6 +204,16 @@ export const THEMES = {
     category: 'plus-plus',
     icon: 'waves',
     color: '#4cc9e8', // Lagoon
+    pair: 'plus-light',
+  },
+  'crazy-fire': {
+    id: 'crazy-fire',
+    name: 'Crazy Fire',
+    description: t('Over the lava, with a torch and a marshmallow'),
+    isDark: true,
+    category: 'plus-plus',
+    icon: 'flame',
+    color: '#ff7a2e', // Embers
     pair: 'plus-light',
   },
   // Catppuccin themes

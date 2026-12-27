@@ -1,0 +1,167 @@
+/* Crazy Fire theme: an interface of coal over the lava. The shared styles are in crazyElements.css,
+   the drawings in fireEffects.js */
+:root.crazy-fire,
+.crazy-fire {
+  color-scheme: dark;
+  --color-background: hsl(var(--cx-hue) 45% 5%);
+  --color-foreground: #fff3e6;
+  --color-card: hsl(var(--cx-hue) 30% 8%);
+  --color-card-foreground: #fff3e6;
+  --color-popover: hsl(var(--cx-hue) 34% 9%);
+  --color-popover-foreground: #fff3e6;
+  --color-primary: hsl(var(--cx-hue2) 100% 62%);
+  --color-primary-foreground: #1c0800;
+  --color-secondary: hsl(var(--cx-hue) 30% 17%);
+  --color-secondary-foreground: #fff3e6;
+  --color-muted: hsl(var(--cx-hue) 32% 15%);
+  --color-muted-foreground: hsl(var(--cx-hue) 28% 73%);
+  --color-accent: hsl(var(--cx-hue) 60% 22%);
+  --color-accent-foreground: #ffffff;
+  --color-destructive: #ff6a4d;
+  --color-destructive-foreground: #260500;
+  --color-border: hsl(var(--cx-hue) 38% 25%);
+  --color-input: hsl(var(--cx-hue) 32% 20%);
+  --color-ring: hsl(var(--cx-hue2) 100% 62%);
+  --color-stat-upload: #b8f06a;
+  --color-stat-download: #86d3ff;
+  --color-stat-ratio: #ffd257;
+  --color-stat-leecher: #ff9a62;
+  --color-stat-danger: #ff6a4d;
+}
+html.crazy-fire {
+  --cx-radius: 12px;
+  --cx-button-radius: 9px 14px 10px 13px;
+  --cx-saturation: 22%;
+  --cx-glow: hsl(var(--cx-hue) 100% 55%);
+  /* Heat comes from below */
+  --cx-card: radial-gradient(
+    90% 60% at 50% 118%,
+    hsl(var(--cx-hue) 100% 50% / 0.26),
+    transparent 75%
+  );
+  --cx-card-shadow:
+    inset 0 -1.5px 0 hsl(var(--cx-hue2) 100% 60% / 0.75), inset 0 1px 0 #ffffff14,
+    0 4px 22px -6px hsl(var(--cx-hue) 100% 45% / 0.6);
+  --cx-button:
+    radial-gradient(75% 60% at 30% 112%, hsl(var(--cx-hue2) 100% 60% / 0.85), transparent 70%),
+    radial-gradient(70% 55% at 78% 115%, hsl(var(--cx-hue) 100% 52% / 0.9), transparent 75%),
+    linear-gradient(#0000, #0007);
+  --cx-button-shadow: inset 0 1px 0 #ffffff26, 0 0 11px -2px hsl(var(--cx-hue) 100% 50% / 0.65);
+  --cx-window: cf-ignite;
+  --cx-menu: cf-catch;
+  --cx-row: cf-ash;
+}
+html.crazy-fire #app button:is(.bg-primary, .border:not(.border-transparent)):not(:disabled) {
+  animation: cf-glow 1.9s ease-in-out infinite alternate;
+}
+@keyframes cf-glow {
+  from {
+    filter: brightness(0.86);
+  }
+  to {
+    filter: brightness(1.2);
+  }
+}
+/* A fuse burning towards its end */
+html.crazy-fire td div.bg-muted:has(> div.h-full) {
+  background: repeating-linear-gradient(110deg, #5a4636 0 3px, #2c211a 3px 6px);
+}
+html.crazy-fire td div.h-full {
+  background: linear-gradient(
+    90deg,
+    #1a0d08,
+    hsl(var(--cx-hue) 100% 38%) 55%,
+    hsl(var(--cx-hue2) 100% 60%)
+  );
+  box-shadow: 0 0 8px hsl(var(--cx-hue) 100% 50% / 0.7);
+}
+html.crazy-fire td div.h-full::after {
+  content: '';
+  position: absolute;
+  right: -6px;
+  bottom: -2px;
+  width: 11px;
+  height: 17px;
+  border-radius: 50% 50% 50% 50% / 72% 72% 28% 28%;
+  background: radial-gradient(
+    circle at 50% 78%,
+    #fff 0 18%,
+    hsl(var(--cx-hue2) 100% 62%) 42%,
+    hsl(var(--cx-hue) 100% 52%) 72%,
+    transparent
+  );
+  transform-origin: 50% 90%;
+  animation: cf-flicker 0.42s ease-in-out infinite alternate;
+}
+html.crazy-fire tr:nth-child(2n) td div.h-full::after {
+  animation-delay: -0.23s;
+}
+@keyframes cf-flicker {
+  from {
+    transform: scale(0.85, 0.8) rotate(-9deg);
+  }
+  to {
+    transform: scale(1.02, 1.15) rotate(8deg);
+  }
+}
+html.crazy-fire header > div > img {
+  position: relative;
+  z-index: 1;
+}
+html.crazy-fire header > div:has(> img)::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  bottom: -3px;
+  width: 25px;
+  height: 31px;
+  border-radius: 50% 50% 50% 50% / 74% 74% 26% 26%;
+  background: radial-gradient(
+    circle at 50% 76%,
+    hsl(var(--cx-hue2) 100% 66%) 12%,
+    hsl(var(--cx-hue) 100% 50%) 52%,
+    transparent 74%
+  );
+  transform-origin: 50% 90%;
+  animation: cf-flicker 0.5s ease-in-out infinite alternate;
+}
+html.crazy-fire header img + span {
+  position: relative;
+  background-image: linear-gradient(
+    0deg,
+    hsl(var(--cx-hue) 100% 56%) 18%,
+    hsl(var(--cx-hue2) 100% 62%) 52%,
+    #fff 86%
+  );
+  background-size: 100% 160%;
+  animation: cf-title 1.4s ease-in-out infinite alternate;
+}
+@keyframes cf-title {
+  to {
+    background-position: 0 70%;
+  }
+}
+@keyframes cf-ash {
+  from {
+    opacity: 0;
+    filter: brightness(4) sepia(1);
+    transform: translateY(18px) scaleY(1.5);
+  }
+}
+@keyframes cf-ignite {
+  0% {
+    opacity: 0;
+    filter: brightness(5) blur(16px) sepia(1);
+    transform: scale(1.12, 0.6);
+  }
+  50% {
+    filter: brightness(1.9) blur(2px);
+  }
+}
+@keyframes cf-catch {
+  from {
+    opacity: 0;
+    scale: 1 0.1;
+    filter: brightness(4) blur(5px);
+  }
+}

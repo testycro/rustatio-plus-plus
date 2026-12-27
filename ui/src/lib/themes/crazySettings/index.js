@@ -7,6 +7,7 @@
  * - actions: [method of the running effects, label]
  */
 import earth from './earth.js';
+import fire from './fire.js';
 import galaxy from './galaxy.js';
 import plus from './plus.js';
 import water from './water.js';
@@ -16,6 +17,7 @@ export const CRAZY_SCHEMAS = {
   'crazy-galaxy': galaxy,
   'crazy-earth': earth,
   'crazy-water': water,
+  'crazy-fire': fire,
 };
 
 export const rowsOf = schema => schema.groups.flatMap(([, rows]) => rows);
