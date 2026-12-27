@@ -198,7 +198,14 @@ pub fn default_watch_dir(settings: Option<&WatchSettings>) -> PathBuf {
         }
     }
 
-    std::env::var("WATCH_DIR").map_or_else(|_| PathBuf::from("torrents"), PathBuf::from)
+    std::env::var("WATCH_DIR").map_or_else(
+        // The portable edition keeps it beside the executable, with everything else
+        |_| {
+            crate::portable::root()
+                .map_or_else(|| PathBuf::from("torrents"), |root| root.join("torrents"))
+        },
+        PathBuf::from,
+    )
 }
 
 pub fn build_watch_service(

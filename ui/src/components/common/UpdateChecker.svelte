@@ -14,8 +14,12 @@
   let installMethod = $state('unknown');
   let downloadUrl = $state('');
 
-  // Check if we're running in Tauri
-  const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  // Check if we're running in Tauri. The portable Windows edition is updated by hand (the new
+  // ZIP extracted over the old files): it has no updater.
+  const isTauri =
+    typeof window !== 'undefined' &&
+    '__TAURI_INTERNALS__' in window &&
+    !window.__RUSTATIO_PORTABLE__;
 
   async function resolveLinuxPackageType() {
     try {

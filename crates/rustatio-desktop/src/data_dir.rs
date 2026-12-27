@@ -1,8 +1,9 @@
 //! Where the desktop app keeps its files (state, configuration, admin daemon files).
 //!
 //! On Windows this is `%APPDATA%\com.rustatio`: the folder the installer removes when the user
-//! ticks "Delete the application data" while uninstalling. Anywhere else it is the folder the
-//! app has always used, `~/.config/rustatio`. Pure path logic, no dependency on the app.
+//! ticks "Delete the application data" while uninstalling, or the `data` folder beside the
+//! executable of the portable edition (see `portable`). Anywhere else it is the folder the app
+//! has always used, `~/.config/rustatio`.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -43,6 +44,10 @@ pub fn legacy_dirs_from(home: Option<&str>) -> Vec<PathBuf> {
 }
 
 pub fn data_dir() -> PathBuf {
+    // Portable edition: everything beside the executable
+    if let Some(dir) = crate::portable::data_dir() {
+        return dir;
+    }
     data_dir_from(
         cfg!(windows),
         std::env::var("APPDATA").ok().as_deref(),
@@ -51,6 +56,10 @@ pub fn data_dir() -> PathBuf {
 }
 
 pub fn legacy_dirs() -> Vec<PathBuf> {
+    // The portable edition never takes the files of an installed app
+    if crate::portable::data_dir().is_some() {
+        return Vec::new();
+    }
     legacy_dirs_from(std::env::var("HOME").ok().as_deref())
 }
 

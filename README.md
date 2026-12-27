@@ -244,8 +244,12 @@ Download the latest release for your platform from [Releases](https://github.com
 
 **Windows**
 
-1. Run the setup installer
-2. Launch Rustatio++ from the Start Menu
+Choose `x64` for Intel or AMD PCs, or `arm64` for Windows on Arm.
+
+- **Installer:** run `Rustatio_<version>_<arch>-setup.exe`, then launch Rustatio++ from the Start Menu.
+- **Portable:** extract `Rustatio_<version>_<arch>-portable.zip` into a folder where you can write (a USB key works) and run `Rustatio.exe`. Keep `portable.flag` beside it: settings, instances, presets, the admin daemon files and the WebView2 profile then stay in `data/` beside the executable, and the default watch folder is `torrents/` beside it. Nothing is written to your Windows profile. It uses the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) of Windows 10 and 11.
+
+The portable edition does not update itself: quit Rustatio++ from the tray, then extract the new ZIP over the old files, keeping `data/`. To move it, copy the whole folder. It never takes the files of an installed Rustatio++. Protect the folder like your user profile: saved settings may hold passwords (proxy) and tokens (servers).
 
 **macOS**
 

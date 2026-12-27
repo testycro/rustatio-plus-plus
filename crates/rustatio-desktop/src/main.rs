@@ -5,6 +5,7 @@ mod daemon;
 mod data_dir;
 mod logging;
 mod persistence;
+mod portable;
 mod scheduler;
 mod state;
 mod watch;
@@ -275,6 +276,15 @@ fn handle_tray_icon_event(app: &tauri::AppHandle, event: &tauri::tray::TrayIconE
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
+    if let Some(dir) = portable::data_dir() {
+        if let Err(error) = portable::prepare_data_dir(&dir) {
+            log::error!("{error}");
+            portable::show_startup_error(&error);
+            return;
+        }
+        log::info!("Portable edition: files kept in {}", dir.display());
+    }
+
     log::info!("Starting Rustatio++ v{} (Multi-Instance)", env!("CARGO_PKG_VERSION"));
 
     persistence::migrate_legacy_data();
@@ -342,9 +352,20 @@ fn main() {
 
     let should_exit_for_tray = Arc::clone(&should_exit);
 
-    let app = tauri::Builder::default()
+    let mut context = tauri::generate_context!();
+    let mut builder = tauri::Builder::default();
+    if portable::data_dir().is_some() {
+        // The WebView2 profile goes into the portable folder: only a window built in `setup` can
+        // be given its folder. And the portable edition is updated by hand.
+        if let Some(window) = context.config_mut().app.windows.first_mut() {
+            window.create = false;
+        }
+    } else {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_os::init())
@@ -419,6 +440,14 @@ fn main() {
             daemon::daemon_set_autostart,
         ])
         .setup(move |app| {
+            if let Some(dir) = portable::data_dir() {
+                if let Some(config) = app.config().app.windows.first() {
+                    tauri::WebviewWindowBuilder::from_config(app, config)?
+                        .data_directory(dir.join("WebView2"))
+                        .initialization_script("window.__RUSTATIO_PORTABLE__ = true;")
+                        .build()?;
+                }
+            }
             rustatio_core::logger::init_logger(app.handle().clone());
 
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -523,7 +552,7 @@ fn main() {
                 }
             }
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application");
 
     app.run(move |app_handle, event| {

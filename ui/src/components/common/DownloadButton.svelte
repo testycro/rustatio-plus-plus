@@ -57,7 +57,8 @@
       case 'windows':
         return `${GITHUB_REPO}/releases/download/${version}/Rustatio_${versionNumber}_x64-setup.exe`;
       case 'macos':
-        return `${GITHUB_REPO}/releases/download/${version}/Rustatio_${versionNumber}_x64.dmg`;
+        // A single universal build (Intel and Apple Silicon)
+        return `${GITHUB_REPO}/releases/download/${version}/Rustatio_${versionNumber}_universal.dmg`;
       case 'linux':
         if (type === 'deb') {
           return `${GITHUB_REPO}/releases/download/${version}/Rustatio_${versionNumber}_amd64.deb`;
@@ -121,14 +122,29 @@
 
     return [
       {
-        label: 'Windows (.exe)',
+        label: 'Windows x64 (.exe)',
         os: 'windows',
         url: `${GITHUB_REPO}/releases/download/${latestVersion}/Rustatio_${versionNumber}_x64-setup.exe`,
       },
       {
+        label: 'Windows ARM64 (.exe)',
+        os: 'windows',
+        url: `${GITHUB_REPO}/releases/download/${latestVersion}/Rustatio_${versionNumber}_arm64-setup.exe`,
+      },
+      {
+        label: 'Windows x64 portable (.zip)',
+        os: 'windows',
+        url: `${GITHUB_REPO}/releases/download/${latestVersion}/Rustatio_${versionNumber}_x64-portable.zip`,
+      },
+      {
+        label: 'Windows ARM64 portable (.zip)',
+        os: 'windows',
+        url: `${GITHUB_REPO}/releases/download/${latestVersion}/Rustatio_${versionNumber}_arm64-portable.zip`,
+      },
+      {
         label: 'macOS (.dmg)',
         os: 'macos',
-        url: `${GITHUB_REPO}/releases/download/${latestVersion}/Rustatio_${versionNumber}_x64.dmg`,
+        url: `${GITHUB_REPO}/releases/download/${latestVersion}/Rustatio_${versionNumber}_universal.dmg`,
       },
       {
         label: 'Debian/Ubuntu (.deb)',
@@ -173,7 +189,7 @@
     <div
       class="absolute right-0 top-[calc(100%+0.25rem)] z-50 max-h-[26.25rem] min-w-[13.75rem] overflow-y-auto border border-border bg-popover p-1 text-popover-foreground"
     >
-      {#each downloadOptions.filter(opt => opt.os !== getCurrentDownloadOS()) as option (option.url)}
+      {#each downloadOptions.filter(opt => opt.url !== downloadUrl) as option (option.url)}
         <a
           href={option.url}
           download

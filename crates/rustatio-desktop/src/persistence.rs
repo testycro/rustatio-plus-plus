@@ -132,6 +132,11 @@ pub fn config_file_path() -> PathBuf {
 /// Moves the files written by earlier versions to the current data folder. Call once at startup,
 /// before anything is loaded.
 pub fn migrate_legacy_data() {
+    // The portable edition never takes the files of an installed app (configuration included)
+    if crate::portable::data_dir().is_some() {
+        return;
+    }
+
     let data = data_dir::data_dir();
 
     for legacy in data_dir::legacy_dirs() {
