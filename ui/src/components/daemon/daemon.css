@@ -62,12 +62,15 @@
   background-color: var(--color-popover);
 }
 
+/* The Crazy themes make the cards, the canvas and what floats above it see-through: they set
+   --dm-surface, --dm-canvas and --dm-overlay */
+
 /* One rule = one card in the color of its action, with the header of the workflow blocks */
 .dm-rule {
   --wf-anchor: 1.0625rem;
   border-color: color-mix(in srgb, var(--tone, var(--color-border)) 75%, var(--color-border));
   border-radius: var(--radius-lg);
-  background-color: var(--color-card);
+  background-color: var(--dm-surface, var(--color-card));
   transition: border-color 120ms;
 }
 .dm-rule:hover,
@@ -121,7 +124,7 @@
 
 /* Workflow view of the rules (WorkflowEditor.svelte) */
 .dm-wf {
-  --xy-background-color: var(--color-background);
+  --xy-background-color: var(--dm-canvas, var(--color-background));
   --xy-background-pattern-color: color-mix(in srgb, var(--color-muted-foreground) 35%, transparent);
   --xy-edge-stroke: var(--color-muted-foreground);
   --xy-edge-stroke-selected: var(--color-primary);
@@ -132,10 +135,10 @@
   --xy-node-background-color: transparent;
   --xy-node-border: none;
   --xy-node-boxshadow-selected: none;
-  --xy-minimap-background-color: var(--color-card);
+  --xy-minimap-background-color: var(--dm-overlay, var(--color-card));
   --xy-minimap-mask-background-color: color-mix(in srgb, var(--color-background) 60%, transparent);
   --xy-minimap-node-background-color: var(--color-muted-foreground);
-  --xy-controls-button-background-color: var(--color-card);
+  --xy-controls-button-background-color: var(--dm-overlay, var(--color-card));
   --xy-controls-button-background-color-hover: var(--color-muted);
   --xy-controls-button-color: var(--color-foreground);
   --xy-controls-button-border-color: var(--color-border);
@@ -194,7 +197,7 @@
   margin-bottom: 0.25rem;
   padding: 0.25rem;
   border: 1px solid var(--color-border);
-  background-color: var(--color-card);
+  background-color: var(--dm-surface, var(--color-card));
   color: var(--tone);
   font-size: 0.75rem;
   text-align: left;
@@ -205,7 +208,7 @@
 }
 .dm-wf-tool:hover {
   border-color: color-mix(in srgb, var(--tone) 60%, transparent);
-  background-color: color-mix(in srgb, var(--tone) 10%, var(--color-card));
+  background-color: color-mix(in srgb, var(--tone) 10%, var(--dm-surface, var(--color-card)));
 }
 .dm-wf-tool:active {
   cursor: grabbing;
@@ -245,7 +248,7 @@
   width: 250px;
   border: 1px solid color-mix(in srgb, var(--tone) 75%, var(--color-border));
   border-radius: var(--radius-lg);
-  background-color: var(--color-card);
+  background-color: var(--dm-surface, var(--color-card));
   color: var(--color-foreground);
   font-size: 0.6875rem;
   line-height: 1.45;

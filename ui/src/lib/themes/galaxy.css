@@ -24,6 +24,10 @@
   --cg-glow: 1;
   --cg-panel: 68%;
   --cg-sheen: 1;
+  /* Rules of the daemon: these cards lie on a panel that is already tinted, so they are lighter */
+  --dm-surface: color-mix(in srgb, var(--color-card) calc(var(--cg-panel) * 0.5), transparent);
+  --dm-overlay: color-mix(in srgb, var(--color-card) var(--cg-panel), transparent);
+  --dm-canvas: transparent;
 
   --color-background: hsl(var(--cg-hue) 70% 5%);
   --color-foreground: #f1efff;

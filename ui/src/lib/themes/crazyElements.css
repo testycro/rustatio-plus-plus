@@ -25,6 +25,10 @@
   --cx-window: cx-window-in;
   --cx-menu: cx-menu-in;
   --cx-row: cx-row-in;
+  /* Rules of the daemon: these cards lie on a panel that is already tinted, so they are lighter */
+  --dm-surface: color-mix(in srgb, var(--color-card) calc(var(--cx-panel) * 0.5), transparent);
+  --dm-overlay: color-mix(in srgb, var(--color-card) var(--cx-panel), transparent);
+  --dm-canvas: transparent;
 }
 
 #cx-back,

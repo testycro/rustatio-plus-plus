@@ -2,6 +2,10 @@
    (see crazyEffects.js and crazyPlusEffects.js) */
 html.crazy-plus {
   --crazy-panel: 68%; /* set by crazyEffects.js */
+  /* Rules of the daemon: these cards lie on a panel that is already tinted, so they are lighter */
+  --dm-surface: color-mix(in srgb, var(--color-card) calc(var(--crazy-panel) * 0.5), transparent);
+  --dm-overlay: color-mix(in srgb, var(--color-card) var(--crazy-panel), transparent);
+  --dm-canvas: transparent;
   --crazy-y: #ffd02e;
   --crazy-b: #6cc4ff;
   --crazy-g: #5ee6a0;

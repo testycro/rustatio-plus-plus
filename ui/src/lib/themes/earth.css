@@ -18,6 +18,10 @@
   --ce-open: 30%;
   --ce-block: 4px;
   --ce-grow: 0.06;
+  /* Rules of the daemon: these cards lie on a panel that is already tinted, so they are lighter */
+  --dm-surface: color-mix(in srgb, var(--color-card) calc(var(--ce-panel) * 0.5), transparent);
+  --dm-overlay: color-mix(in srgb, var(--color-card) var(--ce-panel), transparent);
+  --dm-canvas: transparent;
 
   --color-background: hsl(var(--ce-clay) 34% 7%);
   --color-foreground: #f8efe3;
