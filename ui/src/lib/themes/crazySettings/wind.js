@@ -35,7 +35,7 @@ export default {
         ['kite', t('Kite tied to the pointer'), 1, 0, 3, 0.1, '×'],
         ['row', t('Draught in the hovered row'), 1, 0, 4, 0.1, '×'],
         ['traffic', t('Uploads leaving on paper planes'), 1, 0, 6, 0.1, '×'],
-        ['lean', t('Tilting panels'), 0.8, 0, 4, 0.1, '×'],
+        ['lean', t('Tilting panels'), 1.5, 0, 4, 0.1, '×'],
       ],
     ],
   ],

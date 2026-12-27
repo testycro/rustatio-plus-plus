@@ -46,7 +46,7 @@ export default {
         ['sprouts', t('Sprouts under the pointer'), 1, 0, 3, 0.1, '×'],
         ['grass', t('Grass on the hovered row'), 1, 0, 3, 0.1, '×'],
         ['traffic', t('Uploads filling the heap'), 1, 0, 4, 0.1, '×'],
-        ['lean', t('Tilting panels'), 0.6, 0, 4, 0.1, '×'],
+        ['lean', t('Tilting panels'), 1.5, 0, 4, 0.1, '×'],
       ],
     ],
   ],

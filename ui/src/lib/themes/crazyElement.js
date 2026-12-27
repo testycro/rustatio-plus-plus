@@ -175,16 +175,6 @@ export function startElement(settings, make) {
       }, ms);
       timers.add(timer);
     },
-    /** The visible part of the hovered row, or null. */
-    rowBox() {
-      if (!kit.row || kit.dim < 1) return null;
-      const r = kit.row.getBoundingClientRect(),
-        view = kit.row.closest('.overflow-auto')?.getBoundingClientRect() ?? r,
-        head = kit.row.closest('table')?.tHead?.getBoundingClientRect().bottom ?? 0;
-      if (r.top < head - 4 || r.bottom > view.bottom + 4) return null;
-      const x = Math.max(r.left, view.left);
-      return { x, y: r.top, w: Math.min(r.right, view.right) - x, h: r.height };
-    },
     /** Moves every part of the interface: frames(index) returns the keyframes of one of them. */
     scatter(frames, duration, spread = 0) {
       const pieces = document.querySelectorAll(

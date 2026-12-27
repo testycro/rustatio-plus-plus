@@ -48,6 +48,9 @@ html.crazy-electric {
   --cx-window: cz-screen;
   --cx-menu: cz-screen;
   --cx-row: cz-scan;
+  --cx-field: cz-field;
+  --cx-jolt: cz-jolt;
+  --cx-option: cz-option;
 }
 html.crazy-electric #app button.bg-primary {
   --cx-hue: var(--cx-hue2);
@@ -156,5 +159,36 @@ html.crazy-electric .crazy-blink {
       2px 0 hsl(var(--cx-hue) 100% 60%),
       -2px 0 hsl(var(--cx-hue2) 100% 65%);
     translate: -1px 0;
+  }
+}
+/* Fields hum, and glitch at each change */
+@keyframes cz-field {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 1px hsl(var(--cx-hue) 100% 60%));
+  }
+  50% {
+    filter: drop-shadow(0 0 7px hsl(var(--cx-hue2) 100% 65%));
+  }
+}
+@keyframes cz-jolt {
+  25% {
+    transform: translateX(-5px) skewX(14deg);
+    filter: hue-rotate(70deg);
+  }
+  60% {
+    transform: translateX(4px) skewX(-8deg);
+  }
+}
+@keyframes cz-option {
+  0% {
+    opacity: 0;
+    transform: scale(0.02, 0.1);
+    filter: brightness(3);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1, 0.1);
+    filter: brightness(2.5);
   }
 }

@@ -372,9 +372,9 @@ export function startFireEffects(settings) {
         // ----- Sources of flames -----
         const row = kit.rowBox();
         if (row && settings.row)
-          for (let i = 0; i < 5 * settings.row; i++) {
-            const x = row.x + Math.random() * row.w;
-            flame(x, row.y + 2, between(8, 15) * Math.min(1.5, settings.row), {
+          for (let i = 0; i < 5 * settings.row * clamp(row.w / 900, 0.3, 1); i++) {
+            const [x, y] = row.at(row.x + Math.random() * row.w, row.y + 2);
+            flame(x, y, between(8, 15) * Math.min(1.5, settings.row), {
               vy: between(-48, -18),
               decay: between(2.4, 4),
             });

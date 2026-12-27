@@ -158,6 +158,8 @@
                       ? 'bg-primary/15 text-foreground'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                   )}
+                  data-list-row
+                  data-selected={isActive}
                   onclick={() => setStateFilter(entry.value)}
                 >
                   <span class={option.tone}>
@@ -219,6 +221,8 @@
                 {#each $tagFilterEntries as entry (entry.value)}
                   {@const isActive = selectedTags.has(entry.value)}
                   <label
+                    data-list-row
+                    data-selected={isActive}
                     class={cn(
                       'flex h-6 items-center gap-2 px-1 text-[0.6875rem] transition-colors cursor-pointer',
                       isActive
@@ -286,6 +290,8 @@
                 {#each $trackerFilterEntries as entry (entry.value)}
                   {@const isActive = selectedTrackers.has(entry.value)}
                   <label
+                    data-list-row
+                    data-selected={isActive}
                     class={cn(
                       'flex h-6 items-center gap-2 px-1 text-[0.6875rem] transition-colors cursor-pointer',
                       isActive

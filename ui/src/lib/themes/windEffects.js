@@ -434,13 +434,16 @@ export function startWindEffects(settings) {
         // ----- The hovered row is in the draught -----
         const row = kit.rowBox();
         if (row && settings.row) {
+          g.save();
+          g.transform(...row.matrix);
+          const long = Math.min(200, row.w * 0.6);
           g.lineWidth = 1.3;
           for (let i = 0; i < 9 * settings.row; i++) {
             const k = (t * (0.35 + (i % 4) * 0.13) + i * 0.29) % 1,
-              x = row.x + k * (row.w + 200) - 200,
+              x = row.x + k * (row.w + long) - long,
               y = row.y + row.h * (0.14 + ((i * 0.37) % 0.76));
             const from = Math.max(row.x, x),
-              to = Math.min(row.x + row.w, x + 130);
+              to = Math.min(row.x + row.w, x + long * 0.65);
             if (to < from) continue;
             g.strokeStyle = `rgba(255,255,255,${0.42 * Math.sin(k * Math.PI)})`;
             g.beginPath();
@@ -448,6 +451,7 @@ export function startWindEffects(settings) {
             g.quadraticCurveTo((from + to) / 2, y + Math.sin(t * 5 + i) * 4, to, y);
             g.stroke();
           }
+          g.restore();
         }
 
         // ----- Twisters: stacked rings -----

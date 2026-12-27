@@ -577,6 +577,8 @@
         onkeydown={e => e.key === 'Enter' && handleSelectInstance(instance.id)}
         role="button"
         tabindex="0"
+        data-list-row
+        data-selected={isActive}
         title="{getRowTitle(instance)} · {meta.label}"
       >
         <span class={cn('h-1.5 w-1.5 flex-shrink-0 rounded-full', tone.dot)} aria-label={meta.label}

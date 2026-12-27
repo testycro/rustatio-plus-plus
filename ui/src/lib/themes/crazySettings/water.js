@@ -37,7 +37,7 @@ export default {
         ['duck', t('Rubber duck'), 1, 0, 4, 0.1, '×'],
         ['row', t('Wave in the hovered row'), 1, 0, 3, 0.1, '×'],
         ['traffic', t('Uploads turned into bubbles'), 1, 0, 4, 0.1, '×'],
-        ['lean', t('Tilting panels'), 0.6, 0, 4, 0.1, '×'],
+        ['lean', t('Tilting panels'), 1.5, 0, 4, 0.1, '×'],
       ],
     ],
   ],

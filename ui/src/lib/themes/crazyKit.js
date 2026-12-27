@@ -2,6 +2,7 @@
  * What the elemental Crazy themes have in common: pointer, tilting panels, lit buttons, live figures,
  * frame loop and cleaning. Each theme only brings its own drawings.
  */
+import { placeRow } from './crazyRows.js';
 
 /** Text of a transfer rate cell, in KB/s. */
 function readRate(text) {
@@ -61,6 +62,8 @@ export function startKit(theme) {
     view: 0,
     still: () => calm.matches,
     dialog: () => document.querySelector('[role="dialog"]'),
+    /** The hovered row of the grid or of a side list, see placeRow(), or null. */
+    rowBox: () => (kit.row && !kit.dialog() ? placeRow(kit.row, 'crazy-lean') : null),
   };
 
   const resize = () => {
@@ -111,6 +114,7 @@ export function startKit(theme) {
       ? (under('#app [role="dialog"] > div') ??
         under('#app .dm-wf-full') ??
         under('#app .app-rail') ??
+        under('#app [data-tilt]') ??
         under('#app .bg-card:not(th, td, tr, button, header, footer)'))
       : null;
     if (next !== panel) {
@@ -143,8 +147,8 @@ export function startKit(theme) {
     if (event.pointerType === 'touch') return;
     kit.pointer = { x: event.clientX, y: event.clientY };
     const under = selector => event.target.closest?.(selector) ?? null;
-    light(under('#app button'));
-    kit.row = under('#app tbody tr.group');
+    light(under('#app button:not([data-list-row])'));
+    kit.row = under('#app tbody tr.group, #app [data-list-row]');
     lean(event, under);
     if (!kit.still()) theme.onMove?.(event.clientX, event.clientY);
   });
@@ -171,10 +175,21 @@ export function startKit(theme) {
   listen(
     'input',
     event => {
-      if (!kit.still() && touches(event)) theme.onType?.(event.target.getBoundingClientRect());
+      if (kit.still() || !touches(event)) return;
+      // Every change shakes the field
+      const field = event.target;
+      field.classList.remove('crazy-jolt');
+      void field.offsetWidth;
+      field.classList.add('crazy-jolt');
+      theme.onType?.(field.getBoundingClientRect());
     },
     { capture: true }
   );
+
+  // Then it goes back to its usual movement
+  listen('animationend', event => {
+    if (event.animationName.endsWith('-jolt')) event.target.classList.remove('crazy-jolt');
+  });
 
   // A changing figure flashes, a ratio passing a whole number is a party
   const whole = new Map();

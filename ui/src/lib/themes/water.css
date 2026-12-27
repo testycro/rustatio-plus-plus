@@ -45,6 +45,9 @@ html.crazy-water {
   --cx-window: cw-surface;
   --cx-menu: cw-drip;
   --cx-row: cw-float;
+  --cx-field: cw-field;
+  --cx-jolt: cw-jolt;
+  --cx-option: cw-option;
 }
 html.crazy-water #app button:is(.bg-primary, .border:not(.border-transparent)):not(:disabled) {
   animation: cw-wobble 3.6s ease-in-out infinite;
@@ -167,6 +170,31 @@ html.crazy-water header img + span {
   }
   60% {
     scale: 1.04 1.04;
+    border-radius: 40px;
+  }
+}
+/* Fields float, and splash at each change */
+@keyframes cw-field {
+  0%,
+  100% {
+    transform: translateY(1px) rotate(-0.5deg);
+  }
+  50% {
+    transform: translateY(-2px) rotate(0.5deg);
+  }
+}
+@keyframes cw-jolt {
+  25% {
+    transform: scale(1.03, 0.86);
+  }
+  55% {
+    transform: scale(0.98, 1.12);
+  }
+}
+@keyframes cw-option {
+  from {
+    opacity: 0;
+    transform: translateY(34px) scale(0.6);
     border-radius: 40px;
   }
 }

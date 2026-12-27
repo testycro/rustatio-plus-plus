@@ -36,7 +36,7 @@ export default {
         ['icicles', t('Icicles under the hovered row'), 1, 0, 4, 0.1, '×'],
         ['penguin', t('Penguin'), 1, 0, 4, 0.1, '×'],
         ['traffic', t('Uploads turned into snowflakes'), 1, 0, 5, 0.1, '×'],
-        ['lean', t('Tilting panels'), 0.6, 0, 4, 0.1, '×'],
+        ['lean', t('Tilting panels'), 1.5, 0, 4, 0.1, '×'],
       ],
     ],
   ],

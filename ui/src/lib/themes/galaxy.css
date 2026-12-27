@@ -291,15 +291,14 @@ html.crazy-galaxy #app tbody td.sticky {
 html.crazy-galaxy #app tbody tr.group:hover {
   background-color: hsl(var(--cg-hue) 80% 15% / 0.86);
 }
-html.crazy-galaxy #app tbody tr.group:hover td:not(.sticky) {
+html.crazy-galaxy #app tbody tr.group:hover {
   background-image: radial-gradient(
-    340px at var(--mx, -999px) var(--my, -999px),
+    340px at var(--cg-row-x, -999px) 50%,
     hsl(var(--cg-hue) 97% 68% / 0.34),
     transparent
   );
-  background-attachment: fixed;
 }
-html.crazy-galaxy #app tbody tr.bg-selected td {
+html.crazy-galaxy #app tbody tr.bg-selected {
   background-image: linear-gradient(
     100deg,
     hsl(var(--cg-hue) 97% 62% / 0.34),
@@ -308,13 +307,43 @@ html.crazy-galaxy #app tbody tr.bg-selected td {
     hsl(var(--cg-hue) 97% 62% / 0.34)
   );
   background-size: 1100px 100%;
-  background-attachment: fixed;
-  animation: cg-nebula 7s linear infinite;
+  /* With the entrance, which would play again at the end of the selection */
+  animation:
+    cg-arrive 0.6s cubic-bezier(0.15, 0.9, 0.3, 1.1) backwards,
+    cg-nebula 7s linear infinite;
+}
+/* The cells that stay in place have their own ground, which would hide it */
+html.crazy-galaxy #app tbody :is(tr.group:hover, tr.bg-selected) td.sticky {
+  background-image: inherit;
+  background-size: inherit;
+  background-position: inherit;
 }
 @keyframes cg-nebula {
   to {
     background-position: 1100px 0;
   }
+}
+/* The instances of the side column and the filters light up like the rows of the grid */
+html.crazy-galaxy #app [data-list-row]:hover {
+  color: #fff;
+  background-color: hsl(var(--cg-hue) 80% 15% / 0.86);
+  background-image: radial-gradient(
+    150px at var(--cg-row-x, -999px) 50%,
+    hsl(var(--cg-hue) 97% 68% / 0.5),
+    transparent
+  );
+}
+html.crazy-galaxy #app [data-list-row][data-selected='true'] {
+  color: #fff;
+  background-image: linear-gradient(
+    100deg,
+    hsl(var(--cg-hue) 97% 62% / 0.34),
+    hsl(var(--cg-hue2) 90% 60% / 0.3),
+    hsl(195 97% 60% / 0.18),
+    hsl(var(--cg-hue) 97% 62% / 0.34)
+  );
+  background-size: 1100px 100%;
+  animation: cg-nebula 7s linear infinite;
 }
 /* Rows come out of a wormhole, one after the other */
 html.crazy-galaxy tbody tr.group {
@@ -525,14 +554,48 @@ html.crazy-galaxy #app .bg-popover {
     filter: blur(9px);
   }
 }
+/* The choices arrive from orbit, one after the other */
 html.crazy-galaxy .bg-popover button {
-  transition: translate 0.18s cubic-bezier(0.2, 1.8, 0.4, 1);
+  animation: cg-option 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+  transition:
+    translate 0.18s cubic-bezier(0.2, 1.8, 0.4, 1),
+    scale 0.18s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+html.crazy-galaxy .bg-popover button:nth-of-type(2n) {
+  animation-delay: 0.07s;
+}
+html.crazy-galaxy .bg-popover button:nth-of-type(3n) {
+  animation-delay: 0.14s;
 }
 html.crazy-galaxy .bg-popover button:hover {
-  translate: 6px 0;
+  translate: 8px 0;
+  scale: 1.04;
+}
+@keyframes cg-option {
+  from {
+    opacity: 0;
+    transform: rotate(-70deg) translateX(-90px) scale(0.3);
+  }
 }
 
 /* ----- Fields: the spark goes around while typing ----- */
+html.crazy-galaxy
+  #app
+  :is(input:not([type='range'], [type='checkbox'], [type='radio']), textarea, select) {
+  transition:
+    scale 0.22s cubic-bezier(0.2, 1.8, 0.4, 1),
+    rotate 0.22s,
+    box-shadow 0.2s;
+}
+html.crazy-galaxy
+  #app
+  :is(input:not([type='range'], [type='checkbox'], [type='radio']), textarea, select):hover {
+  scale: 1.04;
+  rotate: x 18deg;
+  box-shadow:
+    0 0 0 1px hsl(var(--cg-hue) 97% 75%),
+    0 0 calc(18px * var(--cg-glow)) hsl(var(--cg-hue) 97% 61% / 0.6);
+}
 html.crazy-galaxy
   #app
   :is(input:not([type='range'], [type='checkbox'], [type='radio']), textarea, select):focus {
@@ -547,8 +610,37 @@ html.crazy-galaxy
         #fff 360deg
       )
       border-box;
+  scale: 1.06;
   box-shadow: 0 0 calc(22px * var(--cg-glow)) hsl(var(--cg-hue) 97% 61% / 0.6);
-  animation: cg-spin 1.4s linear infinite;
+  animation:
+    cg-spin 1.4s linear infinite,
+    cg-hover 2.4s ease-in-out infinite;
+}
+/* Weightless while it is used, then shaken by each change */
+@keyframes cg-hover {
+  0%,
+  100% {
+    transform: perspective(600px) rotateY(-5deg) translateY(1px);
+  }
+  50% {
+    transform: perspective(600px) rotateY(5deg) translateY(-2px);
+  }
+}
+html.crazy-galaxy
+  #app
+  :is(input:not([type='range'], [type='checkbox'], [type='radio']), textarea, select).crazy-jolt {
+  animation:
+    cg-spin 1.4s linear infinite,
+    cg-jolt 0.28s ease-out;
+}
+@keyframes cg-jolt {
+  35% {
+    scale: 1.12;
+    filter: brightness(1.7);
+  }
+  70% {
+    scale: 1.02;
+  }
 }
 html.crazy-galaxy input:is([type='checkbox'], [type='radio']):checked {
   accent-color: hsl(var(--cg-hue) 97% 72%);

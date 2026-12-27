@@ -67,6 +67,9 @@ html.crazy-ice {
   --cx-window: ci-crystal;
   --cx-menu: ci-icicle;
   --cx-row: ci-glide;
+  --cx-field: ci-field;
+  --cx-jolt: ci-jolt;
+  --cx-option: ci-option;
 }
 html.crazy-ice #app button:is(.bg-primary, .border:not(.border-transparent)):not(:disabled)::after {
   content: '';
@@ -196,5 +199,41 @@ html.crazy-ice header img + span {
   }
   100% {
     clip-path: polygon(0 0, 100% 0, 100% 100%, 72% 100%, 52% 100%, 28% 100%, 0 100%);
+  }
+}
+/* Fields shiver, and crack at each change */
+@keyframes ci-field {
+  0%,
+  64%,
+  100% {
+    transform: none;
+  }
+  70%,
+  82%,
+  94% {
+    transform: translateX(-1px);
+  }
+  76%,
+  88% {
+    transform: translateX(1px);
+  }
+}
+@keyframes ci-jolt {
+  20% {
+    filter: brightness(1.8);
+    transform: scale(0.97);
+  }
+  50% {
+    transform: translateX(3px);
+  }
+  75% {
+    transform: translateX(-3px);
+  }
+}
+@keyframes ci-option {
+  from {
+    opacity: 0;
+    transform: translateX(110px);
+    filter: brightness(2);
   }
 }

@@ -692,35 +692,30 @@ export function startEarthEffects(settings) {
       }
 
       // ----- Grass on the row under the pointer -----
-      if (k.row && settings.grass && dim === 1) {
-        const r = k.row.getBoundingClientRect(),
-          view = k.row.closest('.overflow-auto')?.getBoundingClientRect() ?? r,
-          head = k.row.closest('table')?.tHead?.getBoundingClientRect().bottom ?? 0;
+      const row = k.rowBox();
+      if (row && settings.grass) {
         k.row.grown = Math.min(1, (k.row.grown ?? 0) + dt * 2.6);
-        if (r.top >= head - 4) {
-          for (const shade of [0, 1, 2]) {
-            g.strokeStyle = moss(28 + shade * 13);
-            g.lineWidth = 1.7;
-            g.beginPath();
-            for (
-              let x = Math.max(r.left, view.left) + shade * 2.2, i = shade;
-              x < Math.min(r.right, view.right);
-              x += 6.6, i++
-            ) {
-              const near = k.pointer ? x - k.pointer.x : 999,
-                rnd = Math.abs(Math.sin(i * 12.9898 + shade * 4) * 43758.5) % 1;
-              const start = Math.max(0, Math.min(1, k.row.grown * 2.4 - Math.abs(near) / 700));
-              const tall = (4 + rnd * 5) * settings.grass * start;
-              const push =
-                (Math.sign(near) * 8 * Math.exp((-near * near) / 5000) +
-                  Math.sin(t * 2.2 + x * 0.02) * 2.4) *
-                start;
-              g.moveTo(x, r.top + 1);
-              g.quadraticCurveTo(x, r.top - tall * 0.6, x + push, r.top - tall);
-            }
-            g.stroke();
+        g.save();
+        g.transform(...row.matrix);
+        for (const shade of [0, 1, 2]) {
+          g.strokeStyle = moss(28 + shade * 13);
+          g.lineWidth = 1.7;
+          g.beginPath();
+          for (let x = row.x + shade * 2.2, i = shade; x < row.x + row.w; x += 6.6, i++) {
+            const near = k.pointer ? x - k.pointer.x : 999,
+              rnd = Math.abs(Math.sin(i * 12.9898 + shade * 4) * 43758.5) % 1;
+            const start = Math.max(0, Math.min(1, k.row.grown * 2.4 - Math.abs(near) / 700));
+            const tall = (4 + rnd * 5) * Math.min(1, row.h / 32) * settings.grass * start;
+            const push =
+              (Math.sign(near) * 8 * Math.exp((-near * near) / 5000) +
+                Math.sin(t * 2.2 + x * 0.02) * 2.4) *
+              start;
+            g.moveTo(x, row.y + 1);
+            g.quadraticCurveTo(x, row.y - tall * 0.6, x + push, row.y - tall);
           }
+          g.stroke();
         }
+        g.restore();
       }
 
       // ----- Plants in the footsteps of the pointer -----

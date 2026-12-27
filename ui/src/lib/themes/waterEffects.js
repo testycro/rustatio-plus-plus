@@ -393,20 +393,24 @@ export function startWaterEffects(settings) {
         // ----- A wave runs in the hovered row -----
         const row = kit.rowBox();
         if (row && settings.row) {
+          g.save();
+          g.transform(...row.matrix);
           g.fillStyle = water(60, 0.24 * Math.min(1.6, settings.row), settings.hue2);
           g.strokeStyle = water(86, 0.8, settings.hue2);
           g.lineWidth = 1.4;
+          const small = settings.row * Math.min(1, row.h / 32);
           const line = x =>
             row.y +
             row.h * 0.24 +
-            Math.sin(x * 0.028 - t * 3.4) * 3.4 * settings.row +
-            Math.sin(x * 0.011 + t * 1.9) * 2.6 * settings.row;
+            Math.sin(x * 0.028 - t * 3.4) * 3.4 * small +
+            Math.sin(x * 0.011 + t * 1.9) * 2.6 * small;
           g.beginPath();
           for (let x = row.x; x <= row.x + row.w; x += 7) g.lineTo(x, line(x));
           g.stroke();
           g.lineTo(row.x + row.w, row.y + row.h);
           g.lineTo(row.x, row.y + row.h);
           g.fill();
+          g.restore();
         }
 
         if (kit.dim === 1) drawFish(g, dt, t);

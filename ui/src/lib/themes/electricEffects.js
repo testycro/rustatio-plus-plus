@@ -450,6 +450,8 @@ export function startElectricEffects(settings) {
         // ----- Current around the hovered row -----
         const row = kit.rowBox();
         if (row && settings.row) {
+          g.save();
+          g.transform(...row.matrix);
           const around = 2 * (row.w + row.h),
             place = d => {
               d = ((d % around) + around) % around;
@@ -463,9 +465,9 @@ export function startElectricEffects(settings) {
           g.lineWidth = 1.1;
           g.strokeRect(row.x, row.y, row.w, row.h);
           for (let i = 0; i < 2; i++) {
-            const head = t * 950 + (i * around) / 2,
+            const head = t * Math.min(950, around) + (i * around) / 2,
               points = [];
-            for (let d = 0; d < 230; d += 13) {
+            for (let d = 0; d < Math.min(230, around * 0.2); d += 13) {
               const [x, y] = place(head - d);
               points.push([
                 x + between(-2.4, 2.4) * settings.row,
@@ -474,6 +476,7 @@ export function startElectricEffects(settings) {
             }
             stroke(g, points, 1, i ? settings.hue2 : settings.hue, 0.95);
           }
+          g.restore();
         }
 
         // ----- Uploads running along the wires -----

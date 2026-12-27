@@ -35,7 +35,7 @@ export default {
         ['row', t('Current around the hovered row'), 1, 0, 4, 0.1, '×'],
         ['hamster', t('Hamster'), 1, 0, 4, 0.1, '×'],
         ['traffic', t('Uploads running along wires'), 1, 0, 6, 0.1, '×'],
-        ['lean', t('Tilting panels'), 0.6, 0, 4, 0.1, '×'],
+        ['lean', t('Tilting panels'), 1.5, 0, 4, 0.1, '×'],
       ],
     ],
   ],

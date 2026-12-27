@@ -41,6 +41,9 @@ html.crazy-wind {
   --cx-window: cv-land;
   --cx-menu: cv-unfurl;
   --cx-row: cv-blow;
+  --cx-field: cv-field;
+  --cx-jolt: cv-jolt;
+  --cx-option: cv-option;
 }
 /* Buttons hang from their upper edge */
 html.crazy-wind #app button:is(.bg-primary, .border:not(.border-transparent)):not(:disabled) {
@@ -154,5 +157,29 @@ html.crazy-wind header img + span {
   }
   60% {
     transform: skewY(5deg);
+  }
+}
+/* Fields flutter, and take a gust at each change */
+@keyframes cv-field {
+  0%,
+  100% {
+    transform: perspective(500px) rotateY(-5deg) skewY(-0.5deg);
+  }
+  50% {
+    transform: perspective(500px) rotateY(5deg) skewY(0.5deg);
+  }
+}
+@keyframes cv-jolt {
+  35% {
+    transform: translateX(6px) skewX(-9deg);
+  }
+  70% {
+    transform: translateX(-2px) skewX(4deg);
+  }
+}
+@keyframes cv-option {
+  from {
+    opacity: 0;
+    transform: translateX(-120px) rotate(-14deg);
   }
 }

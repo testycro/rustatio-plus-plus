@@ -69,7 +69,7 @@ html.crazy-plus tbody tr:hover td:first-child {
     inset 3px 0 0 var(--crazy-y),
     inset 14px 0 18px -12px var(--crazy-y);
 }
-html.crazy-plus #app tbody tr.bg-selected td {
+html.crazy-plus #app tbody tr.bg-selected {
   background-image: linear-gradient(
     110deg,
     transparent,
@@ -79,13 +79,41 @@ html.crazy-plus #app tbody tr.bg-selected td {
     transparent
   );
   background-size: 900px 100%;
-  background-attachment: fixed;
-  animation: crazy-slide 3s linear infinite;
+  /* With the entrance, which would play again at the end of the selection */
+  animation:
+    crazy-flip 0.5s ease-out,
+    crazy-slide 3s linear infinite;
+}
+/* The cells that stay in place have their own ground, which would hide it */
+html.crazy-plus #app tbody :is(tr.bg-selected) td.sticky {
+  background-image: inherit;
+  background-size: inherit;
+  background-position: inherit;
 }
 @keyframes crazy-slide {
   to {
     background-position: 900px 0;
   }
+}
+
+/* The instances of the side column and the filters light up like the rows of the grid */
+html.crazy-plus #app [data-list-row]:hover {
+  background-color: color-mix(in srgb, var(--crazy-y) 13%, var(--color-card));
+  box-shadow:
+    inset 3px 0 0 var(--crazy-y),
+    inset 14px 0 18px -12px var(--crazy-y);
+}
+html.crazy-plus #app [data-list-row][data-selected='true'] {
+  background-image: linear-gradient(
+    110deg,
+    transparent,
+    color-mix(in srgb, var(--crazy-b) 20%, transparent),
+    color-mix(in srgb, var(--crazy-y) 26%, transparent),
+    color-mix(in srgb, var(--crazy-g) 18%, transparent),
+    transparent
+  );
+  background-size: 900px 100%;
+  animation: crazy-slide 3s linear infinite;
 }
 
 /* Progress bars: glowing liquid */

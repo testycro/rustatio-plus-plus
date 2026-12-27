@@ -25,6 +25,9 @@
   --cx-window: cx-window-in;
   --cx-menu: cx-menu-in;
   --cx-row: cx-row-in;
+  --cx-field: none;
+  --cx-jolt: none;
+  --cx-option: cx-row-in;
   /* Rules of the daemon: these cards lie on a panel that is already tinted, so they are lighter */
   --dm-surface: color-mix(in srgb, var(--color-card) calc(var(--cx-panel) * 0.5), transparent);
   --dm-overlay: color-mix(in srgb, var(--color-card) var(--cx-panel), transparent);
@@ -159,10 +162,11 @@
   & #app tbody td.sticky {
     background-color: inherit;
   }
-  & #app tbody tr.group:hover {
+  /* The rows of the grid, the instances of the side column and the filters */
+  & #app :is(tbody tr.group, [data-list-row]):hover {
     background-color: color-mix(in srgb, var(--color-primary) 16%, var(--color-card));
   }
-  & #app tbody tr.bg-selected {
+  & #app :is(tbody tr.bg-selected, [data-list-row][data-selected='true']) {
     background-color: color-mix(in srgb, var(--color-primary) 24%, var(--color-card));
   }
   & tbody tr.group {
@@ -231,6 +235,19 @@
     transform-origin: 50% 0;
     animation: var(--cx-menu) 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
   }
+  /* Each theme has its own movement: under the pointer, while used, at each change */
+  & #app :is(input:not([type='range'], [type='checkbox'], [type='radio']), textarea, select) {
+    transition:
+      scale 0.22s cubic-bezier(0.2, 1.8, 0.4, 1),
+      box-shadow 0.2s;
+  }
+  & #app :is(input:not([type='range'], [type='checkbox'], [type='radio']), textarea, select):hover {
+    scale: 1.04;
+    box-shadow:
+      0 0 0 1px var(--cx-glow),
+      0 0 16px color-mix(in srgb, var(--cx-glow) 50%, transparent);
+    animation: var(--cx-field) 1.4s ease-in-out infinite;
+  }
   & #app :is(input:not([type='range'], [type='checkbox'], [type='radio']), textarea, select):focus {
     outline: none;
     border: 1.5px solid transparent;
@@ -243,8 +260,35 @@
           #fff 360deg
         )
         border-box;
+    scale: 1.06;
     box-shadow: 0 0 20px color-mix(in srgb, var(--cx-glow) 55%, transparent);
-    animation: cx-around 1.6s linear infinite;
+    animation:
+      cx-around 1.6s linear infinite,
+      var(--cx-field) 2.2s ease-in-out infinite;
+  }
+  &
+    #app
+    :is(input:not([type='range'], [type='checkbox'], [type='radio']), textarea, select).crazy-jolt {
+    animation:
+      cx-around 1.6s linear infinite,
+      var(--cx-jolt) 0.3s ease-out;
+  }
+  /* Menus: the choices arrive one after the other */
+  & .bg-popover button {
+    animation: var(--cx-option) 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+    transition:
+      translate 0.18s cubic-bezier(0.2, 1.8, 0.4, 1),
+      scale 0.18s cubic-bezier(0.2, 1.8, 0.4, 1);
+  }
+  & .bg-popover button:nth-of-type(2n) {
+    animation-delay: 0.07s;
+  }
+  & .bg-popover button:nth-of-type(3n) {
+    animation-delay: 0.14s;
+  }
+  & .bg-popover button:hover {
+    translate: 7px 0;
+    scale: 1.04;
   }
   & input:is([type='checkbox'], [type='radio']):checked {
     accent-color: var(--color-primary);

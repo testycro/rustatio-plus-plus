@@ -35,7 +35,7 @@ export default {
         ['row', t('Flames on the hovered row'), 1, 0, 4, 0.1, '×'],
         ['sweet', t('Marshmallow'), 1, 0, 4, 0.1, '×'],
         ['traffic', t('Uploads turned into sparks'), 1, 0, 4, 0.1, '×'],
-        ['lean', t('Tilting panels'), 0.6, 0, 4, 0.1, '×'],
+        ['lean', t('Tilting panels'), 1.5, 0, 4, 0.1, '×'],
       ],
     ],
   ],

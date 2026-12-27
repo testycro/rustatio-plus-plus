@@ -50,6 +50,9 @@ html.crazy-fire {
   --cx-window: cf-ignite;
   --cx-menu: cf-catch;
   --cx-row: cf-ash;
+  --cx-field: cf-field;
+  --cx-jolt: cf-jolt;
+  --cx-option: cf-option;
 }
 html.crazy-fire #app button:is(.bg-primary, .border:not(.border-transparent)):not(:disabled) {
   animation: cf-glow 1.9s ease-in-out infinite alternate;
@@ -163,5 +166,34 @@ html.crazy-fire header img + span {
     opacity: 0;
     scale: 1 0.1;
     filter: brightness(4) blur(5px);
+  }
+}
+/* Fields glow like coal, and flare up at each change */
+@keyframes cf-field {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  30% {
+    filter: brightness(1.22);
+  }
+  55% {
+    filter: brightness(1.05);
+  }
+  75% {
+    filter: brightness(1.28);
+  }
+}
+@keyframes cf-jolt {
+  30% {
+    filter: brightness(2) sepia(0.4);
+    transform: translateY(-3px) scaleY(1.1);
+  }
+}
+@keyframes cf-option {
+  from {
+    opacity: 0;
+    filter: brightness(3.5) blur(3px);
+    transform: translateY(18px) scaleY(0.4);
   }
 }

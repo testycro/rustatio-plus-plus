@@ -519,6 +519,8 @@ export function startIceEffects(settings) {
         // ----- Icicles under the hovered row -----
         const row = kit.rowBox();
         if (row && settings.icicles) {
+          g.save();
+          g.transform(...row.matrix);
           kit.row.frozen = Math.min(1, (kit.row.frozen ?? 0) + dt * 2.4);
           const y = row.y + row.h - 1;
           for (const [color, shift] of [
@@ -531,7 +533,10 @@ export function startIceEffects(settings) {
               const r = Math.abs(Math.sin(i * 12.9898) * 43758.5) % 1;
               const near = kit.pointer ? Math.abs(x - kit.pointer.x) : 999;
               const long =
-                (3 + r * r * 12) * settings.icicles * clamp(kit.row.frozen * 2.2 - near / 800);
+                (3 + r * r * 12) *
+                Math.min(1, row.h / 32) *
+                settings.icicles *
+                clamp(kit.row.frozen * 2.2 - near / 800);
               const wide = shift ? 1.6 : 7.4;
               g.moveTo(x + shift, y);
               g.lineTo(x + shift + wide, y);
@@ -539,6 +544,7 @@ export function startIceEffects(settings) {
             }
             g.fill();
           }
+          g.restore();
         }
 
         // ----- Impacts -----

@@ -69,9 +69,10 @@ export function startCrazyPlusEffects(settings) {
     const y = (event.clientY - box.top) / box.height - 0.5;
     // The larger the window, the smaller the angle
     const angle = Math.min(10, 3200 / Math.max(box.width, box.height)) * settings.lean;
+    // Rows and the list around them fill the whole width: any closer, their ends would be hidden
     element.style.transform = element.matches('tr')
-      ? `perspective(1100px) translateZ(22px) rotateX(${-y * 16 * settings.lean}deg) rotateY(${x * 3 * settings.lean}deg)`
-      : `perspective(1100px) rotateX(${-y * angle}deg) rotateY(${x * angle}deg) translateZ(14px)`;
+      ? `perspective(1100px) rotateX(${-y * 16 * settings.lean}deg) rotateY(${x * Math.min(3, 900 / box.width) * settings.lean}deg)`
+      : `perspective(1100px) rotateX(${-y * angle}deg) rotateY(${x * angle}deg) translateZ(${element.matches('[data-tilt]') ? 0 : 14}px)`;
   };
 
   let pointerX = 0,
@@ -90,9 +91,11 @@ export function startCrazyPlusEffects(settings) {
         // In full screen, the workflow editor itself: a panel tilted around it would hold it
         under('#app .dm-wf-full') ??
         under('#app .app-rail') ??
+        under('#app [data-tilt]') ??
         under('#app .bg-card:not(th):not(td):not(tr):not(button):not(header)') ??
         null;
-      const nextItem = under('#app tbody tr, #app .app-rail nav button') ?? null;
+      const nextItem =
+        under('#app tbody tr, #app .app-rail nav button, #app [data-list-row]') ?? null;
 
       if (nextPanel !== panel) {
         flatten(panel);

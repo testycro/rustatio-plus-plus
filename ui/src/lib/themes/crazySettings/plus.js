@@ -18,7 +18,7 @@ export default {
         ['pluses', t('Flying "+" signs'), 80, 0, 300, 10, ''],
         ['speed', t('Flight speed'), 1, 0, 6, 0.1, '×'],
         ['depth', t('Visibility of the "+" signs'), 0.3, 0, 1, 0.05, 'ratio'],
-        ['lean', t('Tilting panels'), 1, 0, 3, 0.1, '×'],
+        ['lean', t('Tilting panels'), 1.5, 0, 3, 0.1, '×'],
       ],
     ],
     [

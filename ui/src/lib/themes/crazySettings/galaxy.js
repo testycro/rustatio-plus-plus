@@ -45,7 +45,7 @@ export default {
         ['nova', t('Supernova on click'), 1, 0, 4, 0.1, '×'],
         ['lens', t('Pointer pushing the stars away'), 1, 0, 4, 0.1, '×'],
         ['moons', t('Moons around the pointer'), 3, 0, 8, 1, ''],
-        ['lean', t('Tilting panels'), 1, 0, 4, 0.1, '×'],
+        ['lean', t('Tilting panels'), 1.5, 0, 4, 0.1, '×'],
         ['parallax', t('Camera following the mouse'), 1, 0, 3, 0.1, '×'],
         ['traffic', t('Uploads feeding the galaxy'), 1, 0, 3, 0.1, '×'],
         ['comets', t('Comets'), 1, 0, 8, 0.2, '×'],

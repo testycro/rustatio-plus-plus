@@ -2,6 +2,7 @@
  * Effects of the Crazy Galaxy theme: a WebGL galaxy behind the interface, and particles above it.
  * The styles are in galaxy.css. Loaded by themeStore only while the theme is selected.
  */
+import { placeRow } from './crazyRows.js';
 
 const VERTEX = `
 attribute vec4 a;   // radius, angle, height, seed
@@ -457,13 +458,14 @@ export function startGalaxyEffects(settings) {
       pointer = { x: event.clientX, y: event.clientY };
 
       const under = selector => event.target.closest?.(selector) ?? null;
-      light(under('#app button'));
-      row = under('#app tbody tr.group');
+      light(under('#app button:not([data-list-row])'));
+      row = under('#app tbody tr.group, #app [data-list-row]');
       const next =
         settings.lean && !still()
           ? (under('#app [role="dialog"] > div') ??
             under('#app .dm-wf-full') ??
             under('#app .app-rail') ??
+            under('#app [data-tilt]') ??
             under('#app .bg-card:not(th, td, tr, button, header)'))
           : null;
       if (next !== panel) {
@@ -517,8 +519,14 @@ export function startGalaxyEffects(settings) {
   addEventListener(
     'input',
     event => {
-      if (still() || event.target.closest?.('[data-crazy-settings]') || !settings.nova) return;
-      const box = event.target.getBoundingClientRect();
+      if (still() || event.target.closest?.('[data-crazy-settings]')) return;
+      // Every change shakes the field
+      const field = event.target;
+      field.classList.remove('crazy-jolt');
+      void field.offsetWidth;
+      field.classList.add('crazy-jolt');
+      if (!settings.nova) return;
+      const box = field.getBoundingClientRect();
       for (let i = 0; i < 6; i++)
         add({
           kind: 'dust',
@@ -534,6 +542,15 @@ export function startGalaxyEffects(settings) {
         });
     },
     { capture: true, signal }
+  );
+
+  // Then it goes back to its usual movement
+  addEventListener(
+    'animationend',
+    event => {
+      if (event.animationName.endsWith('-jolt')) event.target.classList.remove('crazy-jolt');
+    },
+    { signal }
   );
 
   // A changing figure flashes. A ratio passing a whole number is a supernova.
@@ -713,26 +730,20 @@ export function startGalaxyEffects(settings) {
 
   const box = { x: 0, y: 0, w: 0, h: 0 };
   const placeFrame = dt => {
-    const on = row?.isConnected && !dialogOpen() && !app.classList.contains('cg-collapse');
-    if (on) {
-      const r = row.getBoundingClientRect();
-      const view = row.closest('.overflow-auto')?.getBoundingClientRect() ?? r;
-      const head = row.closest('table')?.tHead?.getBoundingClientRect().bottom ?? 0;
-      const left = Math.max(r.left, view.left),
-        top = Math.max(r.top, head);
-      const goal = {
-        x: left,
-        y: top,
-        w: Math.min(r.right, view.right) - left,
-        h: Math.max(0, Math.min(r.bottom, view.bottom) - top),
-      };
+    const goal =
+      row?.isConnected && !dialogOpen() && !app.classList.contains('cg-collapse')
+        ? placeRow(row, 'cg-tilt')
+        : null;
+    if (goal) {
       const k = rowFrame.classList.contains('on') ? Math.min(1, dt * 22) : 1;
       for (const key in box) box[key] += (goal[key] - box[key]) * k;
-      rowFrame.style.transform = `translate(${box.x}px, ${box.y}px)`;
+      rowFrame.style.transform = `matrix(${goal.matrix}) translate(${box.x}px, ${box.y}px)`;
+      // Place of the pointer along the row, for the light of the stylesheet
+      if (pointer) root.style.setProperty('--cg-row-x', `${pointer.x - goal.x}px`);
       rowFrame.style.width = `${box.w}px`;
       rowFrame.style.height = `${box.h}px`;
     }
-    rowFrame.classList.toggle('on', Boolean(on));
+    rowFrame.classList.toggle('on', Boolean(goal));
   };
 
   let last = 0,

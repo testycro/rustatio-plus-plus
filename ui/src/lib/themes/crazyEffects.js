@@ -112,6 +112,15 @@ export function startCrazyEffects(settings) {
     { capture: true, signal }
   );
 
+  // Then it goes back to its usual movement
+  addEventListener(
+    'animationend',
+    event => {
+      if (event.animationName.endsWith('-jolt')) event.target.classList.remove('crazy-jolt');
+    },
+    { signal }
+  );
+
   // A changing figure flashes. A ratio passing a whole number sets off fireworks.
   const whole = new Map();
   const observer = new MutationObserver(list => {

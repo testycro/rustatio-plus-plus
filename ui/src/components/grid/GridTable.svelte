@@ -313,6 +313,7 @@
   bind:this={scrollContainer}
   bind:clientHeight={containerHeight}
   class="min-h-0 min-w-0 flex-1 overflow-auto"
+  data-tilt
   onscroll={onScroll}
 >
   <table class="w-full table-fixed border-separate border-spacing-0 text-xs">
