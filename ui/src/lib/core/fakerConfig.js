@@ -21,6 +21,39 @@ export function bytesToGb(bytes) {
   return Math.round(((bytes || 0) / BYTES_PER_GB) * 1e6) / 1e6;
 }
 
+function sameValue(a, b) {
+  if (a === b || (a == null && b == null)) return true;
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) < 1e-9;
+  if (a == null || b == null || typeof a !== 'object' || typeof b !== 'object') return false;
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(key =>
+    sameValue(a[key], b[key])
+  );
+}
+
+// Set by the running session, derived from other settings or kept by the instance itself:
+// never a setting another client changed
+const NOT_SETTINGS = new Set([
+  'initial_downloaded',
+  'initial_elapsed_secs',
+  'effective_stop_at_ratio',
+  'num_want',
+]);
+
+/**
+ * Whether an instance already has the settings of a server config. Comparing the config it
+ * would send keeps the form as typed when our own edits come back. Only the settings the server
+ * sent are compared.
+ */
+export function matchesConfig(instance, config) {
+  const local = buildFakerConfig(instance, {}, { isServerMode: true });
+  const ignored = new Set(NOT_SETTINGS);
+  // Live stats are ahead of the saved completion while running
+  if (instance.isRunning) ignored.add('completion_percent');
+  return Object.keys(local).every(
+    key => ignored.has(key) || !(key in config) || sameValue(local[key], config[key])
+  );
+}
+
 export function buildFakerConfig(instance, clientVersions = {}, opts = {}) {
   const completionPercent = parseFloat(instance.completionPercent ?? 0);
   const initialDownloaded = opts.useCalculatedInitialDownloaded

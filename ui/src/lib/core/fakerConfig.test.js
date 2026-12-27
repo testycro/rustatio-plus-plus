@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { mapServerInstance } from '../grid/serverInstanceMapper.js';
-import { buildFakerConfig, bytesToGb } from './fakerConfig.js';
+import { buildFakerConfig, bytesToGb, matchesConfig } from './fakerConfig.js';
 
 test('decimal limits are sent as whole bytes and seconds', () => {
   for (let tenth = 1; tenth < 1000; tenth += 1) {
@@ -57,4 +57,31 @@ test('a limit that is off does not propose 0, which would be reached at once', (
   assert.equal(instance.stopAtSeedTimeHours, 24);
   assert.equal(instance.stopAtUploadedGB, 10);
   assert.equal(instance.stopAtDownloadedGB, 10);
+});
+
+test('matchesConfig: an edit of ours coming back is not a change', () => {
+  const instance = {
+    uploadRate: 120,
+    downloadRate: 0,
+    port: 6881,
+    selectedClient: 'qbittorrent',
+    selectedClientVersion: '5.3.2',
+    completionPercent: 100,
+    stopAtRatioEnabled: true,
+    stopAtRatio: 2,
+    isRunning: false,
+  };
+  const sent = buildFakerConfig(instance, {}, { isServerMode: true });
+  // The server also returns what it computes or keeps on its side
+  const back = { ...sent, initial_downloaded: 123, effective_stop_at_ratio: 2.1, extra: true };
+  assert.equal(matchesConfig(instance, back), true);
+  assert.equal(matchesConfig(instance, { ...back, upload_rate: 80 }), false);
+  assert.equal(matchesConfig(instance, { ...back, stop_at_ratio: null }), false);
+});
+
+test('matchesConfig: the completion of a running instance is its own', () => {
+  const instance = { uploadRate: 50, completionPercent: 40, isRunning: true };
+  const back = { ...buildFakerConfig(instance, {}, { isServerMode: true }), completion_percent: 0 };
+  assert.equal(matchesConfig(instance, back), true);
+  assert.equal(matchesConfig({ ...instance, isRunning: false }, back), false);
 });

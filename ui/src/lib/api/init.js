@@ -3,6 +3,7 @@ import {
   loadStoredClientDefinitions,
   saveStoredClientDefinitions,
 } from '../clients/clientStorage.js';
+import { getActiveServer } from '../core/servers.js';
 import { emitLog } from './events.js';
 import { isTauri, runtime } from './runtime.js';
 
@@ -34,7 +35,15 @@ export async function initRunMode() {
   if (runtime.runModeDetected) return runtime.isServerMode;
   runtime.runModeDetected = true;
 
-  if (isTauri) return false;
+  if (isTauri) {
+    // The desktop app controls a saved remote server, or runs its own instances
+    runtime.remoteServer = getActiveServer();
+    if (runtime.remoteServer) {
+      runtime.serverBaseUrl = runtime.remoteServer.url;
+      runtime.isServerMode = true;
+    }
+    return runtime.isServerMode;
+  }
 
   await detectServerMode();
   return runtime.isServerMode;
@@ -69,7 +78,9 @@ export function persistClientDefinitions() {
 
 export async function initWasm() {
   if (isTauri) {
-    // In Tauri, no WASM initialization needed
+    // In Tauri, no WASM initialization needed. The saved remote server, if any, is chosen
+    // before the app mounts; done here too in case it was not.
+    if (!runtime.runModeDetected) await initRunMode();
     runtime.initialized = true;
     return;
   }

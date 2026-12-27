@@ -178,9 +178,9 @@ impl AppState {
         self.set_current_forwarded_port(Some(port));
 
         let mut instances = self.instances.write().await;
-        let mut updated = 0usize;
+        let mut updated = Vec::new();
 
-        for instance in instances.values_mut() {
+        for (id, instance) in instances.iter_mut() {
             if !instance.config.vpn_port_sync || instance.config.port == port {
                 continue;
             }
@@ -210,12 +210,13 @@ impl AppState {
             }
 
             instance.config = config;
-            updated += 1;
+            updated.push(id.clone());
         }
 
         drop(instances);
         self.refresh_peer_listener_port().await;
+        self.emit_config_updates(&updated).await;
 
-        Ok(updated)
+        Ok(updated.len())
     }
 }

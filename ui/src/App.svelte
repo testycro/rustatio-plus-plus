@@ -12,6 +12,8 @@
     checkAuthStatus,
     verifyAuthToken,
     getAuthToken,
+    getRemoteServer,
+    remoteConnected,
   } from './lib/api.js';
 
   // Import instance stores
@@ -32,6 +34,8 @@
   import DetailHeader from './components/layout/DetailHeader.svelte';
   import TransferRail from './components/layout/TransferRail.svelte';
   import SettingsDialog from './components/layout/SettingsDialog.svelte';
+  import ServersDialog from './components/layout/ServersDialog.svelte';
+  import ServerUnavailable from './components/layout/ServerUnavailable.svelte';
   import TorrentSelector from './components/common/TorrentSelector.svelte';
   import ConfigurationForm from './components/config/ConfigurationForm.svelte';
   import StopConditions from './components/config/StopConditions.svelte';
@@ -56,7 +60,7 @@
   import { preferredVersion, setClientCatalog } from './lib/clients/clientCatalog.js';
 
   // Import grid store
-  import { viewMode, gridInstances } from './lib/grid/gridStore.js';
+  import { viewMode, gridActions, gridInstances } from './lib/grid/gridStore.js';
   import { focusWatchQuery } from './lib/watch/watchViewState.js';
   import { createBatcher } from './lib/core/batcher.js';
   import { aggregateInstances, aggregateSummaries } from './lib/core/aggregate.js';
@@ -77,6 +81,8 @@
   import { createInstancePolling } from './lib/app/instancePolling.js';
   import { createFakerActions } from './lib/app/fakerActions.js';
 
+  // Check if running in Tauri (the desktop app, also when it controls a remote server)
+  const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
   let isServerMode = $derived(getRunMode() === 'server');
 
   // Global transfer totals for the bottom rail (grid summaries in grid mode, stores elsewhere)
@@ -118,6 +124,11 @@
 
   // Settings dialog
   let showSettings = $state(false);
+
+  // Servers of the desktop app, and the screen shown when its remote server does not answer
+  let showServers = $state(false);
+  let serverUnavailable = $state(false);
+  let unsubRemoteConnected = null;
 
   // Store cleanup functions
   let unsubActiveInstance = null;
@@ -186,18 +197,33 @@
 
   // Load configuration on mount
   onMount(async () => {
+    // The window must stay closable even when a remote server is unreachable
+    if (isTauri) await listenForCloseRequests();
+
     try {
       // Initialize WASM/detect server mode
       await initWasm();
 
-      // Check if authentication is required (server mode only)
-      const { authEnabled } = await checkAuthStatus();
+      // Check if authentication is required (server mode only). Fails only when the remote
+      // server of the desktop app does not answer.
+      const status = await checkAuthStatus().catch(error => {
+        console.error('Remote server is unreachable:', error);
+      });
+      if (!status) {
+        showServerUnavailable();
+        return;
+      }
+      const { authEnabled } = status;
 
       if (authEnabled) {
         // Check if we have a valid token stored
         const storedToken = getAuthToken();
         if (storedToken) {
-          const { valid } = await verifyAuthToken();
+          const { valid, rejected } = await verifyAuthToken();
+          if (!valid && !rejected && getRemoteServer()) {
+            showServerUnavailable();
+            return;
+          }
           if (!valid) {
             // Token is invalid, show auth dialog
             showAuthDialog = true;
@@ -219,12 +245,39 @@
     } catch (error) {
       console.error('Failed to initialize app:', error);
       devLog('error', 'Failed to initialize:', error);
+      if (getRemoteServer()) {
+        showServerUnavailable();
+        return;
+      }
       // Still show UI even if there's an error
       isInitialized = true;
     }
 
     await finishInitialization();
   });
+
+  function showServerUnavailable() {
+    serverUnavailable = true;
+    isInitialized = true;
+  }
+
+  async function listenForCloseRequests() {
+    try {
+      const { listen } = await import('@tauri-apps/api/event');
+      closeRequestedCleanup = await listen('app-close-requested', () => {
+        const behavior = localStorage.getItem('rustatio-close-behavior');
+        if (behavior === 'tray') {
+          handleCloseToTray();
+        } else if (behavior === 'quit') {
+          handleQuitFromPrompt();
+        } else {
+          closePromptVisible = true;
+        }
+      });
+    } catch (error) {
+      console.error('Failed to subscribe to close prompt events:', error);
+    }
+  }
 
   // What follows the loading of the instances, also after a login: subscriptions and shortcuts
   async function finishInitialization() {
@@ -387,7 +440,22 @@
       window.addEventListener('beforeunload', beforeUnloadHandler);
     }
 
-    if (runMode === 'desktop') {
+    // Changes made while the connection to the remote server was lost were never pushed
+    let wasConnected = true;
+    unsubRemoteConnected = remoteConnected.subscribe(connected => {
+      if (connected && !wasConnected) {
+        instanceActions.reconcileWithBackend({ pruneMissingLoaded: true });
+        api
+          .listInstances()
+          .then(applyRemoteConfigs)
+          .catch(error => console.warn('Failed to refresh instance settings:', error));
+        if (get(viewMode) === 'grid') gridActions.fetchSummaries();
+      }
+      wasConnected = connected;
+    });
+
+    // The window of the desktop app, also when it controls a remote server
+    if (isTauri) {
       import('@tauri-apps/api/window')
         .then(({ getCurrentWindow }) => {
           checkVisibility = createVisibilityCheck(getCurrentWindow(), setWindowVisible);
@@ -397,26 +465,11 @@
       window.addEventListener('focus', refreshVisibility);
       window.addEventListener('blur', refreshVisibility);
 
-      try {
-        const { listen } = await import('@tauri-apps/api/event');
-        closeRequestedCleanup = await listen('app-close-requested', () => {
-          const behavior = localStorage.getItem('rustatio-close-behavior');
-          if (behavior === 'tray') {
-            handleCloseToTray();
-          } else if (behavior === 'quit') {
-            handleQuitFromPrompt();
-          } else {
-            closePromptVisible = true;
-          }
-        });
-      } catch (error) {
-        console.error('Failed to subscribe to close prompt events:', error);
-      }
-
       desktopReconcileIntervalId = setInterval(() => {
         // The tray can hide an already unfocused window without a blur event.
         if (get(viewMode) === 'standard') refreshVisibility();
-        instanceActions.reconcileWithBackend();
+        // A remote server pushes its changes instead
+        if (runMode === 'desktop') instanceActions.reconcileWithBackend();
       }, 3000);
     }
 
@@ -515,6 +568,9 @@
           if (runMode !== 'server') return;
 
           createdInstances.add(event.id);
+        } else if (event.type === 'updated') {
+          // Settings changed by another client of the server
+          applyRemoteConfigs(event.instances);
         } else if (event.type === 'deleted') {
           // Remove instance from frontend store
           instanceActions.removeInstanceFromStore(event.id);
@@ -574,6 +630,10 @@
       await continueInitialization();
     } catch (error) {
       console.error('Failed to initialize app:', error);
+      if (getRemoteServer()) {
+        showServerUnavailable();
+        return;
+      }
     }
     await finishInitialization();
   }
@@ -604,6 +664,9 @@
     }
     if (unsubActiveInstanceId) {
       unsubActiveInstanceId();
+    }
+    if (unsubRemoteConnected) {
+      unsubRemoteConnected();
     }
 
     // Clean up instance events subscription
@@ -717,6 +780,18 @@
     return `${h}h ${m}m ${s}s`;
   }
 
+  // Settings changed by another client of the server. An edit of ours still waiting to be sent
+  // wins.
+  function applyRemoteConfigs(updates) {
+    if (!Array.isArray(updates)) return;
+    // The default port of the client must not replace the port that came with the settings
+    previousClientInstanceId = null;
+    instanceActions.applyConfigs(updates.filter(({ id }) => !configSyncTimeouts.has(String(id))));
+    const active = get(activeInstance);
+    previousClient = active?.selectedClient ?? null;
+    previousClientInstanceId = active?.id ?? null;
+  }
+
   // Sync instance config to server (debounced)
   // This ensures form changes persist across page refreshes in server mode
   function syncConfigToServer(instanceId) {
@@ -786,9 +861,11 @@
     <div class="w-15 h-15 border-4 border-muted border-t-primary rounded-full animate-spin"></div>
     <p class="text-xl text-muted-foreground">{t('Loading Rustatio++...')}</p>
   </div>
+{:else if serverUnavailable}
+  <ServerUnavailable onOpenServers={() => (showServers = true)} />
 {:else if showAuthDialog}
   <!-- Authentication Page (shown when auth is required but not authenticated) -->
-  <AuthPage onAuthenticated={handleAuthenticated} />
+  <AuthPage onAuthenticated={handleAuthenticated} onOpenServers={() => (showServers = true)} />
 {:else}
   <div class="flex h-screen bg-background text-foreground">
     <!-- Sidebar -->
@@ -807,6 +884,7 @@
       <!-- Top bar -->
       <Header
         onToggleSidebar={() => (sidebarOpen = !sidebarOpen)}
+        onOpenServers={() => (showServers = true)}
         onOpenSettings={() => (showSettings = true)}
       />
 
@@ -1044,6 +1122,10 @@
 {/if}
 
 <SettingsDialog bind:isOpen={showSettings} />
+
+{#if isTauri}
+  <ServersDialog bind:isOpen={showServers} />
+{/if}
 
 <BaseModal
   open={errorDialogOpen}

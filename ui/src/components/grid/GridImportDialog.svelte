@@ -32,9 +32,11 @@
     onRefreshNetworkStatus = () => {},
   } = $props();
 
-  const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  // Instances of this computer: files and folders are picked by path. A remote server needs the
+  // files themselves.
+  const isLocalDesktop = getRunMode() === 'desktop';
   const isServer = getRunMode() === 'server';
-  const isWasm = !isTauri && !isServer;
+  const isWasm = !isLocalDesktop && !isServer;
 
   // Import mode: 'files' or 'folder'
   let importMode = $state('files');
@@ -226,7 +228,7 @@
   });
 
   async function handleFileSelect(e) {
-    if (isTauri) {
+    if (isLocalDesktop) {
       const { open } = await import('@tauri-apps/plugin-dialog');
       const selected = await open({
         multiple: true,
@@ -265,7 +267,7 @@
   }
 
   async function handleBrowseFolder() {
-    if (isTauri) {
+    if (isLocalDesktop) {
       const { open } = await import('@tauri-apps/plugin-dialog');
       const selected = await open({ directory: true });
       if (selected) {
@@ -573,11 +575,11 @@
         >
           <Upload size={24} class="mx-auto mb-2 text-muted-foreground" />
           <p class="text-sm text-muted-foreground mb-2">
-            {isTauri
+            {isLocalDesktop
               ? t('Click to browse for .torrent files')
               : t('Drag & drop .torrent files here, or click to browse')}
           </p>
-          {#if !isTauri}
+          {#if !isLocalDesktop}
             <input
               type="file"
               accept=".torrent"
@@ -591,7 +593,7 @@
             size="sm"
             variant="secondary"
             class="cursor-pointer"
-            onclick={isTauri
+            onclick={isLocalDesktop
               ? handleFileSelect
               : () => document.getElementById('grid-file-input')?.click()}
           >
@@ -701,7 +703,7 @@
             <Label>{t('Folder Path')}</Label>
             <div class="flex gap-2 mt-1">
               <Input bind:value={folderPath} placeholder={t('/path/to/torrents')} class="flex-1" />
-              {#if isTauri || isServer}
+              {#if isLocalDesktop || isServer}
                 <Button size="sm" variant="secondary" onclick={handleBrowseFolder}>
                   {#snippet children()}
                     {t('Browse')}

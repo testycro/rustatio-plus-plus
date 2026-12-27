@@ -16,7 +16,10 @@ import { ratioOf } from '$lib/core/aggregate.js';
 import { devLog } from '$lib/core/devLog.js';
 
 // Check if running in Tauri
-const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+// Desktop app running its own instances, not controlling a remote server
+function isLocalDesktop() {
+  return getRunMode() === 'desktop';
+}
 
 // Actions of the standard view on the instance shown and on all instances: torrent selection,
 // start, stop, pause, resume and manual update.
@@ -73,7 +76,7 @@ export function createFakerActions({ polling, getClientVersions, isServerMode, s
 
       // For desktop (Tauri): save the full file path
       // For web: save the torrent name (we'll serialize the torrent object itself)
-      const torrentPath = isTauri ? file : file.name;
+      const torrentPath = isLocalDesktop() ? file : file.name;
 
       // Update instance with torrent info
       const summary = await api.getInstanceSummary(id).catch(() => null);

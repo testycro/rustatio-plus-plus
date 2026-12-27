@@ -5,7 +5,8 @@ import { serverApi } from './api/serverApi.js';
 import { tauriApi } from './api/tauriApi.js';
 import { wasmApi } from './api/wasmApi.js';
 
-export { getRunMode } from './api/runtime.js';
+export { getRunMode, getRemoteServer, remoteConnected } from './api/runtime.js';
+export { getServerVersion, request, testServer } from './api/remote.js';
 export {
   getAuthToken,
   setAuthToken,
@@ -19,21 +20,25 @@ export { listenToLogs, listenToInstanceEvents, emitLog } from './api/events.js';
 // Dynamic API getter that returns the appropriate implementation
 // based on the detected runtime environment
 function getApi() {
-  if (isTauri) {
-    return tauriApi;
-  }
+  // Also the desktop app controlling a remote server
   if (runtime.isServerMode) {
     return serverApi;
   }
+  if (isTauri) {
+    return tauriApi;
+  }
   return wasmApi;
 }
+
+// The window belongs to this app, whichever backend it controls
+const SHELL_METHODS = new Set(['closeToTray', 'quitApp', 'cancelClosePrompt']);
 
 // Export a proxy that always uses the correct API
 export const api = new Proxy(
   {},
   {
     get(_, prop) {
-      const currentApi = getApi();
+      const currentApi = isTauri && SHELL_METHODS.has(prop) ? tauriApi : getApi();
       return currentApi[prop];
     },
   }

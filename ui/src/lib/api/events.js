@@ -1,7 +1,9 @@
 import { coalesceSummaries } from '../core/summaryCoalescer.js';
 import { createEventStream } from '../serverStream.js';
 import { getAuthToken } from './auth.js';
-import { isTauri, runtime } from './runtime.js';
+import { createFetchEventSource } from '../fetchEventSource.js';
+import { remoteFetch } from './remote.js';
+import { isTauri, remoteConnected, runtime } from './runtime.js';
 
 // Logs and instance events, from the Tauri backend, the server (SSE) or the WASM build
 
@@ -32,6 +34,16 @@ async function streamUrl() {
 }
 
 function getEventStream() {
+  if (!eventStream && runtime.remoteServer) {
+    // The desktop app reads the stream of its remote server through Rust, which can send the
+    // token as a header: no ticket needed.
+    const token = getAuthToken();
+    const Source = createFetchEventSource(remoteFetch, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      onStatus: connected => remoteConnected.set(connected),
+    });
+    eventStream = createEventStream(`${runtime.serverBaseUrl}/api/stream`, Source);
+  }
   if (!eventStream) {
     eventStream = createEventStream(streamUrl);
   }
@@ -41,7 +53,7 @@ function getEventStream() {
 
 // Logging infrastructure
 export async function listenToLogs(callback) {
-  if (isTauri) {
+  if (isTauri && !runtime.isServerMode) {
     // For Tauri, use event listener
     try {
       const { listen } = await import('@tauri-apps/api/event');
@@ -72,7 +84,8 @@ export async function listenToLogs(callback) {
 
 // Instance events subscription (for real-time sync)
 // Server mode: SSE for watch folder events and pushed summaries
-// Tauri mode: listens for restored instances plus scheduler summaries/deletions.
+// Tauri mode (instances of this computer): listens for restored instances plus scheduler
+// summaries/deletions. The desktop app controlling a remote server uses its SSE stream.
 // Bursts of summaries are grouped (see coalesceSummaries).
 export function listenToInstanceEvents(callback) {
   const live = coalesceSummaries(callback);
@@ -84,7 +97,7 @@ export function listenToInstanceEvents(callback) {
 }
 
 function subscribeInstanceEvents(callback) {
-  if (isTauri) {
+  if (isTauri && !runtime.isServerMode) {
     let disposed = false;
     const unlisteners = [];
 
@@ -138,7 +151,7 @@ function subscribeInstanceEvents(callback) {
 
 // Web-version logging wrapper (called when WASM logs to console)
 export function emitLog(level, message) {
-  if (!isTauri) {
+  if (!isTauri || runtime.isServerMode) {
     const logEvent = {
       timestamp: Date.now(),
       level,

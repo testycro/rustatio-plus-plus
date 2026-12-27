@@ -1,6 +1,7 @@
 import { getAuthToken } from './auth.js';
 import { emitLog } from './events.js';
 import { formatBytes } from './network.js';
+import { request } from './remote.js';
 import { runtime } from './runtime.js';
 
 // Server API helper with logging and authentication
@@ -19,7 +20,7 @@ async function serverFetch(endpoint, options = {}, logMessage = null) {
   }
 
   try {
-    const response = await fetch(url, {
+    const response = await request(url, {
       ...options,
       headers,
     });
@@ -85,7 +86,7 @@ export const serverApi = {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    const response = await fetch(`${runtime.serverBaseUrl}/api/torrent/load`, {
+    const response = await request(`${runtime.serverBaseUrl}/api/torrent/load`, {
       method: 'POST',
       body: formData,
       headers,
@@ -126,7 +127,7 @@ export const serverApi = {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    const response = await fetch(`${runtime.serverBaseUrl}/api/instances/${id}/torrent`, {
+    const response = await request(`${runtime.serverBaseUrl}/api/instances/${id}/torrent`, {
       method: 'POST',
       body: formData,
       headers,
@@ -340,7 +341,7 @@ export const serverApi = {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    const response = await fetch(`${runtime.serverBaseUrl}/api/grid/import`, {
+    const response = await request(`${runtime.serverBaseUrl}/api/grid/import`, {
       method: 'POST',
       body: formData,
       headers,

@@ -43,7 +43,8 @@
     X,
   } from '@lucide/svelte';
 
-  const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  // Only the desktop app running its own instances can pick a folder of this computer
+  const isLocalDesktop = getRunMode() === 'desktop';
 
   let watchStatus = $state(null);
   let watchConfig = $state({ max_depth: 1, auto_start: false, watch_dir: '' });
@@ -391,7 +392,7 @@
   }
 
   async function pickWatchDirectory() {
-    if (!isTauri) return;
+    if (!isLocalDesktop) return;
     pickingFolder = true;
     error = '';
     try {
@@ -1000,7 +1001,7 @@
                 placeholder={t('/path/to/watch')}
                 disabled={saveConfigBusy}
               />
-              {#if isTauri}
+              {#if isLocalDesktop}
                 <Button
                   onclick={pickWatchDirectory}
                   size="icon"

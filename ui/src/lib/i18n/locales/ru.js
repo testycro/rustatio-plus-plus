@@ -1488,4 +1488,58 @@ export default {
   'Atom and plasma': 'Атом и плазма',
   'Size of the atom': 'Размер атома',
   'Reach of the threads': 'Дальность нитей',
+  // Servers of the desktop app
+  'Connecting to {name} ({url})': 'Подключение к {name} ({url})',
+  'Switch server': 'Сменить сервер',
+  'Connected to {url}': 'Подключено к {url}',
+  'Instances run on this computer': 'Экземпляры работают на этом компьютере',
+  'Server:': 'Сервер:',
+  'This computer': 'Этот компьютер',
+  'Connection lost, reconnecting…': 'Соединение потеряно, переподключение…',
+  "Can't reach {name}": 'Не удаётся связаться с {name}',
+  '{url} did not answer. Check that the server is running and that this computer is on the same network or VPN.':
+    '{url} не ответил. Проверьте, что сервер запущен, а этот компьютер находится в той же сети или VPN.',
+  'Try again': 'Повторить',
+  Servers: 'Серверы',
+  'Use this computer': 'Использовать этот компьютер',
+  Unreachable: 'Недоступен',
+  'Unknown version': 'Неизвестная версия',
+  'This server is already in your list.': 'Этот сервер уже есть в вашем списке.',
+  'In use': 'Используется',
+  Switch: 'Переключить',
+  'Add a server': 'Добавить сервер',
+  'Close servers': 'Закрыть серверы',
+  Address: 'Адрес',
+  'Access token': 'Токен доступа',
+  "The server's AUTH_TOKEN. Leave empty if it has none. Saved unencrypted on this computer.":
+    'AUTH_TOKEN сервера. Оставьте пустым, если его нет. Хранится на этом компьютере без шифрования.',
+  'Name (optional)': 'Название (необязательно)',
+  'Home server': 'Домашний сервер',
+  'Over the internet, use an HTTPS address or a VPN: over plain HTTP the token travels unencrypted.':
+    'Через интернет используйте адрес HTTPS или VPN: по обычному HTTP токен передаётся без шифрования.',
+  'Connecting…': 'Подключение…',
+  'Add and connect': 'Добавить и подключиться',
+  'Instances run in this app': 'Экземпляры работают в этом приложении',
+  'Remove {name}': 'Удалить {name}',
+  Remove: 'Удалить',
+  'Instances keep running when you switch.': 'При переключении экземпляры продолжают работать.',
+  'Add server': 'Добавить сервер',
+  'Remove server?': 'Удалить сервер?',
+  '"{name}" and its saved token are removed from this app. The server and its instances keep running.':
+    '«{name}» и сохранённый токен удаляются из этого приложения. Сервер и его экземпляры продолжают работать.',
+  'Could not reach {url}. Check the address and that the server is running.':
+    'Не удалось связаться с {url}. Проверьте адрес и что сервер запущен.',
+  'No Rustatio++ server found at {url}.': 'По адресу {url} сервер Rustatio++ не найден.',
+  'This address redirects to {target}. If you trust it, enter that address.':
+    'Этот адрес перенаправляет на {target}. Если вы ему доверяете, введите этот адрес.',
+  'This server requires an access token.': 'Этому серверу нужен токен доступа.',
+  'The server rejected this access token.': 'Сервер отклонил этот токен доступа.',
+  'Too many wrong tokens: wait a minute and try again.':
+    'Слишком много неверных токенов: подождите минуту и повторите.',
+  'The server answered with HTTP {status}.': 'Сервер ответил HTTP {status}.',
+  'Lost the connection to {url}. Try again.': 'Потеряно соединение с {url}. Повторите попытку.',
+  'Enter the server address.': 'Введите адрес сервера.',
+  'Enter an address like http://192.168.1.10:8080.': 'Введите адрес вида http://192.168.1.10:8080.',
+  'Remove the user name and password from the address.':
+    'Удалите имя пользователя и пароль из адреса.',
 };

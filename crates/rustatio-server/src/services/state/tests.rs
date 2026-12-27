@@ -555,6 +555,37 @@ async fn changes_of_the_page_and_of_the_daemon_add_up() {
 }
 
 #[tokio::test]
+async fn settings_changes_are_pushed_to_the_other_clients() -> Result<(), Box<dyn std::error::Error>>
+{
+    let temp = tempfile::tempdir()?;
+    let state = AppState::new(&temp.path().to_string_lossy());
+    state.create_instance("a", torrent(), FakerConfig::default()).await?;
+    let mut events = state.subscribe_instance_events();
+
+    let changes = serde_json::json!({ "upload_rate": 333 });
+    state.change_instance_config("a", &changes).await?;
+    state
+        .bulk_update_configs(vec![
+            ("a".to_string(), changes.clone()),
+            ("missing".to_string(), changes),
+        ])
+        .await;
+    // A change that fails is not pushed
+    assert!(state.change_instance_config("a", &serde_json::json!({ "port": "x" })).await.is_err());
+
+    for _ in 0..2 {
+        let InstanceEvent::Updated { instances } = events.try_recv()? else {
+            return Err("expected an Updated event".into());
+        };
+        assert_eq!(instances.len(), 1);
+        assert_eq!(instances[0].id, "a");
+        assert!((instances[0].config.upload_rate - 333.0).abs() < f64::EPSILON);
+    }
+    assert!(events.try_recv().is_err());
+    Ok(())
+}
+
+#[tokio::test]
 async fn bulk_delete_only_removes_selected_instances_after_reload() {
     let temp = tempfile::tempdir();
     assert!(temp.is_ok(), "failed to create tempdir");

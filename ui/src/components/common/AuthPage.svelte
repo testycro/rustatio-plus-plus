@@ -1,7 +1,13 @@
 <script>
   import { t } from '$lib/i18n/index.js';
   import { onMount } from 'svelte';
-  import { getAuthToken, setAuthToken, verifyAuthToken, clearAuthToken } from '$lib/api.js';
+  import {
+    getAuthToken,
+    getRemoteServer,
+    setAuthToken,
+    verifyAuthToken,
+    clearAuthToken,
+  } from '$lib/api.js';
   import Button from '$lib/components/ui/button.svelte';
   import ThemeIcon from './ThemeIcon.svelte';
   import {
@@ -17,7 +23,10 @@
   } from '$lib/themes/themeStore.svelte.js';
   import { ChevronDown, Check, Lock, KeyRound, AlertCircle, Loader2, LogIn } from '@lucide/svelte';
 
-  let { onAuthenticated = () => {} } = $props();
+  let { onAuthenticated = () => {}, onOpenServers = () => {} } = $props();
+
+  // Remote server of the desktop app, or null in the web UI of a server
+  const remote = getRemoteServer();
 
   let token = $state('');
   let rememberToken = $state(true);
@@ -64,12 +73,11 @@
       if (result.valid) {
         onAuthenticated();
       } else {
-        // Token is invalid - clear it
-        clearAuthToken();
+        // Keep a token that could not be checked, e.g. when the connection dropped
+        if (result.rejected) clearAuthToken();
         error = result.error || t('Invalid token');
       }
     } catch (err) {
-      clearAuthToken();
       error = err.message || t('Failed to verify token');
     } finally {
       isVerifying = false;
@@ -238,7 +246,16 @@
 
     <!-- Footer -->
     <div class="mt-5 text-center">
-      <p class="text-[0.625rem] text-muted-foreground">{t('Running in self-hosted server mode')}</p>
+      {#if remote}
+        <p class="mb-2 break-words text-[0.6875rem] text-muted-foreground">
+          {t('Connecting to {name} ({url})', { name: remote.name, url: remote.url })}
+        </p>
+        <Button size="sm" variant="secondary" onclick={onOpenServers}>{t('Switch server')}</Button>
+      {:else}
+        <p class="text-[0.625rem] text-muted-foreground">
+          {t('Running in self-hosted server mode')}
+        </p>
+      {/if}
     </div>
   </div>
 </div>

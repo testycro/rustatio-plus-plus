@@ -1514,4 +1514,60 @@ export default {
   'Atom and plasma': 'Atome et plasma',
   'Size of the atom': "Taille de l'atome",
   'Reach of the threads': 'Portée des filaments',
+  // Servers of the desktop app
+  'Connecting to {name} ({url})': 'Connexion à {name} ({url})',
+  'Switch server': 'Changer de serveur',
+  'Connected to {url}': 'Connecté à {url}',
+  'Instances run on this computer': 'Les instances tournent sur cet ordinateur',
+  'Server:': 'Serveur :',
+  'This computer': 'Cet ordinateur',
+  'Connection lost, reconnecting…': 'Connexion perdue, reconnexion…',
+  "Can't reach {name}": 'Impossible de joindre {name}',
+  '{url} did not answer. Check that the server is running and that this computer is on the same network or VPN.':
+    "{url} n'a pas répondu. Vérifiez que le serveur tourne et que cet ordinateur est sur le même réseau ou VPN.",
+  'Try again': 'Réessayer',
+  Servers: 'Serveurs',
+  'Use this computer': 'Utiliser cet ordinateur',
+  Unreachable: 'Injoignable',
+  'Unknown version': 'Version inconnue',
+  'This server is already in your list.': 'Ce serveur est déjà dans votre liste.',
+  'In use': 'Utilisé',
+  Switch: 'Basculer',
+  'Add a server': 'Ajouter un serveur',
+  'Close servers': 'Fermer les serveurs',
+  Address: 'Adresse',
+  'Access token': "Jeton d'accès",
+  "The server's AUTH_TOKEN. Leave empty if it has none. Saved unencrypted on this computer.":
+    "L'AUTH_TOKEN du serveur. Laissez vide s'il n'en a pas. Enregistré en clair sur cet ordinateur.",
+  'Name (optional)': 'Nom (facultatif)',
+  'Home server': 'Serveur maison',
+  'Over the internet, use an HTTPS address or a VPN: over plain HTTP the token travels unencrypted.':
+    'Par Internet, utilisez une adresse HTTPS ou un VPN : en HTTP simple, le jeton circule en clair.',
+  'Connecting…': 'Connexion…',
+  'Add and connect': 'Ajouter et se connecter',
+  'Instances run in this app': 'Les instances tournent dans cette appli',
+  'Remove {name}': 'Retirer {name}',
+  Remove: 'Retirer',
+  'Instances keep running when you switch.':
+    'Les instances continuent de tourner quand vous changez.',
+  'Add server': 'Ajouter un serveur',
+  'Remove server?': 'Retirer le serveur ?',
+  '"{name}" and its saved token are removed from this app. The server and its instances keep running.':
+    '« {name} » et son jeton enregistré sont retirés de cette appli. Le serveur et ses instances continuent de tourner.',
+  'Could not reach {url}. Check the address and that the server is running.':
+    "Impossible de joindre {url}. Vérifiez l'adresse et que le serveur tourne.",
+  'No Rustatio++ server found at {url}.': 'Aucun serveur Rustatio++ trouvé à {url}.',
+  'This address redirects to {target}. If you trust it, enter that address.':
+    'Cette adresse redirige vers {target}. Si vous lui faites confiance, saisissez cette adresse.',
+  'This server requires an access token.': "Ce serveur demande un jeton d'accès.",
+  'The server rejected this access token.': "Le serveur a refusé ce jeton d'accès.",
+  'Too many wrong tokens: wait a minute and try again.':
+    'Trop de jetons erronés : attendez une minute et réessayez.',
+  'The server answered with HTTP {status}.': 'Le serveur a répondu HTTP {status}.',
+  'Lost the connection to {url}. Try again.': 'Connexion perdue avec {url}. Réessayez.',
+  'Enter the server address.': "Saisissez l'adresse du serveur.",
+  'Enter an address like http://192.168.1.10:8080.':
+    'Saisissez une adresse comme http://192.168.1.10:8080.',
+  'Remove the user name and password from the address.':
+    "Retirez le nom d'utilisateur et le mot de passe de l'adresse.",
 };

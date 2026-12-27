@@ -228,6 +228,7 @@ Eight animated themes for those who find the others too quiet. Each one has its 
 - **Statistics and detection check**: Global figures, per-tracker consistency and bandwidth, and a check of every torrent against the detection tips, with fixes (see [Statistics page](#statistics-page))
 - **Watch folder**: Automatically load new `.torrent` files from a directory
 - **Torrent archive**: Optionally keep the `.torrent` file in an archive folder when deleting a torrent
+- **Remote servers**: The desktop app can also control your Rustatio++ servers, one at a time, and switch between them (see [Manage remote servers](#manage-remote-servers))
 - **Admin daemon**: Rule-based automation built into the app (no extra process or configuration), with the rules editable as a list, as a workflow of blocks or as text
 - **Resilient announces**: A tracker error switches the torrent to a degraded mode and retries instead of stopping it
 - **VPN port sync** (Docker): Follow Gluetun's forwarded port automatically
@@ -270,6 +271,12 @@ AppImage (universal):
 ```bash
 chmod +x Rustatio_*.AppImage && ./Rustatio_*.AppImage
 ```
+
+#### Manage remote servers
+
+The desktop app can control Rustatio++ servers as well as its own instances. Click **This computer** in the top bar, choose **Add server**, then enter the server's address (for example `http://192.168.1.10:8080`) and its `AUTH_TOKEN` if it has one. Use the same menu to switch between servers or go back to this computer; each server shows its version.
+
+The app controls one server at a time. Instances on the others, and on this computer while the app shows a server, keep running. Changes made in the app, in the web UI or by the admin daemon show up in both. Tokens are saved unencrypted on your computer: use HTTPS or a VPN to reach a server over the internet.
 
 ### Standalone Binary (Self-Hosted)
 

@@ -1,6 +1,7 @@
 <script>
   import { t } from '$lib/i18n/index.js';
-  import { Menu, Settings, ChevronDown, Check } from '@lucide/svelte';
+  import { Menu, Settings, ChevronDown, Check, Monitor, Server } from '@lucide/svelte';
+  import { getRemoteServer, remoteConnected } from '$lib/api.js';
   import Github from '../common/Github.svelte';
   import { cn } from '$lib/core/utils.js';
   import CrazySettings from './CrazySettings.svelte';
@@ -16,10 +17,16 @@
     getThemeName,
   } from '$lib/themes/themeStore.svelte.js';
 
-  let { onToggleSidebar = () => {}, onOpenSettings = () => {} } = $props();
+  let {
+    onToggleSidebar = () => {},
+    onOpenSettings = () => {},
+    onOpenServers = () => {},
+  } = $props();
 
   const repository = 'https://github.com/testycro/rustatio-plus-plus';
   const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  // Remote server the desktop app controls, or null for the instances of this computer
+  const remote = getRemoteServer();
 </script>
 
 <header class="flex h-9 shrink-0 items-center gap-2 border-b border-border bg-card px-2">
@@ -40,6 +47,30 @@
       {t('BitTorrent ratio faker')}
     </span>
   </div>
+
+  <!-- Which backend the desktop app controls -->
+  {#if isTauri}
+    <button
+      class="inline-flex h-6 min-w-0 cursor-pointer items-center gap-1.5 border border-border px-2 text-[0.6875rem] text-foreground transition-colors hover:bg-muted"
+      onclick={onOpenServers}
+      title={remote
+        ? t('Connected to {url}', { url: remote.url })
+        : t('Instances run on this computer')}
+      aria-haspopup="dialog"
+    >
+      {#if remote}
+        <Server size={12} class="shrink-0 text-primary" aria-hidden="true" />
+      {:else}
+        <Monitor size={12} class="shrink-0 text-muted-foreground" aria-hidden="true" />
+      {/if}
+      <span class="sr-only">{t('Server:')}</span>
+      <span class="max-w-48 truncate">{remote?.name ?? t('This computer')}</span>
+      <ChevronDown size={11} class="shrink-0 text-muted-foreground" aria-hidden="true" />
+    </button>
+    <span role="status" class="truncate text-[0.6875rem] text-stat-ratio">
+      {$remoteConnected ? '' : t('Connection lost, reconnecting…')}
+    </span>
+  {/if}
 
   <!-- Global actions -->
   <div class="ml-auto flex items-center gap-0.5">

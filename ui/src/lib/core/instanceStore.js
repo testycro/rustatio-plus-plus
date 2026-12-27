@@ -3,14 +3,14 @@ import { writable, get } from 'svelte/store';
 import { api } from '$lib/api';
 import { getDefaultPreset } from '$lib/presets/defaultPreset.js';
 import { normalizePreset, presetInstanceSettings } from '$lib/presets/customPreset.js';
-import { getRunMode } from '$lib/api.js';
+import { getRemoteServer, getRunMode } from '$lib/api.js';
 import {
   getIdlingStatus,
   getPausedStatus,
   getStatusFromStats,
   getTrackerIssue,
 } from '$lib/core/status.js';
-import { bytesToGb } from '$lib/core/fakerConfig.js';
+import { bytesToGb, matchesConfig } from '$lib/core/fakerConfig.js';
 import { mergeSummary } from '$lib/core/instanceSync.js';
 import { hydrateInstances } from '$lib/core/instanceHydration.js';
 import {
@@ -24,7 +24,10 @@ import {
 } from '$lib/core/utils.js';
 
 // Check if running in Tauri
-const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+// Desktop app running its own instances, not controlling a remote server
+function isLocalDesktop() {
+  return getRunMode() === 'desktop';
+}
 
 function isServerMode() {
   return getRunMode() === 'server';
@@ -188,13 +191,16 @@ let isReconcilingBackend = false;
 
 // Save session (localStorage for web, Tauri config for desktop)
 async function saveSession(instances, activeId) {
+  // A remote server keeps its own session; a local copy could be restored onto another server
+  if (getRemoteServer()) return;
+
   // Prevent concurrent saves
   if (isConfigSaving) return;
 
   try {
     isConfigSaving = true;
 
-    if (isTauri) {
+    if (isLocalDesktop()) {
       // Desktop: Save to Tauri config file
       const config = get(globalConfig);
       if (!config) return;
@@ -221,10 +227,12 @@ async function saveSession(instances, activeId) {
 
 // Load session from storage (localStorage for web, Tauri config for desktop)
 function loadSessionFromStorage(config = null) {
+  if (getRemoteServer()) return null;
+
   try {
     let sessionData;
 
-    if (isTauri && config) {
+    if (isLocalDesktop() && config) {
       // Desktop: Load from Tauri config
       sessionData = config;
     } else {
@@ -285,10 +293,10 @@ function loadSessionFromStorage(config = null) {
         targetDownloadRate: inst.target_download_rate,
         progressiveDurationHours: inst.progressive_duration_hours,
       })),
-      activeInstanceId: isTauri
+      activeInstanceId: isLocalDesktop()
         ? sessionData.active_instance_real_id
         : sessionData.active_instance_id,
-      activeInstanceIndex: isTauri
+      activeInstanceIndex: isLocalDesktop()
         ? (sessionData.active_instance_id ?? sessionData.active_instance_index)
         : sessionData.active_instance_index,
     };
@@ -501,7 +509,7 @@ export const instanceActions = {
     try {
       // Load config if in Tauri mode
       let config = null;
-      if (isTauri) {
+      if (isLocalDesktop()) {
         config = await api.getConfig();
         globalConfig.set(config);
       }
@@ -512,7 +520,7 @@ export const instanceActions = {
           let savedSession = null;
           let restoredInstances = null;
 
-          if (isTauri) {
+          if (isLocalDesktop()) {
             const restored = await loadDesktopRestoredInstances(config);
             restoredInstances = restored.restoredInstances;
             savedSession = restored.savedSession;
@@ -534,8 +542,10 @@ export const instanceActions = {
             return restoredInstances[0].id;
           }
         } catch (error) {
+          // Falling back would create a blank instance on a server that has others
+          if (getRemoteServer()) throw error;
           console.warn(
-            isTauri
+            isLocalDesktop()
               ? 'Failed to restore instances from Tauri backend, falling back to config:'
               : 'Failed to fetch instances from server, falling back to localStorage:',
             error
@@ -558,7 +568,7 @@ export const instanceActions = {
 
           // Try to restore torrent file
           if (savedInst.torrentPath) {
-            if (isTauri) {
+            if (isLocalDesktop()) {
               // Desktop: Try to reload from path and register with backend
               try {
                 const torrent = await api.loadInstanceTorrent(instanceId, savedInst.torrentPath);
@@ -1196,6 +1206,37 @@ export const instanceActions = {
 
   // Apply pushed summaries (SSE) to the standard store.
   // Returns the summaries that actually changed their instance.
+  // Take over settings changed by another client, given as [{ id, config }]
+  applyConfigs: updates => {
+    const configs = new Map(updates.map(({ id, config }) => [String(id), config]));
+    const current = get(instances);
+    const next = current.map(inst => {
+      const config = configs.get(String(inst.id));
+      if (!config || matchesConfig(inst, config)) return inst;
+      const settings = buildInstanceDefaultsFromServer({
+        config,
+        stats: inst.stats ?? { uploaded: 0, downloaded: 0 },
+      });
+      // Kept by the instance: where it comes from and what its sessions already sent
+      for (const key of [
+        'source',
+        'cumulativeUploaded',
+        'cumulativeDownloaded',
+        'cumulativeSeedTime',
+      ]) {
+        delete settings[key];
+      }
+      // Live stats are ahead of the saved completion while running
+      if (inst.isRunning) settings.completionPercent = inst.completionPercent;
+      settings.effectiveStopAtRatio = config.effective_stop_at_ratio ?? null;
+      return { ...inst, ...settings };
+    });
+    if (next.every((inst, index) => inst === current[index])) return;
+
+    instances.set(next);
+    updateActiveInstanceStore();
+  },
+
   applySummaries: (summaries = []) => {
     const currentInstances = get(instances);
     if (currentInstances.length === 0 || !Array.isArray(summaries) || summaries.length === 0) {

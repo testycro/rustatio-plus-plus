@@ -1,6 +1,7 @@
 //! Changes of the configuration of instances (one or several, trackers included).
 
 use super::{AppState, Arc, FakerInstance, TorrentInfo, TrackerEdit, Value};
+use crate::services::events::{EventBroadcaster, InstanceConfigUpdate, InstanceEvent};
 
 impl AppState {
     /// Change some settings of an instance (all of them with a full configuration).
@@ -13,8 +14,30 @@ impl AppState {
         self.save_soon();
 
         self.refresh_peer_listener_port().await;
+        self.emit_config_updates(&[id.to_string()]).await;
 
         Ok(())
+    }
+
+    /// Pushes the settings of `ids` to the SSE subscribers; skipped when nobody is listening.
+    pub(super) async fn emit_config_updates(&self, ids: &[String]) {
+        if ids.is_empty() || self.instance_sender.receiver_count() == 0 {
+            return;
+        }
+        let updates: Vec<_> = {
+            let instances = self.instances.read().await;
+            ids.iter()
+                .filter_map(|id| {
+                    instances.get(id).map(|instance| InstanceConfigUpdate {
+                        id: id.clone(),
+                        config: instance.config.clone(),
+                    })
+                })
+                .collect()
+        };
+        if !updates.is_empty() {
+            self.emit_instance_event(InstanceEvent::Updated { instances: updates });
+        }
     }
 
     /// Applies `edit` to the torrent of each instance, and to its torrent file of the watch folder
@@ -132,6 +155,7 @@ impl AppState {
         }
 
         self.refresh_peer_listener_port().await;
+        self.emit_config_updates(&succeeded).await;
 
         (succeeded, failed)
     }

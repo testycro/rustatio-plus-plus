@@ -1,4 +1,4 @@
-import { getAuthToken, getRunMode } from '$lib/api.js';
+import { getAuthToken, getRemoteServer, getRunMode, request } from '$lib/api.js';
 
 // The Python admin daemon is reached through the authenticated proxy of the Rustatio++
 // server: /api/daemon-admin/<daemon path>. The daemon routes all live under /api/.
@@ -53,8 +53,13 @@ export async function daemonJson(path, options) {
 }
 
 // Desktop app: there is no HTTP server, the app forwards the request to the embedded daemon
-// (Tauri command daemon_request). Anywhere else: the server's authenticated proxy.
+// (Tauri command daemon_request). Anywhere else: the server's authenticated proxy, also the one
+// of the remote server the desktop app controls.
 async function daemonFetch(path, init) {
+  const remote = getRemoteServer();
+  if (remote) {
+    return request(`${remote.url}${BASE.slice(1)}${path}`, init);
+  }
   if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) {
     return fetch(`${BASE}${path}`, init);
   }
