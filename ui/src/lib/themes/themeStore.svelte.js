@@ -182,6 +182,10 @@ const EFFECTS = {
     const { startGalaxyEffects } = await import('./galaxyEffects.js');
     return settings => [startGalaxyEffects(settings)];
   },
+  'crazy-earth': async () => {
+    const { startEarthEffects } = await import('./earthEffects.js');
+    return settings => [startEarthEffects(settings)];
+  },
 };
 let stopCrazy = [];
 let crazyWanted = null;

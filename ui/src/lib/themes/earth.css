@@ -1,0 +1,527 @@
+/* Crazy Earth theme: an interface dug in the ground. Buttons are geodes that split open, rows are
+   slabs where grass grows (see earthEffects.js for the canvas layers and the settings) */
+@property --ce-a {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+:root.crazy-earth,
+.crazy-earth {
+  color-scheme: dark;
+  /* Settings, overwritten by earthEffects.js */
+  --ce-clay: 24;
+  --ce-moss: 88;
+  --ce-gem: 165;
+  --ce-panel: 68%;
+  --ce-texture: none; /* shadows of the rock, see-through so that the panel stays so */
+  --ce-open: 30%;
+  --ce-block: 4px;
+  --ce-grow: 0.06;
+
+  --color-background: hsl(var(--ce-clay) 34% 7%);
+  --color-foreground: #f8efe3;
+  --color-card: hsl(var(--ce-clay) 28% 11%);
+  --color-card-foreground: #f8efe3;
+  --color-popover: hsl(var(--ce-clay) 30% 12%);
+  --color-popover-foreground: #f8efe3;
+  --color-primary: hsl(var(--ce-clay) 88% 69%);
+  --color-primary-foreground: #1f0f05;
+  --color-secondary: hsl(var(--ce-clay) 24% 20%);
+  --color-secondary-foreground: #f8efe3;
+  --color-muted: hsl(var(--ce-clay) 25% 18%);
+  --color-muted-foreground: hsl(var(--ce-clay) 24% 74%);
+  --color-accent: hsl(var(--ce-moss) 34% 22%);
+  --color-accent-foreground: #ffffff;
+  --color-destructive: #ff7a5c;
+  --color-destructive-foreground: #240700;
+  --color-border: hsl(var(--ce-clay) 26% 28%);
+  --color-input: hsl(var(--ce-clay) 24% 23%);
+  --color-ring: hsl(var(--ce-moss) 62% 62%);
+  --color-stat-upload: #a9e069;
+  --color-stat-download: #7fd0de;
+  --color-stat-ratio: #ffcb5c;
+  --color-stat-leecher: #ff9f7a;
+  --color-stat-danger: #ff7a5c;
+
+  --ce-edge: hsl(var(--ce-clay) 45% 5%);
+  /* Rock, drawn by the browser: noise lit from the upper left */
+  --ce-rock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='r' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.035 .05' numOctaves='5' seed='8' stitchTiles='stitch'/%3E%3CfeDiffuseLighting surfaceScale='3.2' lighting-color='%23fff'%3E%3CfeDistantLight azimuth='235' elevation='52'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23r)'/%3E%3C/svg%3E");
+}
+
+html.crazy-earth body {
+  background: var(--color-background);
+  isolation: isolate;
+}
+html.crazy-earth #app .bg-background {
+  background: transparent !important;
+}
+html.crazy-earth #app {
+  text-shadow: 0 1px 2px var(--ce-edge);
+}
+html.crazy-earth #app :is(input, select, textarea, header img + span) {
+  text-shadow: none;
+}
+#ce-back,
+#ce-front {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+}
+#ce-back {
+  z-index: -1;
+}
+#ce-front {
+  z-index: 9999;
+}
+
+/* ----- Panels: cut in the rock, moss on the upper edge ----- */
+html.crazy-earth #app :is(.bg-card:not(th, td, tr), .app-rail) {
+  background-color: color-mix(in srgb, var(--color-card) var(--ce-panel), transparent);
+  background-image: var(--ce-texture);
+}
+html.crazy-earth #app .bg-card.border {
+  border-radius: 12px 16px 13px 18px;
+  border-color: hsl(var(--ce-clay) 24% 26%);
+  box-shadow:
+    inset 0 2px 0 hsl(var(--ce-moss) 55% 42%),
+    inset 0 7px 9px -6px hsl(var(--ce-moss) 60% 45% / 0.7),
+    inset 0 -8px 12px -8px #000a,
+    0 5px 0 var(--ce-edge),
+    0 14px 20px -6px #000c;
+}
+html.crazy-earth #app header {
+  box-shadow: 0 2px 0 hsl(var(--ce-moss) 55% 36%);
+}
+
+/* ----- The button: a block of rock, a geode inside ----- */
+html.crazy-earth
+  #app
+  button:is(.bg-primary, .bg-secondary, .bg-destructive, .border:not(.border-transparent)):not(
+    [role='switch']
+  ) {
+  --l: 25%;
+  --s: 20%;
+  color: #fdf3e4;
+  background:
+    linear-gradient(180deg, #fff3, transparent 38%, #0006),
+    linear-gradient(hsl(var(--ce-clay) var(--s) var(--l) / 0.62) 0 0),
+    var(--ce-rock) hsl(var(--ce-clay) var(--s) var(--l));
+  background-blend-mode: normal, normal, multiply;
+  border-color: transparent;
+  border-radius: 11px 15px 12px 16px / 14px 11px 16px 12px;
+  box-shadow:
+    inset 0 1px 0 #ffffff3d,
+    inset 1px 0 0 #ffffff1c,
+    0 var(--ce-block) 0 var(--ce-edge),
+    0 calc(var(--ce-block) + 3px) 7px #000a;
+  transition:
+    translate 0.16s,
+    scale 0.25s cubic-bezier(0.2, 1.8, 0.4, 1),
+    box-shadow 0.16s;
+}
+html.crazy-earth #app button.bg-primary {
+  --l: 40%;
+  --s: 66%;
+}
+html.crazy-earth #app button.bg-destructive {
+  --ce-clay: 6;
+  --l: 38%;
+  --s: 66%;
+}
+html.crazy-earth
+  #app
+  button:is(.bg-primary, .bg-secondary, .bg-destructive, .border:not(.border-transparent)):not(
+    :disabled,
+    [role='switch']
+  ):is(:hover, :focus-visible) {
+  translate: 0 -2px;
+  scale: calc(1 + var(--ce-grow));
+  z-index: 3;
+  box-shadow:
+    inset 0 1px 0 #ffffff3d,
+    0 calc(var(--ce-block) + 2px) 0 var(--ce-edge),
+    0 0 24px hsl(var(--ce-gem) 90% 50% / 0.65);
+}
+/* Pressed: driven into the ground */
+html.crazy-earth
+  #app
+  button:is(
+    .bg-primary,
+    .bg-secondary,
+    .bg-destructive,
+    .border:not(.border-transparent)
+  ):active:not(:disabled) {
+  translate: 0 var(--ce-block);
+  scale: 0.98;
+  box-shadow: inset 0 3px 6px #000c;
+}
+html.crazy-earth
+  #app
+  button:not(.absolute, .fixed, .sticky, [role='switch']):is(
+    .crazy-lit,
+    .bg-primary,
+    .bg-secondary,
+    .bg-destructive,
+    .border
+  ) {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+html.crazy-earth #app button.crazy-lit {
+  color: #fff;
+  text-shadow:
+    0 0 3px #000,
+    0 0 3px #000,
+    0 1px 5px #000;
+}
+html.crazy-earth #app button.crazy-lit svg.lucide {
+  filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 2px #000);
+}
+html.crazy-earth
+  #app
+  button.crazy-lit:not(
+    .bg-primary,
+    .bg-secondary,
+    .bg-destructive,
+    .border:not(.border-transparent)
+  ) {
+  border-radius: 9px 12px 8px 11px;
+}
+.ce-geode {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  background: hsl(var(--ce-gem) 80% 9%);
+}
+.ce-geode svg {
+  position: absolute;
+  inset: 0;
+  animation: ce-glint 1.6s ease-in-out infinite alternate;
+}
+@keyframes ce-glint {
+  from {
+    filter: brightness(0.72) saturate(1.1);
+  }
+  to {
+    filter: brightness(1.25);
+  }
+}
+.ce-geode b {
+  position: absolute;
+  inset: 0 48% 0 0;
+  background:
+    linear-gradient(hsl(var(--ce-clay) 26% 27% / 0.6) 0 0),
+    var(--ce-rock) hsl(var(--ce-clay) 26% 27%);
+  background-blend-mode: normal, multiply;
+  translate: calc(var(--ce-open) * -2) 0;
+  animation: ce-split 0.38s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.ce-geode b:last-child {
+  inset: 0 0 0 48%;
+  translate: calc(var(--ce-open) * 2) 0;
+}
+@keyframes ce-split {
+  0%,
+  18% {
+    translate: 0 0;
+  }
+}
+
+/* ----- Table: slabs ----- */
+html.crazy-earth #app tbody tr.bg-card {
+  background-color: color-mix(in srgb, var(--color-card) var(--ce-panel), transparent);
+}
+html.crazy-earth #app tbody tr.group:nth-child(even) {
+  --color-card: hsl(var(--ce-clay) 27% 13%);
+}
+html.crazy-earth #app thead th {
+  background-color: hsl(var(--ce-clay) 30% 14%);
+}
+html.crazy-earth #app tbody td.sticky {
+  background-color: inherit;
+}
+html.crazy-earth #app tbody tr.group:hover {
+  background-color: hsl(var(--ce-clay) 34% 20%);
+}
+html.crazy-earth #app tbody tr.group:hover td {
+  border-bottom-color: var(--ce-edge);
+  box-shadow: inset 0 -5px 7px -4px #000b;
+}
+html.crazy-earth #app tbody tr.bg-selected {
+  background-color: hsl(var(--ce-moss) 34% 17%);
+}
+/* A vein of crystal runs through the selected rows */
+html.crazy-earth #app tbody tr.bg-selected td {
+  background-image: linear-gradient(
+    115deg,
+    transparent 0 30%,
+    hsl(var(--ce-gem) 80% 45% / 0.35) 38%,
+    hsl(var(--ce-gem) 90% 72% / 0.5) 40%,
+    hsl(var(--ce-gem) 80% 45% / 0.35) 43%,
+    transparent 52% 100%
+  );
+  background-size: 620px 100%;
+  background-attachment: fixed;
+  animation: ce-vein 9s linear infinite;
+}
+@keyframes ce-vein {
+  to {
+    background-position: 620px 0;
+  }
+}
+/* Slabs pushed up from below */
+html.crazy-earth tbody tr.group {
+  animation: ce-rise 0.55s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+}
+html.crazy-earth tbody tr.group:nth-child(3n) {
+  animation-delay: 0.08s;
+}
+html.crazy-earth tbody tr.group:nth-child(4n) {
+  animation-delay: 0.16s;
+}
+@keyframes ce-rise {
+  from {
+    opacity: 0;
+    transform: translateY(70px) rotate(1.2deg);
+  }
+}
+
+/* Progress: a root growing in its bed of soil */
+html.crazy-earth td div.bg-muted:has(> div.h-full) {
+  border-radius: 6px;
+  background:
+    radial-gradient(circle at 3px 2px, hsl(var(--ce-clay) 30% 36%) 1px, transparent 1.4px) 0 0 / 9px
+      6px,
+    hsl(var(--ce-clay) 40% 8%);
+}
+html.crazy-earth td div.h-full {
+  --c: hsl(var(--ce-moss) 62% 52%);
+  position: relative;
+  border-radius: 6px;
+  background:
+    repeating-linear-gradient(115deg, #fff4 0 2px, transparent 2px 9px),
+    linear-gradient(90deg, hsl(var(--ce-moss) 55% 24%), var(--c));
+}
+html.crazy-earth td div.h-full.bg-stat-leecher {
+  --c: hsl(var(--ce-clay) 85% 62%);
+}
+html.crazy-earth td div.h-full::before,
+html.crazy-earth td div.h-full::after {
+  content: '';
+  position: absolute;
+  right: -7px;
+  bottom: 60%;
+  width: 9px;
+  height: 7px;
+  border-radius: 0 100% 0 100%;
+  background: hsl(var(--ce-moss) 68% 60%);
+  transform-origin: 0 100%;
+  animation: ce-leaf 1.7s ease-in-out infinite alternate;
+}
+html.crazy-earth td div.h-full::before {
+  right: 1px;
+  border-radius: 100% 0;
+  transform-origin: 100% 100%;
+  background: hsl(var(--ce-moss) 60% 46%);
+  animation-delay: -0.6s;
+}
+@keyframes ce-leaf {
+  from {
+    rotate: -13deg;
+  }
+  to {
+    rotate: 15deg;
+    scale: 1.15;
+  }
+}
+html.crazy-earth .crazy-blink {
+  animation: ce-blink 0.8s ease-out;
+}
+@keyframes ce-blink {
+  from {
+    filter: brightness(1.7);
+    translate: 0 2px;
+  }
+}
+
+/* State dots: seeds that swell */
+html.crazy-earth #app span.h-1\.5.w-1\.5.rounded-full:not(.bg-muted-foreground\/60) {
+  color: var(--color-stat-upload);
+  animation: ce-seed 1.8s ease-out infinite;
+}
+html.crazy-earth #app span.h-1\.5.w-1\.5.rounded-full.bg-stat-ratio {
+  color: var(--color-stat-ratio);
+}
+@keyframes ce-seed {
+  from {
+    box-shadow: 0 0 0 0 currentColor;
+  }
+  to {
+    box-shadow: 0 0 0 7px transparent;
+  }
+}
+
+/* ----- Header: the logo stands on its hill ----- */
+html.crazy-earth header > div:has(> img) {
+  position: relative;
+}
+html.crazy-earth header > div > img {
+  position: relative;
+  animation: ce-hop 3.4s infinite;
+}
+@keyframes ce-hop {
+  0%,
+  78%,
+  100% {
+    translate: 0 0;
+  }
+  84% {
+    translate: 0 -5px;
+    rotate: -9deg;
+  }
+  90% {
+    translate: 0 1px;
+    scale: 1.1 0.86;
+  }
+}
+html.crazy-earth header > div:has(> img)::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  bottom: -5px;
+  width: 30px;
+  height: 11px;
+  border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+  background: linear-gradient(hsl(var(--ce-moss) 60% 44%) 3px, hsl(var(--ce-clay) 50% 26%) 4px);
+}
+html.crazy-earth header img + span {
+  background: linear-gradient(
+    180deg,
+    hsl(var(--ce-moss) 72% 68%) 34%,
+    hsl(var(--ce-clay) 88% 72%) 40% 62%,
+    hsl(var(--ce-clay) 60% 56%) 66%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ----- Side columns ----- */
+html.crazy-earth .app-rail nav button {
+  position: relative;
+  border-radius: 9px 12px 8px 11px;
+}
+html.crazy-earth #app .app-rail nav button.bg-muted {
+  color: #fff;
+  background:
+    linear-gradient(180deg, hsl(var(--ce-moss) 58% 40%) 3px, transparent 4px),
+    linear-gradient(hsl(var(--ce-clay) 45% 22% / 0.62) 0 0),
+    var(--ce-rock) hsl(var(--ce-clay) 45% 26%);
+  background-blend-mode: normal, normal, multiply;
+  box-shadow: 0 3px 0 var(--ce-edge);
+}
+
+/* ----- Windows come out of the ground, menus grow like plants ----- */
+html.crazy-earth #app [role='dialog'] .bg-card,
+html.crazy-earth #app .dm-wf-full {
+  background-color: hsl(var(--ce-clay) 28% 10%) !important;
+}
+html.crazy-earth #app [role='dialog'] > .bg-card {
+  border-width: 2px;
+  box-shadow:
+    inset 0 3px 0 hsl(var(--ce-moss) 55% 42%),
+    inset 0 12px 14px -9px hsl(var(--ce-moss) 60% 45% / 0.7),
+    0 10px 0 var(--ce-edge),
+    0 30px 60px #000;
+  animation: ce-unearth 0.75s cubic-bezier(0.2, 1.25, 0.4, 1);
+}
+@keyframes ce-unearth {
+  0% {
+    transform: translateY(100vh) rotate(-7deg);
+  }
+  55% {
+    transform: translateY(-14px) rotate(2deg);
+  }
+  75% {
+    transform: translateY(5px) rotate(-1deg);
+  }
+}
+html.crazy-earth #app .bg-popover {
+  border-radius: 10px 14px 12px 15px;
+  border-color: hsl(var(--ce-moss) 45% 36%);
+  box-shadow:
+    inset 0 2px 0 hsl(var(--ce-moss) 55% 42%),
+    0 6px 0 var(--ce-edge),
+    0 18px 26px #000b;
+  transform-origin: 50% 0;
+  animation: ce-sprout 0.5s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+@keyframes ce-sprout {
+  from {
+    scale: 0.7 0;
+    rotate: -5deg;
+  }
+}
+html.crazy-earth .bg-popover button {
+  transition: translate 0.18s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+html.crazy-earth .bg-popover button:hover {
+  translate: 6px 0;
+}
+
+/* ----- Fields: a vine grows around the one being typed in ----- */
+html.crazy-earth
+  #app
+  :is(input:not([type='range'], [type='checkbox'], [type='radio']), textarea, select):focus {
+  outline: none;
+  border: 2px solid transparent;
+  background:
+    linear-gradient(hsl(var(--ce-clay) 34% 9%) 0 0) padding-box,
+    conic-gradient(
+        from 180deg,
+        hsl(var(--ce-moss) 62% 48%) var(--ce-a),
+        hsl(var(--ce-clay) 40% 24%) calc(var(--ce-a) + 12deg)
+      )
+      border-box;
+  box-shadow: 0 0 16px hsl(var(--ce-moss) 60% 45% / 0.45);
+  animation: ce-vine 0.9s ease-out both;
+}
+@keyframes ce-vine {
+  to {
+    --ce-a: 360deg;
+  }
+}
+html.crazy-earth input:is([type='checkbox'], [type='radio']):checked {
+  accent-color: hsl(var(--ce-moss) 62% 55%);
+  animation: ce-stamp 0.5s cubic-bezier(0.2, 1.7, 0.4, 1);
+}
+@keyframes ce-stamp {
+  from {
+    translate: 0 -26px;
+    scale: 2;
+  }
+}
+
+/* ----- Panels tilting under the pointer, flat for the same reason as in crazy.css ----- */
+html.crazy-earth .crazy-lean {
+  transition: transform 0.16s ease-out;
+  will-change: transform;
+}
+html.crazy-earth .crazy-lean:has(.dm-wf-full) {
+  transform: none !important;
+  will-change: auto;
+}
+
+html.crazy-still.crazy-earth *,
+html.crazy-still.crazy-earth *::before,
+html.crazy-still.crazy-earth *::after {
+  animation: none !important;
+  transition: none !important;
+}

@@ -8,6 +8,7 @@
     Monitor,
     Moon,
     MoonStar,
+    Mountain,
     Orbit,
     Palette,
     Sparkles,
@@ -35,6 +36,7 @@
     palette: Palette,
     zap: Zap,
     orbit: Orbit,
+    mountain: Mountain,
   };
 
   let info = $derived(THEMES[theme]);

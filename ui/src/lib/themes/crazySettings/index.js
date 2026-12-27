@@ -6,12 +6,14 @@
  * - presets: [name, values that differ from the defaults]
  * - actions: [method of the running effects, label]
  */
+import earth from './earth.js';
 import galaxy from './galaxy.js';
 import plus from './plus.js';
 
 export const CRAZY_SCHEMAS = {
   'crazy-plus': plus,
   'crazy-galaxy': galaxy,
+  'crazy-earth': earth,
 };
 
 export const rowsOf = schema => schema.groups.flatMap(([, rows]) => rows);

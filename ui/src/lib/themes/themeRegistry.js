@@ -67,7 +67,7 @@ export const THEME_CATEGORIES = {
   },
   'plus-plus': {
     name: 'Plus Plus',
-    themes: ['plus-dark', 'plus-light', 'crazy-plus', 'crazy-galaxy'],
+    themes: ['plus-dark', 'plus-light', 'crazy-plus', 'crazy-galaxy', 'crazy-earth'],
   },
   catppuccin: {
     name: 'Catppuccin',
@@ -176,6 +176,16 @@ export const THEMES = {
     category: 'plus-plus',
     icon: 'orbit',
     color: '#7a6bff', // Violet
+    pair: 'plus-light',
+  },
+  'crazy-earth': {
+    id: 'crazy-earth',
+    name: 'Crazy Earth',
+    description: t('Buried under the ground, with earthquakes'),
+    isDark: true,
+    category: 'plus-plus',
+    icon: 'mountain',
+    color: '#e08a4f', // Clay
     pair: 'plus-light',
   },
   // Catppuccin themes
