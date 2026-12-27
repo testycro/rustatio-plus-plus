@@ -116,6 +116,24 @@ export default {
   restart_msg: 'Das Daemon-Skript wird neu gestartet, die Ansicht verbindet sich automatisch neu.',
   err_restart: 'Fehler bei der Neustart-Anforderung.',
   read_only: 'Schreibgeschützt (Neustart erforderlich)',
+  help_env_REFRESH_INTERVAL:
+    'Sekunden zwischen zwei Durchläufen der Regeln (mindestens 10). 0 = Scrape-Intervall der App. Nach einer Änderung den Daemon neu starten.',
+  help_env_DRY_RUN: 'true = Simulation: Aktionen werden nur in die Logs geschrieben. Wirkt sofort.',
+  help_env_LOGS_WATCHER:
+    '1 = aktiviert den Log-Watcher und seine Regeln. Nach einer Änderung den Daemon neu starten.',
+  help_env_TOR_KEEP_LAST:
+    '1 = Regeln stoppen oder löschen nie den letzten Torrent eines Trackers. Wirkt sofort.',
+  help_env_RUST_DAEMON_LOG:
+    'Detailgrad der Daemon-Logs (TRACE und DEBUG sind gleich). Standard = INFO. Wirkt sofort.',
+  help_env_ARCHIVE_FOLDER:
+    'Ordner, in den die .torrent-Datei kopiert wird, bevor eine Regel sie löscht. Leer = kein Archiv.',
+  help_env_RULES_FILE: 'Datei der Daemon-Regeln.',
+  help_env_WATCHER_RULES_FILE: 'Datei der Watcher-Regeln.',
+  help_env_DEFAULTS_FILE:
+    'Statusdatei der App, aus der die Standardeinstellungen stammen (default_config).',
+  help_env_LOGFILE: 'Datei der Daemon-Logs.',
+  help_env_CHECK_LOGS_FILE:
+    'Datei, in der der Watcher seine Strikes und laufenden Aktionen speichert.',
   env_applied: 'Konfiguration auf die aktuelle Sitzung angewendet.',
   env_err: 'Fehler',
   unauth: 'Nicht autorisierte Aktion',

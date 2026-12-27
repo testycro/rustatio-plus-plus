@@ -148,6 +148,24 @@ export default {
   restart_msg: 'The daemon script is restarting, the view will reconnect automatically.',
   err_restart: 'Error while requesting restart.',
   read_only: 'Read-only (requires restart)',
+  help_env_REFRESH_INTERVAL:
+    "Seconds between two runs of the rules (minimum 10). 0 = the app's scrape interval. Restart the daemon after a change.",
+  help_env_DRY_RUN:
+    'true = simulation: actions are only written to the logs. Takes effect at once.',
+  help_env_LOGS_WATCHER:
+    '1 = turns on the log watcher and its rules. Restart the daemon after a change.',
+  help_env_TOR_KEEP_LAST:
+    '1 = rules never stop or delete the last torrent of a tracker. Takes effect at once.',
+  help_env_RUST_DAEMON_LOG:
+    'Detail of the daemon logs (TRACE and DEBUG are the same). Default = INFO. Takes effect at once.',
+  help_env_ARCHIVE_FOLDER:
+    'Folder the .torrent is copied to before a rule deletes it. Empty = no archive.',
+  help_env_RULES_FILE: 'File of the daemon rules.',
+  help_env_WATCHER_RULES_FILE: 'File of the watcher rules.',
+  help_env_DEFAULTS_FILE:
+    'State file of the app, where the default settings come from (default_config).',
+  help_env_LOGFILE: 'File of the daemon logs.',
+  help_env_CHECK_LOGS_FILE: 'File where the watcher keeps its strikes and running actions.',
   env_applied: 'Configuration applied to the current session.',
   env_err: 'Error',
   unauth: 'Unauthorized action',

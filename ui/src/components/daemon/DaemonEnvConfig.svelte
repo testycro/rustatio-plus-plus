@@ -10,6 +10,21 @@
 
   const LOG_LEVELS = ['', 'TRACE', 'DEBUG', 'INFO', 'WARN', 'ERROR'];
 
+  // Settings with a short explanation under them.
+  const HELP_KEYS = new Set([
+    'REFRESH_INTERVAL',
+    'DRY_RUN',
+    'LOGS_WATCHER',
+    'TOR_KEEP_LAST',
+    'RUST_DAEMON_LOG',
+    'ARCHIVE_FOLDER',
+    'RULES_FILE',
+    'WATCHER_RULES_FILE',
+    'DEFAULTS_FILE',
+    'LOGFILE',
+    'CHECK_LOGS_FILE',
+  ]);
+
   // Desktop app: what is applied here is saved with the app settings and kept for the next starts
   // of the daemon (elsewhere it only lasts until the daemon restarts).
   const saved = getRunMode() === 'desktop';
@@ -152,75 +167,80 @@
 {:else if loadError}
   <div class="text-xs text-stat-danger">{loadError}</div>
 {:else}
-  <div class="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-2">
+  <div class="grid grid-cols-[repeat(auto-fill,minmax(min(340px,100%),1fr))] gap-2">
     {#each Object.keys(values) as key (key)}
       {@const locked = readonlyKeys.includes(key)}
       {@const kind = kinds[key]}
       <div
         class={cn(
-          'flex items-center justify-between gap-2 border px-2.5 py-1.5 text-xs',
+          'flex flex-col gap-1 border px-2.5 py-1.5 text-xs',
           locked ? 'border-dashed border-border opacity-70' : 'border-border bg-background'
         )}
       >
-        <span
-          class="flex min-w-0 items-center gap-1 truncate font-mono text-muted-foreground"
-          title={locked ? t('read_only') : key}
-        >
-          {#if locked}<Lock size={10} class="flex-shrink-0" />{/if}{key}
-        </span>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span
+            class="flex items-center gap-1 font-mono text-muted-foreground"
+            title={locked ? t('read_only') : key}
+          >
+            {#if locked}<Lock size={10} class="flex-shrink-0" />{/if}{key}
+          </span>
 
-        {#if kind === 'token'}
-          <span class="inline-flex items-center gap-1">
+          {#if kind === 'token'}
+            <span class="inline-flex items-center gap-1">
+              <input
+                type={showToken ? 'text' : 'password'}
+                value={values[key]}
+                oninput={e => (values[key] = e.currentTarget.value)}
+                readonly={locked}
+                autocomplete="off"
+                class="{field} w-28 text-right font-mono"
+              />
+              <button
+                type="button"
+                class="text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
+                onclick={() => (showToken = !showToken)}
+                title={t('show_hide')}
+                aria-label={t('show_hide')}
+              >
+                {#if showToken}<EyeOff size={12} />{:else}<Eye size={12} />{/if}
+              </button>
+            </span>
+          {:else if kind === 'level'}
+            <select bind:value={values[key]} disabled={locked} class={select}>
+              {#each LOG_LEVELS as level (level)}
+                <option value={level}>{level || t('default_level')}</option>
+              {/each}
+            </select>
+          {:else if kind === 'binary'}
+            <select bind:value={values[key]} disabled={locked} class={select}>
+              <option value="0">0</option>
+              <option value="1">1</option>
+            </select>
+          {:else if kind === 'bool'}
+            <select bind:value={values[key]} disabled={locked} class={select}>
+              <option value="true">true</option>
+              <option value="false">false</option>
+            </select>
+          {:else if kind === 'number'}
             <input
-              type={showToken ? 'text' : 'password'}
-              value={values[key]}
-              oninput={e => (values[key] = e.currentTarget.value)}
+              type="number"
+              min="0"
+              step="1"
+              bind:value={values[key]}
               readonly={locked}
-              autocomplete="off"
               class="{field} w-28 text-right font-mono"
             />
-            <button
-              type="button"
-              class="text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
-              onclick={() => (showToken = !showToken)}
-              title={t('show_hide')}
-              aria-label={t('show_hide')}
-            >
-              {#if showToken}<EyeOff size={12} />{:else}<Eye size={12} />{/if}
-            </button>
-          </span>
-        {:else if kind === 'level'}
-          <select bind:value={values[key]} disabled={locked} class={select}>
-            {#each LOG_LEVELS as level (level)}
-              <option value={level}>{level || t('default_level')}</option>
-            {/each}
-          </select>
-        {:else if kind === 'binary'}
-          <select bind:value={values[key]} disabled={locked} class={select}>
-            <option value="0">0</option>
-            <option value="1">1</option>
-          </select>
-        {:else if kind === 'bool'}
-          <select bind:value={values[key]} disabled={locked} class={select}>
-            <option value="true">true</option>
-            <option value="false">false</option>
-          </select>
-        {:else if kind === 'number'}
-          <input
-            type="number"
-            min="0"
-            step="1"
-            bind:value={values[key]}
-            readonly={locked}
-            class="{field} w-28 text-right font-mono"
-          />
-        {:else}
-          <input
-            type="text"
-            bind:value={values[key]}
-            readonly={locked}
-            class="{field} w-40 text-right font-mono"
-          />
+          {:else}
+            <input
+              type="text"
+              bind:value={values[key]}
+              readonly={locked}
+              class="{field} min-w-48 flex-1 text-right font-mono"
+            />
+          {/if}
+        </div>
+        {#if HELP_KEYS.has(key)}
+          <p class="text-[0.6875rem] leading-snug text-muted-foreground">{t(`help_env_${key}`)}</p>
         {/if}
       </div>
     {/each}

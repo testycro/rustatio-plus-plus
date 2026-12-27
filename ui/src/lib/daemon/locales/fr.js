@@ -149,6 +149,24 @@ export default {
   restart_msg: 'Le script daemon redémarre, la vue se reconnectera automatiquement.',
   err_restart: 'Erreur lors de la demande de redémarrage.',
   read_only: 'Lecture seule (redémarrage requis)',
+  help_env_REFRESH_INTERVAL:
+    "Secondes entre deux passages des règles (minimum 10). 0 = intervalle de scrape de l'application. Redémarrer le daemon après modification.",
+  help_env_DRY_RUN:
+    'true = simulation : les actions sont seulement écrites dans les logs. Effet immédiat.',
+  help_env_LOGS_WATCHER:
+    '1 = active le watcher des logs et ses règles. Redémarrer le daemon après modification.',
+  help_env_TOR_KEEP_LAST:
+    "1 = les règles n'arrêtent ni ne suppriment le dernier torrent d'un tracker. Effet immédiat.",
+  help_env_RUST_DAEMON_LOG:
+    'Détail des logs du daemon (TRACE et DEBUG sont identiques). Par défaut = INFO. Effet immédiat.',
+  help_env_ARCHIVE_FOLDER:
+    "Dossier où le .torrent est copié avant sa suppression par une règle. Vide = pas d'archive.",
+  help_env_RULES_FILE: 'Fichier des règles du daemon.',
+  help_env_WATCHER_RULES_FILE: 'Fichier des règles du watcher.',
+  help_env_DEFAULTS_FILE:
+    "Fichier d'état de l'application, d'où viennent les réglages par défaut (default_config).",
+  help_env_LOGFILE: 'Fichier des logs du daemon.',
+  help_env_CHECK_LOGS_FILE: 'Fichier où le watcher garde ses strikes et ses actions en cours.',
   env_applied: 'Configuration appliquée à la session en cours.',
   env_err: 'Erreur',
   unauth: 'Action non autorisée',
