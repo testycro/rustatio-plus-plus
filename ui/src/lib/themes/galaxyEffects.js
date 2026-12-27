@@ -3,44 +3,6 @@
  * The styles are in galaxy.css. Loaded by themeStore only while the theme is selected.
  */
 
-/** Every setting of the theme, colors in degrees of hue. */
-const SETTINGS = {
-  // Colors
-  hue: 245,
-  hue2: 315,
-  drift: 0,
-  rest: 0.55,
-  panel: 90,
-  sheen: 1,
-  // Galaxy
-  stars: 9000,
-  arms: 3,
-  twist: 4.2,
-  size: 1,
-  tilt: 48,
-  roll: -18,
-  spin: 1,
-  hole: 1,
-  plus: 0.05,
-  x: 0.56,
-  y: 0.5,
-  // Buttons
-  spark: 2.4,
-  sparkWidth: 1.5,
-  grow: 0.1,
-  glow: 1,
-  buttonStars: 22,
-  // Movement
-  parallax: 1,
-  lean: 1,
-  moons: 3,
-  lens: 1,
-  nova: 1,
-  comets: 1,
-  traffic: 1,
-  warp: 1,
-};
-
 const VERTEX = `
 attribute vec4 a;   // radius, angle, height, seed
 attribute float k;  // 0 arm star, 1 wandering star, 2 accretion ring, 3 cloud
@@ -307,7 +269,7 @@ function createSky(canvas) {
 /**
  * @returns {() => void} removes everything that was added
  */
-export function startGalaxyEffects() {
+export function startGalaxyEffects(settings) {
   const root = document.documentElement;
   const app = document.getElementById('app');
   const controller = new AbortController();
@@ -347,18 +309,18 @@ export function startGalaxyEffects() {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const still = () => calm.matches;
 
-  let hue = SETTINGS.hue,
+  let hue = settings.hue,
     applied = '';
   const applyStyles = () => {
     const values = {
       '--cg-hue': hue.toFixed(1),
-      '--cg-hue2': ((SETTINGS.hue2 + hue - SETTINGS.hue) % 360).toFixed(1),
-      '--cg-spark': `${SETTINGS.spark}s`,
-      '--cg-spark-w': `${SETTINGS.sparkWidth}px`,
-      '--cg-grow': SETTINGS.grow,
-      '--cg-glow': SETTINGS.glow,
-      '--cg-panel': `${SETTINGS.panel}%`,
-      '--cg-sheen': SETTINGS.sheen,
+      '--cg-hue2': ((settings.hue2 + hue - settings.hue) % 360).toFixed(1),
+      '--cg-spark': `${settings.spark}s`,
+      '--cg-spark-w': `${settings.sparkWidth}px`,
+      '--cg-grow': settings.grow,
+      '--cg-glow': settings.glow,
+      '--cg-panel': `${settings.panel}%`,
+      '--cg-sheen': settings.sheen,
     };
     const key = JSON.stringify(values) + still();
     if (key === applied) return;
@@ -387,7 +349,7 @@ export function startGalaxyEffects() {
     waves.push({ x, y, age: 0, power });
     if (waves.length > 5) waves.shift();
   };
-  const middle = () => [w * SETTINGS.x, h * SETTINGS.y];
+  const middle = () => [w * settings.x, h * settings.y];
   const dialogOpen = () => document.querySelector('[role="dialog"]');
 
   // ----- Particles above the interface -----
@@ -395,10 +357,10 @@ export function startGalaxyEffects() {
   const add = p => {
     if (parts.length < 520) parts.push(p);
   };
-  const tint = (l = 78) => `hsl(${random() < 0.6 ? hue : SETTINGS.hue2} 97% ${l + random() * 14}%)`;
+  const tint = (l = 78) => `hsl(${random() < 0.6 ? hue : settings.hue2} 97% ${l + random() * 14}%)`;
   // Bursts out, then everything is drawn back into the point it came from
   const nova = (x, y, power = 1) => {
-    power *= SETTINGS.nova;
+    power *= settings.nova;
     if (!power || still()) return;
     const n = Math.round(34 * Math.min(2.2, power));
     for (let i = 0; i < n; i++) {
@@ -426,10 +388,15 @@ export function startGalaxyEffects() {
   };
 
   const engage = () => {
-    if (!still()) warp = Math.max(warp, SETTINGS.warp);
+    if (!still()) warp = Math.max(warp, settings.warp);
+  };
+  const bigBang = () => {
+    birth = 0;
+    warp = 1;
+    nova(...middle(), 3);
   };
   let collapseTimer = 0;
-  const collapse = (x = w * SETTINGS.x, y = h * SETTINGS.y) => {
+  const collapse = (x = w * settings.x, y = h * settings.y) => {
     if (still() || app.classList.contains('cg-collapse')) return;
     app.style.setProperty('--cg-x', `${x}px`);
     app.style.setProperty('--cg-y', `${y}px`);
@@ -460,7 +427,7 @@ export function startGalaxyEffects() {
     inside.setAttribute('aria-hidden', 'true');
     const reach = Math.max(button.offsetWidth, 40) * 0.62;
     const ring = document.createElement('span');
-    for (let i = 0; i < SETTINGS.buttonStars * Math.min(1, 0.3 + button.offsetWidth / 130); i++) {
+    for (let i = 0; i < settings.buttonStars * Math.min(1, 0.3 + button.offsetWidth / 130); i++) {
       const star = document.createElement('i');
       star.style.cssText = `--r:${(0.12 + random() * 0.88) * reach};--t:${3 + random() * 9};--d:${random()};--o:${0.45 + random() * 0.55};--s:${1 + random() * Math.min(4, reach / 26)}`;
       ring.append(star);
@@ -493,7 +460,7 @@ export function startGalaxyEffects() {
       light(under('#app button'));
       row = under('#app tbody tr.group');
       const next =
-        SETTINGS.lean && !still()
+        settings.lean && !still()
           ? (under('#app [role="dialog"] > div') ??
             under('#app .dm-wf-full') ??
             under('#app .app-rail') ??
@@ -509,7 +476,7 @@ export function startGalaxyEffects() {
         const x = (event.clientX - box.left) / box.width - 0.5;
         const y = (event.clientY - box.top) / box.height - 0.5;
         // The larger the panel, the smaller the angle
-        const angle = Math.min(9, 2600 / Math.max(box.width, box.height)) * SETTINGS.lean;
+        const angle = Math.min(9, 2600 / Math.max(box.width, box.height)) * settings.lean;
         panel.style.transform = `perspective(1100px) rotateX(${-y * angle}deg) rotateY(${x * angle}deg)`;
       }
     },
@@ -527,6 +494,7 @@ export function startGalaxyEffects() {
   addEventListener(
     'pointerdown',
     event => {
+      if (event.target.closest?.('[data-crazy-settings]')) return;
       nova(event.clientX, event.clientY, event.target.closest?.('button') ? 1 : 0.6);
     },
     { capture: true, signal }
@@ -549,7 +517,7 @@ export function startGalaxyEffects() {
   addEventListener(
     'input',
     event => {
-      if (still() || !event.target.closest?.('#app') || !SETTINGS.nova) return;
+      if (still() || event.target.closest?.('[data-crazy-settings]') || !settings.nova) return;
       const box = event.target.getBoundingClientRect();
       for (let i = 0; i < 6; i++)
         add({
@@ -603,7 +571,7 @@ export function startGalaxyEffects() {
       if (!m) continue;
       const kb = +m[1] * (m[2] === 'M' ? 1024 : 1);
       total += kb;
-      if (dialog || kb <= 0 || random() > SETTINGS.traffic * Math.min(0.16, 0.02 + kb / 9000))
+      if (dialog || kb <= 0 || random() > settings.traffic * Math.min(0.16, 0.02 + kb / 9000))
         continue;
       const box = cell.getBoundingClientRect();
       if (box.right > w || box.top < 0 || box.top > h) continue;
@@ -712,15 +680,15 @@ export function startGalaxyEffects() {
   // Moons around the pointer, on tilted orbits, with their trail
   let spot = null;
   const drawMoons = (t, dt) => {
-    if (!pointer || !SETTINGS.moons) {
+    if (!pointer || !settings.moons) {
       spot = null;
       return;
     }
     spot ??= { ...pointer };
     spot.x += (pointer.x - spot.x) * Math.min(1, dt * 16);
     spot.y += (pointer.y - spot.y) * Math.min(1, dt * 16);
-    for (let i = 0; i < SETTINGS.moons; i++) {
-      const lean = (i * 3.1416) / SETTINGS.moons + 0.4,
+    for (let i = 0; i < settings.moons; i++) {
+      const lean = (i * 3.1416) / settings.moons + 0.4,
         radius = 21 + i * 4,
         speed = 3.6 - i * 0.35;
       const at = time => {
@@ -736,7 +704,7 @@ export function startGalaxyEffects() {
       for (let j = 9; j >= 0; j--) {
         const [x, y, z] = at(t - j * 0.028);
         f.globalAlpha = (1 - j / 10) * (0.62 + z * 0.38);
-        f.fillStyle = j ? `hsl(${i % 2 ? SETTINGS.hue2 : hue} 97% 78%)` : '#fff';
+        f.fillStyle = j ? `hsl(${i % 2 ? settings.hue2 : hue} 97% 78%)` : '#fff';
         dot(x, y, (j ? 1.5 - j * 0.1 : 2.3) * (1 + z * 0.25));
       }
     }
@@ -779,10 +747,10 @@ export function startGalaxyEffects() {
       t = quiet ? 0 : now / 1000;
     if (lit && !lit.isConnected) unlight();
 
-    hue = SETTINGS.drift && !quiet ? (hue + SETTINGS.drift * dt) % 360 : SETTINGS.hue;
+    hue = settings.drift && !quiet ? (hue + settings.drift * dt) % 360 : settings.hue;
     const wanted = Math.min(
       1.15,
-      SETTINGS.rest + (lit ? 1 - SETTINGS.rest : 0) + rate * 0.3 + boost
+      settings.rest + (lit ? 1 - settings.rest : 0) + rate * 0.3 + boost
     );
     energy += (wanted - energy) * Math.min(1, dt * 7);
     boost = Math.max(0, boost - dt * 0.8);
@@ -790,12 +758,12 @@ export function startGalaxyEffects() {
     birth = quiet ? 1 : birth + (1 - birth) * Math.min(1, dt * 1.7);
     if (quiet) warp = 0;
     else {
-      turn += dt * 0.07 * SETTINGS.spin * (0.5 + energy + warp * 9);
+      turn += dt * 0.07 * settings.spin * (0.5 + energy + warp * 9);
       go = (go + dt * (0.006 + warp * 0.55)) % 1;
     }
     const ease = Math.min(1, dt * 3.5);
-    lookX += (mouseX * 0.5 * SETTINGS.parallax - lookX) * ease;
-    lookY += (mouseY * 0.42 * SETTINGS.parallax - lookY) * ease;
+    lookX += (mouseX * 0.5 * settings.parallax - lookX) * ease;
+    lookY += (mouseY * 0.42 * settings.parallax - lookY) * ease;
 
     const list = new Float32Array(20);
     for (let i = 0; i < 5; i++) list.set([0, 0, 9, 0], i * 4);
@@ -818,18 +786,18 @@ export function startGalaxyEffects() {
       warp: Math.min(1.4, warp),
       birth,
       dpr,
-      incl: ((90 - SETTINGS.tilt) * Math.PI) / 180,
-      roll: (SETTINGS.roll * Math.PI) / 180,
-      R: Math.max(w * 0.56, h * 0.75) * SETTINGS.size * dpr,
-      hole: SETTINGS.hole,
-      plus: SETTINGS.plus,
-      lens: quiet ? 0 : SETTINGS.lens,
-      stars: Math.min(MAX_STARS, SETTINGS.stars),
-      arms: SETTINGS.arms,
-      twist: SETTINGS.twist,
+      incl: ((90 - settings.tilt) * Math.PI) / 180,
+      roll: (settings.roll * Math.PI) / 180,
+      R: Math.max(w * 0.56, h * 0.75) * settings.size * dpr,
+      hole: settings.hole,
+      plus: settings.plus,
+      lens: quiet ? 0 : settings.lens,
+      stars: Math.min(MAX_STARS, settings.stars),
+      arms: settings.arms,
+      twist: settings.twist,
       waves: list,
       c1: hsl(hue, 0.97, 0.7),
-      c2: hsl((SETTINGS.hue2 + hue - SETTINGS.hue + 360) % 360, 0.95, 0.68),
+      c2: hsl((settings.hue2 + hue - settings.hue + 360) % 360, 0.95, 0.68),
       // Same rule as the page around the button: no color asleep, all of it awake
       ground: hsl(hue, on * 0.9, 0.035 + on * 0.018),
     });
@@ -846,8 +814,8 @@ export function startGalaxyEffects() {
       menu.style.translate = `${x + parseFloat(left) - seen.left}px ${(y || 0) + goal - seen.top}px`;
     }
     if (quiet) return;
-    cometIn -= dt * SETTINGS.comets;
-    if (SETTINGS.comets && cometIn < 0) {
+    cometIn -= dt * settings.comets;
+    if (settings.comets && cometIn < 0) {
       cometIn = 2 + random() * 6;
       const side = random() < 0.5 ? 1 : -1;
       if (!dialogOpen())
@@ -868,7 +836,7 @@ export function startGalaxyEffects() {
   };
   raf = requestAnimationFrame(frame);
 
-  return () => {
+  const stop = () => {
     controller.abort();
     observer.disconnect();
     clearInterval(feeding);
@@ -886,4 +854,6 @@ export function startGalaxyEffects() {
       if (name.startsWith('--cg-') || name === '--mx' || name === '--my')
         root.style.removeProperty(name);
   };
+  // The buttons of the settings panel
+  return Object.assign(stop, { bigBang, engage, collapse: () => collapse() });
 }

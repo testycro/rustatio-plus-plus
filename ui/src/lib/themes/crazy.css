@@ -1,6 +1,7 @@
 /* Crazy Plus theme: the Plus Plus Dark look with every effect turned up, in 3D
    (see crazyEffects.js and crazyPlusEffects.js) */
 html.crazy-plus {
+  --crazy-panel: 68%; /* set by crazyEffects.js */
   --crazy-y: #ffd02e;
   --crazy-b: #6cc4ff;
   --crazy-g: #5ee6a0;
@@ -29,10 +30,10 @@ html.crazy-plus #app .bg-background {
 
 /* Glass panels */
 html.crazy-plus #app :is(.bg-card:not(th):not(td), .app-rail) {
-  background-color: color-mix(in srgb, var(--color-card) 68%, transparent);
+  background-color: color-mix(in srgb, var(--color-card) var(--crazy-panel), transparent);
 }
 html.crazy-plus #app tbody tr.bg-card {
-  background-color: color-mix(in srgb, var(--color-card) 70%, transparent);
+  background-color: color-mix(in srgb, var(--color-card) var(--crazy-panel), transparent);
 }
 html.crazy-plus #app tbody tr:hover {
   background-color: color-mix(in srgb, var(--crazy-y) 13%, var(--color-card));

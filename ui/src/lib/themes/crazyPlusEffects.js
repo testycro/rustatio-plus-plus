@@ -2,9 +2,10 @@
  * The 3D layer of the Crazy Plus theme: extruded "++" flying towards the viewer, and rows and
  * panels tilting under the pointer. Runs together with crazyEffects.js; the styles are in crazy.css.
  *
+ * @param {object} settings see crazySettings/plus.js, read at every frame
  * @returns {() => void} removes everything that was added
  */
-export function startCrazyPlusEffects() {
+export function startCrazyPlusEffects(settings) {
   const controller = new AbortController();
   const { signal } = controller;
   const canvas = document.createElement('canvas');
@@ -22,14 +23,15 @@ export function startCrazyPlusEffects() {
 
   const random = Math.random;
   const spread = () => ({ x: (random() - 0.5) * 2400, y: (random() - 0.5) * 1600 });
-  const items = Array.from({ length: 80 }, (_, i) => ({
+  const items = [];
+  const newItem = i => ({
     ...spread(),
     z: random() * 1400 + 100,
     a: random() * 6,
     b: random() * 6,
     s: 4 + random() * 8,
     color: ['255,208,46', '108,196,255', '94,230,160'][i % 3],
-  }));
+  });
   // Outline of a plus sign, in units of its half width
   const cross = [
     [-1, -0.33],
@@ -66,9 +68,9 @@ export function startCrazyPlusEffects() {
     const x = (event.clientX - box.left) / box.width - 0.5;
     const y = (event.clientY - box.top) / box.height - 0.5;
     // The larger the window, the smaller the angle
-    const angle = Math.min(10, 3200 / Math.max(box.width, box.height));
+    const angle = Math.min(10, 3200 / Math.max(box.width, box.height)) * settings.lean;
     element.style.transform = element.matches('tr')
-      ? `perspective(1100px) translateZ(22px) rotateX(${-y * 16}deg) rotateY(${x * 3}deg)`
+      ? `perspective(1100px) translateZ(22px) rotateX(${-y * 16 * settings.lean}deg) rotateY(${x * 3 * settings.lean}deg)`
       : `perspective(1100px) rotateX(${-y * angle}deg) rotateY(${x * angle}deg) translateZ(14px)`;
   };
 
@@ -88,7 +90,7 @@ export function startCrazyPlusEffects() {
         // In full screen, the workflow editor itself: a panel tilted around it would hold it
         under('#app .dm-wf-full') ??
         under('#app .app-rail') ??
-        under('#app .bg-card:not(th):not(td):not(tr):not(button)') ??
+        under('#app .bg-card:not(th):not(td):not(tr):not(button):not(header)') ??
         null;
       const nextItem = under('#app tbody tr, #app .app-rail nav button') ?? null;
 
@@ -133,9 +135,12 @@ export function startCrazyPlusEffects() {
 
     cameraX += (pointerX - cameraX) * 0.06;
     cameraY += (pointerY - cameraY) * 0.06;
+    canvas.style.opacity = settings.depth;
+    while (items.length < settings.pluses) items.push(newItem(items.length));
+    items.length = settings.pluses;
     items.sort((a, b) => b.z - a.z);
     for (const item of items) {
-      item.z -= 130 * dt;
+      item.z -= 130 * settings.speed * dt;
       item.a += dt * 0.9;
       item.b += dt * 0.6;
       if (item.z < 80) Object.assign(item, spread(), { z: 1500 });

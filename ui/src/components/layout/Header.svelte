@@ -3,6 +3,7 @@
   import { Menu, Settings, ChevronDown, Check } from '@lucide/svelte';
   import Github from '../common/Github.svelte';
   import { cn } from '$lib/core/utils.js';
+  import CrazySettings from './CrazySettings.svelte';
   import ThemeIcon from '../common/ThemeIcon.svelte';
   import DownloadButton from '../common/DownloadButton.svelte';
   import {
@@ -118,5 +119,7 @@
         </div>
       {/if}
     </div>
+
+    <CrazySettings />
   </div>
 </header>

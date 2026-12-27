@@ -2,9 +2,10 @@
  * Effects of the Crazy Plus theme: animated background, particles and fireworks.
  * The styles are in crazy.css. Loaded by themeStore only while the theme is selected.
  *
+ * @param {object} settings see crazySettings/plus.js, read at every frame
  * @returns {() => void} removes everything that was added
  */
-export function startCrazyEffects() {
+export function startCrazyEffects(settings) {
   const root = document.documentElement;
   const controller = new AbortController();
   const { signal } = controller;
@@ -34,17 +35,20 @@ export function startCrazyEffects() {
   addEventListener('resize', resize, { signal });
 
   const parts = [];
-  const stars = Array.from({ length: 90 }, () => ({
+  const stars = [];
+  const newStar = () => ({
     x: Math.random(),
     y: Math.random(),
     s: Math.random() * 1.6 + 0.4,
     v: Math.random() * 0.012 + 0.003,
-  }));
+  });
   const COLORS = ['#ffd02e', '#5ee6a0', '#6cc4ff', '#fff3b0'];
   const add = p => {
     if (parts.length < 420) parts.push(p);
   };
   const burst = (x, y, n, power = 1) => {
+    n = Math.round(n * settings.click);
+    if (!n) return;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.283,
         v = (60 + Math.random() * 220) * power;
@@ -63,23 +67,30 @@ export function startCrazyEffects() {
     }
     add({ x, y, ring: true, life: 1, decay: 2.2 });
   };
-  addEventListener('pointerdown', e => burst(e.clientX, e.clientY, 28), { capture: true, signal });
+  addEventListener(
+    'pointerdown',
+    e => {
+      if (!e.target.closest?.('[data-crazy-settings]')) burst(e.clientX, e.clientY, 28);
+    },
+    { capture: true, signal }
+  );
   addEventListener(
     'pointermove',
     e => {
       root.style.setProperty('--mx', e.clientX + 'px');
       root.style.setProperty('--my', e.clientY + 'px');
-      add({
-        x: e.clientX,
-        y: e.clientY,
-        vx: (Math.random() - 0.5) * 40,
-        vy: 20 + Math.random() * 30,
-        g: 0,
-        life: 0.7,
-        decay: 1.4,
-        c: COLORS[(Math.random() * 4) | 0],
-        s: 1.5 + Math.random() * 1.5,
-      });
+      if (Math.random() < settings.trail)
+        add({
+          x: e.clientX,
+          y: e.clientY,
+          vx: (Math.random() - 0.5) * 40,
+          vy: 20 + Math.random() * 30,
+          g: 0,
+          life: 0.7,
+          decay: 1.4,
+          c: COLORS[(Math.random() * 4) | 0],
+          s: (1.5 + Math.random() * 1.5) * Math.max(1, settings.trail),
+        });
     },
     { signal }
   );
@@ -89,6 +100,7 @@ export function startCrazyEffects() {
     'input',
     event => {
       const field = event.target;
+      if (field.closest?.('[data-crazy-settings]')) return;
       const box = field.getBoundingClientRect();
       const typed = field.matches('textarea, input:not([type="checkbox"], [type="radio"])');
       const x = typed ? box.left + Math.random() * box.width : box.left + box.width / 2;
@@ -130,7 +142,7 @@ export function startCrazyEffects() {
       const m = td.textContent.trim().match(/^([\d.]+) (KB|MB)\/s/);
       if (!m) continue;
       const kb = +m[1] * (m[2] === 'MB' ? 1024 : 1);
-      if (kb <= 0 || Math.random() > Math.min(0.08 + kb / 900, 0.6)) continue;
+      if (kb <= 0 || Math.random() > Math.min(0.08 + kb / 900, 0.6) * settings.traffic) continue;
       let r = td.getBoundingClientRect();
       if (r.right > w)
         r = td.parentElement.querySelector('td.text-stat-upload').getBoundingClientRect();
@@ -158,13 +170,13 @@ export function startCrazyEffects() {
       for (let i = 0; i < 16; i++) {
         const k = ((i + t * 0.6) % 16) / 16,
           y = horizon + k * k * (h - horizon);
-        g.strokeStyle = `rgba(255,208,46,${k * 0.28})`;
+        g.strokeStyle = `rgba(255,208,46,${k * 0.28 * settings.grid})`;
         g.beginPath();
         g.moveTo(0, y);
         g.lineTo(w, y);
         g.stroke();
       }
-      g.strokeStyle = 'rgba(255,208,46,0.12)';
+      g.strokeStyle = `rgba(255,208,46,${0.12 * settings.grid})`;
       for (let i = -14; i <= 14; i++) {
         g.beginPath();
         g.moveTo(w / 2 + i * 18, horizon);
@@ -174,7 +186,8 @@ export function startCrazyEffects() {
     }
   };
 
-  let last = 0,
+  let panel = null,
+    last = 0,
     comet = null,
     raf = 0;
   const frame = now => {
@@ -183,6 +196,10 @@ export function startCrazyEffects() {
     const dt = Math.min((now - last) / 1000 || 0, 0.05);
     last = now;
     const t = now / 1000;
+    if (panel !== settings.panel) {
+      panel = settings.panel;
+      root.style.setProperty('--crazy-panel', `${panel}%`);
+    }
     b.clearRect(0, 0, w, h);
     // Auroras
     const blobs = [
@@ -196,11 +213,13 @@ export function startCrazyEffects() {
         cy = (y + Math.cos(t * sp * 2 + i * 2) * 0.18) * h,
         r = Math.max(w, h) * 0.45;
       const g = b.createRadialGradient(cx, cy, 0, cx, cy, r);
-      g.addColorStop(0, `rgba(${c},${0.34})`);
+      g.addColorStop(0, `rgba(${c},${0.34 * settings.auroras})`);
       g.addColorStop(1, `rgba(${c},0)`);
       b.fillStyle = g;
       b.fillRect(0, 0, w, h);
     });
+    while (stars.length < settings.stars) stars.push(newStar());
+    stars.length = settings.stars;
     for (const s of stars) {
       s.y -= s.v * dt * 3;
       if (s.y < 0) s.y = 1;
@@ -208,7 +227,7 @@ export function startCrazyEffects() {
       b.fillRect(s.x * w, s.y * h, s.s, s.s);
     }
     // Comet
-    if (!comet && Math.random() < dt / 4)
+    if (!comet && Math.random() < (dt / 4) * settings.comets)
       comet = { x: Math.random() * w * 0.7, y: h * (0.3 + Math.random() * 0.4), k: 0 };
     if (comet) {
       comet.k += dt;
@@ -228,7 +247,7 @@ export function startCrazyEffects() {
     // Particles
     f.clearRect(0, 0, w, h);
     // Not over an open dialog
-    if (!document.querySelector('[role="dialog"]')) drawGrid(f, t);
+    if (settings.grid && !document.querySelector('[role="dialog"]')) drawGrid(f, t);
     f.font = "700 11px 'Maple Mono', monospace";
     for (let i = parts.length - 1; i >= 0; i--) {
       const p = parts[i];
@@ -264,7 +283,7 @@ export function startCrazyEffects() {
   };
   raf = requestAnimationFrame(frame);
 
-  return () => {
+  const stop = () => {
     controller.abort();
     observer.disconnect();
     clearInterval(rising);
@@ -273,5 +292,15 @@ export function startCrazyEffects() {
     front.remove();
     root.style.removeProperty('--mx');
     root.style.removeProperty('--my');
+    root.style.removeProperty('--crazy-panel');
   };
+  // The button of the settings panel
+  const fireworks = () => {
+    for (let i = 0; i < 7; i++)
+      setTimeout(() => {
+        if (!signal.aborted)
+          burst(w * (0.15 + Math.random() * 0.7), h * (0.15 + Math.random() * 0.5), 50, 1.3);
+      }, i * 260);
+  };
+  return Object.assign(stop, { fireworks });
 }

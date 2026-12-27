@@ -26,6 +26,7 @@ import {
   pairPrefs,
   seedPrefs,
 } from './themeRegistry.js';
+import { crazySettings, setRunningEffects } from './crazyStore.svelte.js';
 
 // Re-export registry data so components keep a single import point
 export { THEMES, THEME_CATEGORIES, groupThemes };
@@ -175,11 +176,11 @@ const EFFECTS = {
       import('./crazyEffects.js'),
       import('./crazyPlusEffects.js'),
     ]);
-    return () => [startCrazyEffects(), startCrazyPlusEffects()];
+    return settings => [startCrazyEffects(settings), startCrazyPlusEffects(settings)];
   },
   'crazy-galaxy': async () => {
     const { startGalaxyEffects } = await import('./galaxyEffects.js');
-    return () => [startGalaxyEffects()];
+    return settings => [startGalaxyEffects(settings)];
   },
 };
 let stopCrazy = [];
@@ -191,13 +192,15 @@ async function syncCrazyEffects(themeName) {
   crazyWanted = wanted;
   stopCrazy.forEach(stop => stop());
   stopCrazy = [];
+  setRunningEffects(stopCrazy);
   if (!wanted) return;
 
   try {
     const start = await EFFECTS[wanted]();
     // The theme may have changed while the modules were loading
     if (crazyWanted !== wanted || stopCrazy.length) return;
-    stopCrazy = start();
+    stopCrazy = start(crazySettings(wanted));
+    setRunningEffects(stopCrazy);
   } catch (error) {
     console.warn(`Failed to start the effects of the ${wanted} theme:`, error);
   }
