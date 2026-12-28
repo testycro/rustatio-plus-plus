@@ -550,6 +550,7 @@ pub async fn grid_resume(
 pub async fn grid_delete(
     ids: Vec<u32>,
     archive_dir: Option<String>,
+    delete_files: Option<bool>,
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<GridDeleteResponse, String> {
@@ -557,12 +558,14 @@ pub async fn grid_delete(
     let mut failed = Vec::new();
     let mut archived = Vec::new();
 
-    // Archive the torrent files of watch folder instances first: an instance whose file could
-    // not be archived is kept, so nothing is lost
+    // Archive or delete the torrent files of watch folder instances first: an instance whose
+    // file could not be archived or deleted is kept, so nothing is lost. A deleted file is not
+    // loaded again.
     let archive_dir = archive_dir.as_deref().map(str::trim).filter(|dir| !dir.is_empty());
+    let delete_files = delete_files.unwrap_or(false);
     let mut ids_to_delete = Vec::with_capacity(ids.len());
     for id in ids {
-        if let Some(dir) = archive_dir {
+        if archive_dir.is_some() || delete_files {
             let info_hash = state
                 .fakers
                 .read()
@@ -574,14 +577,23 @@ pub async fn grid_delete(
             if let Some(info_hash) = info_hash {
                 let watch_guard = state.watch.read().await;
                 if let Some(watch) = watch_guard.as_ref() {
-                    match watch.archive_by_info_hash(&info_hash, std::path::Path::new(dir)).await {
-                        Ok(Some(path)) => archived.push(path.display().to_string()),
+                    let result = match archive_dir {
+                        Some(dir) => watch
+                            .archive_by_info_hash(&info_hash, std::path::Path::new(dir))
+                            .await
+                            .map(|path| path.map(|path| path.display().to_string()))
+                            .map_err(|error| format!("Failed to archive torrent file: {error}")),
+                        None => watch
+                            .remove_files_by_info_hash(&info_hash, None)
+                            .await
+                            .map(|_| None)
+                            .map_err(|error| format!("Failed to delete torrent file: {error}")),
+                    };
+                    match result {
+                        Ok(Some(path)) => archived.push(path),
                         Ok(None) => {}
                         Err(error) => {
-                            failed.push(GridActionError {
-                                id,
-                                error: format!("Failed to archive torrent file: {error}"),
-                            });
+                            failed.push(GridActionError { id, error });
                             continue;
                         }
                     }

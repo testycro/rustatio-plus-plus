@@ -1,7 +1,7 @@
 <script>
   import { t } from '$lib/i18n/index.js';
   import { describeDeleteFailures } from '$lib/core/archiveSettings.js';
-  import { currentArchiveDir } from '$lib/core/archiveDir.js';
+  import { currentArchiveDir, currentDeleteFiles } from '$lib/core/archiveDir.js';
   import { onDestroy } from 'svelte';
   import { api, getRunMode, listenToInstanceEvents } from '$lib/api.js';
   import {
@@ -156,7 +156,11 @@
           break;
         case 'delete':
           {
-            const result = await gridActions.deleteInstance(instance.id, currentArchiveDir());
+            const result = await gridActions.deleteInstance(
+              instance.id,
+              currentArchiveDir(),
+              currentDeleteFiles()
+            );
             const report = describeDeleteFailures(result);
             if (report) alert(report);
           }

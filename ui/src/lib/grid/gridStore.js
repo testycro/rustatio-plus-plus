@@ -323,10 +323,10 @@ export const gridActions = {
   startMany: ids => runAction('start', ids),
   stopMany: ids => runAction('stop', ids),
 
-  gridDelete: async (archiveDir = null) => {
+  gridDelete: async (archiveDir = null, deleteFiles = false) => {
     const ids = gridActions.getSelectedIds();
     if (ids.length === 0) return;
-    const result = await api.gridDelete(ids, archiveDir);
+    const result = await api.gridDelete(ids, archiveDir, deleteFiles);
     // Instances whose torrent file could not be archived are kept
     const kept = new Set((result?.failed ?? []).map(entry => String(entry.id)));
     const deleted = ids.filter(id => !kept.has(String(id)));
@@ -374,8 +374,8 @@ export const gridActions = {
   pauseInstance: id => runAction('pause', [id]),
   resumeInstance: id => runAction('resume', [id]),
 
-  deleteInstance: async (id, archiveDir = null) => {
-    const result = await api.gridDelete([id], archiveDir);
+  deleteInstance: async (id, archiveDir = null, deleteFiles = false) => {
+    const result = await api.gridDelete([id], archiveDir, deleteFiles);
     if ((result?.failed ?? []).some(entry => String(entry.id) === String(id))) {
       await gridActions.fetchSummaries();
       return result;

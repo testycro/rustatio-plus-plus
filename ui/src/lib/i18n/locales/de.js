@@ -1638,4 +1638,8 @@ export default {
     'Meldet neue Versionen mit ihren Versionshinweisen: Sie aktualisieren selbst.',
   Off: 'Aus',
   'Never looks for new versions.': 'Sucht nie nach neuen Versionen.',
+  'Also delete the .torrent file from the watch folder':
+    'Auch die .torrent-Datei aus dem überwachten Ordner löschen',
+  'It is not loaded again. Only torrents loaded from the watch folder have one.':
+    'Er wird nicht erneut geladen. Nur aus dem überwachten Ordner geladene Torrents haben eine.',
 };

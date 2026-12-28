@@ -1643,4 +1643,8 @@ export default {
     'Signale les nouvelles versions, avec leurs notes de version : vous mettez à jour vous-même.',
   Off: 'Désactivé',
   'Never looks for new versions.': 'Ne cherche jamais de nouvelles versions.',
+  'Also delete the .torrent file from the watch folder':
+    'Supprimer aussi le fichier .torrent du dossier surveillé',
+  'It is not loaded again. Only torrents loaded from the watch folder have one.':
+    'Il ne sera pas rechargé. Seuls les torrents chargés depuis le dossier surveillé en ont un.',
 };

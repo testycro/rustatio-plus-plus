@@ -32,6 +32,10 @@ pub struct GridDeleteRequest {
     /// Absolute folder where the torrent files of watch folder instances are archived
     #[serde(default)]
     pub archive_dir: Option<String>,
+    /// Delete the torrent files of watch folder instances (when not archived): they are not
+    /// loaded again
+    #[serde(default)]
+    pub delete_files: bool,
 }
 
 #[derive(Deserialize)]
@@ -487,25 +491,30 @@ pub async fn grid_delete(
     let mut archive_failed = Vec::new();
 
     for id in request.ids {
-        // Archive first: an instance whose torrent file could not be archived is kept
-        if let Some(dir) = archive_dir {
+        // The torrent file first: an instance whose file could not be archived or deleted is
+        // kept, so nothing is lost
+        if archive_dir.is_some() || request.delete_files {
             if let Some((InstanceSource::WatchFolder, info_hash)) =
                 state.app.get_instance_info_for_delete(&id).await
             {
-                let result = state
-                    .watch
-                    .read()
-                    .await
-                    .archive_by_info_hash(&info_hash, std::path::Path::new(dir))
-                    .await;
+                let watch = state.watch.read().await;
+                let result = match archive_dir {
+                    Some(dir) => watch
+                        .archive_by_info_hash(&info_hash, std::path::Path::new(dir))
+                        .await
+                        .map(|path| path.map(|path| path.display().to_string()))
+                        .map_err(|error| format!("Failed to archive torrent file: {error}")),
+                    None => watch
+                        .remove_files_by_info_hash(&info_hash, None)
+                        .await
+                        .map(|_| None)
+                        .map_err(|error| format!("Failed to delete torrent file: {error}")),
+                };
                 match result {
-                    Ok(Some(path)) => archived.push(path.display().to_string()),
+                    Ok(Some(path)) => archived.push(path),
                     Ok(None) => {}
                     Err(error) => {
-                        archive_failed.push(GridActionError {
-                            id,
-                            error: format!("Failed to archive torrent file: {error}"),
-                        });
+                        archive_failed.push(GridActionError { id, error });
                         continue;
                     }
                 }

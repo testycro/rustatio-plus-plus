@@ -237,9 +237,13 @@ export const tauriApi = {
     const { invoke } = await import('@tauri-apps/api/core');
     return invoke('grid_resume', { ids: ids.map(Number) });
   },
-  gridDelete: async (ids, archiveDir = null) => {
+  gridDelete: async (ids, archiveDir = null, deleteFiles = false) => {
     const { invoke } = await import('@tauri-apps/api/core');
-    return invoke('grid_delete', { ids: ids.map(Number), archiveDir: archiveDir || null });
+    return invoke('grid_delete', {
+      ids: ids.map(Number),
+      archiveDir: archiveDir || null,
+      deleteFiles: !!deleteFiles,
+    });
   },
   gridUpdateConfig: async (ids, config) => {
     const { invoke } = await import('@tauri-apps/api/core');

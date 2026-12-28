@@ -1610,4 +1610,8 @@ export default {
     'Сообщает о новых версиях с примечаниями к выпуску: вы обновляете сами.',
   Off: 'Выключено',
   'Never looks for new versions.': 'Никогда не ищет новые версии.',
+  'Also delete the .torrent file from the watch folder':
+    'Также удалить файл .torrent из отслеживаемой папки',
+  'It is not loaded again. Only torrents loaded from the watch folder have one.':
+    'Он не будет загружен снова. Такой файл есть только у торрентов из отслеживаемой папки.',
 };

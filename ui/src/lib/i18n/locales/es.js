@@ -1638,4 +1638,8 @@ export default {
     'Le avisa de las nuevas versiones, con sus notas: usted actualiza.',
   Off: 'Desactivado',
   'Never looks for new versions.': 'Nunca busca nuevas versiones.',
+  'Also delete the .torrent file from the watch folder':
+    'Eliminar también el archivo .torrent de la carpeta vigilada',
+  'It is not loaded again. Only torrents loaded from the watch folder have one.':
+    'No se volverá a cargar. Solo los torrents cargados desde la carpeta vigilada tienen uno.',
 };

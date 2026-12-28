@@ -7,9 +7,9 @@
   import { getZoom } from '$lib/core/zoomStore.svelte.js';
   import { getWindow } from '$lib/core/virtual.js';
   import ConfirmDialog from '../common/ConfirmDialog.svelte';
-  import ArchiveOption from '../common/ArchiveOption.svelte';
+  import GridDeleteOptions from './GridDeleteOptions.svelte';
   import { archiveSettings } from '$lib/core/archiveSettings.js';
-  import { archiveIncomplete } from '$lib/core/archiveDir.js';
+  import { deleteOptionsIncomplete, deleteWatchFiles } from '$lib/core/archiveDir.js';
   import StatusBadge from '../common/StatusBadge.svelte';
   import { selectedIds, gridActions, gridSort } from '$lib/grid/gridStore.js';
   import TagBadge from './TagBadge.svelte';
@@ -63,6 +63,7 @@
     closeContextMenu();
     if (actionId === 'delete') {
       deleteTarget = inst;
+      deleteWatchFiles.set(false);
       deleteConfirmVisible = true;
       return;
     }
@@ -619,7 +620,7 @@
   titleId="delete-confirm-title"
   onCancel={cancelDelete}
   onConfirm={confirmDelete}
-  disableConfirm={archiveIncomplete($archiveSettings)}
+  disableConfirm={deleteOptionsIncomplete($archiveSettings, $deleteWatchFiles)}
 >
-  <ArchiveOption idPrefix="grid-row-delete-archive" />
+  <GridDeleteOptions idPrefix="grid-row-delete" />
 </ConfirmDialog>

@@ -4,6 +4,8 @@ import test from 'node:test';
 import {
   describeDeleteFailures,
   isArchiveIncomplete,
+  isDeleteIncomplete,
+  resolveDeleteFiles,
   normalizeArchiveSettings,
   resolveArchiveDir,
 } from './archiveSettings.js';
@@ -47,4 +49,19 @@ test('describeDeleteFailures summarizes failures', () => {
     }),
     '2 instance(s) were not deleted:\nFailed to archive torrent file: denied'
   );
+});
+
+test('resolveDeleteFiles deletes only when asked, without archive, where files exist', () => {
+  const noArchive = { enabled: false, dir: '' };
+  const archive = { enabled: true, dir: '/archive' };
+  assert.equal(resolveDeleteFiles(noArchive, true), true);
+  assert.equal(resolveDeleteFiles(noArchive, false), false);
+  assert.equal(resolveDeleteFiles(archive, true), false, 'the archive takes precedence');
+  assert.equal(resolveDeleteFiles(noArchive, true, false), false, 'no files in the browser');
+});
+
+test('isDeleteIncomplete does not wait for an archive folder when the files are deleted', () => {
+  const checkedWithoutFolder = { enabled: true, dir: '' };
+  assert.equal(isDeleteIncomplete(checkedWithoutFolder, false), true);
+  assert.equal(isDeleteIncomplete(checkedWithoutFolder, true), false);
 });

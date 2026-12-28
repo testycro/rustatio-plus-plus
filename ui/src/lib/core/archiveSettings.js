@@ -32,6 +32,17 @@ export function isArchiveIncomplete(settings, supported = true) {
   return Boolean(supported && settings?.enabled && !String(settings.dir ?? '').trim());
 }
 
+// Whether a deletion also deletes the torrent files of watch folder instances: asked, and not
+// replaced by an archive (which takes precedence).
+export function resolveDeleteFiles(settings, deleteFiles, supported = true) {
+  return Boolean(supported && deleteFiles && resolveArchiveDir(settings, supported) === null);
+}
+
+// The confirm button waits for an archive folder only when the files are archived.
+export function isDeleteIncomplete(settings, deleteFiles, supported = true) {
+  return !deleteFiles && isArchiveIncomplete(settings, supported);
+}
+
 function load() {
   try {
     return normalizeArchiveSettings(localStorage.getItem(STORAGE_KEY));

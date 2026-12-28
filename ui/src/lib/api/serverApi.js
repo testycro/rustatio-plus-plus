@@ -403,10 +403,10 @@ export const serverApi = {
       body: JSON.stringify({ ids }),
     });
   },
-  gridDelete: async (ids, archiveDir = null) => {
+  gridDelete: async (ids, archiveDir = null, deleteFiles = false) => {
     return serverFetch('/grid/delete', {
       method: 'POST',
-      body: JSON.stringify({ ids, archive_dir: archiveDir || null }),
+      body: JSON.stringify({ ids, archive_dir: archiveDir || null, delete_files: !!deleteFiles }),
     });
   },
   gridUpdateConfig: async (ids, config) => {

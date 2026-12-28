@@ -26,6 +26,7 @@ async fn grid_delete_archives_only_in_the_allowed_folders() {
     let request = GridDeleteRequest {
         ids: vec!["a".to_string()],
         archive_dir: Some(dir.display().to_string()),
+        delete_files: false,
     };
     let state = ServerState {
         app: app.clone(),
@@ -36,6 +37,70 @@ async fn grid_delete_archives_only_in_the_allowed_folders() {
     let response = grid_delete(State(state), Json(request)).await;
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     assert!(app.instance_exists("a").await && !dir.exists());
+}
+
+/// A watch folder holding `sample.torrent`, loaded as an instance.
+async fn watched_sample() -> (tempfile::TempDir, AppState, ServerState, std::path::PathBuf) {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let app = AppState::new(&temp.path().join("data").to_string_lossy());
+    let folder = temp.path().join("watch");
+    std::fs::create_dir_all(&folder).expect("watch folder");
+    let file = folder.join("sample.torrent");
+    std::fs::write(
+        &file,
+        "d8:announce11:http://x/an4:infod6:lengthi1024e4:name6:sample\
+         12:piece lengthi1024e6:pieces20:aaaaaaaaaaaaaaaaaaaaee",
+    )
+    .expect("torrent");
+    let mut config = WatchConfig::from_env().0;
+    config.watch_dir.clone_from(&folder);
+    config.auto_start = false;
+    config.enabled = true;
+    let mut watch = WatchService::new(config, app.clone());
+    watch.start().await.expect("watch");
+    watch.wait_indexed().await;
+    let state = ServerState {
+        app: app.clone(),
+        watch: Arc::new(tokio::sync::RwLock::new(watch)),
+        daemon: None,
+        updates: crate::updates::UpdateService::new(std::env::temp_dir().as_path()),
+    };
+    (temp, app, state, file)
+}
+
+#[tokio::test]
+async fn grid_delete_can_delete_the_torrent_files_too() {
+    let (_temp, app, state, file) = watched_sample().await;
+    let ids: Vec<String> = app.list_instances().await.into_iter().map(|i| i.id).collect();
+    assert_eq!(ids.len(), 1);
+
+    let request = GridDeleteRequest { ids, archive_dir: None, delete_files: true };
+    let response = grid_delete(State(state.clone()), Json(request)).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(app.list_instances().await.is_empty());
+    assert!(!file.exists(), "the file is deleted, so it is not loaded again");
+
+    // The torrent is no longer blocked: put back, it is loaded again
+    std::fs::write(
+        &file,
+        "d8:announce11:http://x/an4:infod6:lengthi1024e4:name6:sample\
+         12:piece lengthi1024e6:pieces20:aaaaaaaaaaaaaaaaaaaaee",
+    )
+    .expect("torrent");
+    state.watch.read().await.reload_file("sample.torrent").await.expect("reload");
+    assert_eq!(app.list_instances().await.len(), 1);
+}
+
+#[tokio::test]
+async fn grid_delete_keeps_the_torrent_files_by_default() {
+    let (_temp, app, state, file) = watched_sample().await;
+    let ids: Vec<String> = app.list_instances().await.into_iter().map(|i| i.id).collect();
+
+    let request = GridDeleteRequest { ids, archive_dir: None, delete_files: false };
+    let response = grid_delete(State(state), Json(request)).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(app.list_instances().await.is_empty());
+    assert!(file.exists());
 }
 
 #[tokio::test]

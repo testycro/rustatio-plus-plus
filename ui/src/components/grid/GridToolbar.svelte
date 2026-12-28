@@ -2,9 +2,14 @@
   import { t, tn } from '$lib/i18n/index.js';
   import Button from '$lib/components/ui/button.svelte';
   import ConfirmDialog from '../common/ConfirmDialog.svelte';
-  import ArchiveOption from '../common/ArchiveOption.svelte';
+  import GridDeleteOptions from './GridDeleteOptions.svelte';
   import { archiveSettings, describeDeleteFailures } from '$lib/core/archiveSettings.js';
-  import { archiveIncomplete, currentArchiveDir } from '$lib/core/archiveDir.js';
+  import {
+    currentArchiveDir,
+    currentDeleteFiles,
+    deleteOptionsIncomplete,
+    deleteWatchFiles,
+  } from '$lib/core/archiveDir.js';
   import Input from '$lib/components/ui/input.svelte';
   import GridTagPopover from './GridTagPopover.svelte';
   import {
@@ -122,6 +127,7 @@
   }
 
   function handleDelete() {
+    deleteWatchFiles.set(false);
     deleteConfirmVisible = true;
     overflowOpen = false;
   }
@@ -129,7 +135,7 @@
   async function confirmDelete() {
     deleteConfirmVisible = false;
     try {
-      const result = await gridActions.gridDelete(currentArchiveDir());
+      const result = await gridActions.gridDelete(currentArchiveDir(), currentDeleteFiles());
       const report = describeDeleteFailures(result);
       if (report) alert(report);
     } catch (error) {
@@ -611,7 +617,7 @@
   titleId="grid-delete-confirm-title"
   onCancel={cancelDelete}
   onConfirm={confirmDelete}
-  disableConfirm={archiveIncomplete($archiveSettings)}
+  disableConfirm={deleteOptionsIncomplete($archiveSettings, $deleteWatchFiles)}
 >
-  <ArchiveOption idPrefix="grid-delete-archive" />
+  <GridDeleteOptions idPrefix="grid-delete" />
 </ConfirmDialog>
