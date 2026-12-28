@@ -7,6 +7,8 @@ struct MockEngine {
     started: Arc<RwLock<Vec<String>>>,
     /// When set, creating an instance waits until it is notified
     gate: Option<Arc<tokio::sync::Notify>>,
+    fail_create: bool,
+    creations: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl MockEngine {
@@ -15,6 +17,8 @@ impl MockEngine {
             instances: Arc::new(RwLock::new(instances)),
             started: Arc::new(RwLock::new(Vec::new())),
             gate: None,
+            fail_create: false,
+            creations: Arc::default(),
         }
     }
 
@@ -30,8 +34,12 @@ impl WatchEngine for MockEngine {
     }
 
     async fn create_instance(&self, _instance: NewInstance) -> Result<(), String> {
+        self.creations.fetch_add(1, Ordering::Relaxed);
         if let Some(gate) = &self.gate {
             gate.notified().await;
+        }
+        if self.fail_create {
+            return Err("create failed".to_string());
         }
         Ok(())
     }
@@ -400,5 +408,92 @@ async fn a_stop_ends_the_first_scan() -> Result<(), Box<dyn std::error::Error>> 
     gate.notify_one();
     tokio::time::timeout(std::time::Duration::from_secs(5), service.wait_indexed()).await?;
     assert_eq!(service.loaded_hashes.read().await.len(), 1);
+    Ok(())
+}
+
+type ServiceWithFile = (TempDir, PathBuf, WatchService<MockEngine>);
+
+/// A watch folder (`<temp>/watch`) holding `sample.torrent`.
+fn service_with_file(engine: MockEngine) -> Result<ServiceWithFile, Box<dyn std::error::Error>> {
+    let temp = TempDir::new()?;
+    let watch_dir = temp.path().join("watch");
+    std::fs::create_dir_all(&watch_dir)?;
+    let file = watch_dir.join("sample.torrent");
+    std::fs::write(&file, torrent_bytes("sample"))?;
+    let config = EngineConfig { watch_dir, auto_start: false, enabled: true, max_depth: 1 };
+    Ok((temp, file, WatchService::new(config, Arc::new(engine))))
+}
+
+#[tokio::test]
+async fn the_file_is_tracked_before_its_instance_exists() -> Result<(), Box<dyn std::error::Error>>
+{
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let engine = MockEngine { gate: Some(Arc::clone(&gate)), ..MockEngine::default() };
+    let (temp, file, service) = service_with_file(engine)?;
+    let archive = temp.path().join("archive");
+    let hash = TorrentSummary::from_bytes(&torrent_bytes("sample"))?.info_hash;
+
+    let (loaded, archived) = tokio::join!(service.reload_file("sample.torrent"), async {
+        // While the instance is being created, a rule deletes it with its file
+        for _ in 0..50 {
+            if !service.path_to_hash.read().await.is_empty() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        let archived = service.archive_by_info_hash(&hash, &archive).await;
+        gate.notify_one();
+        archived
+    });
+    loaded?;
+
+    assert_eq!(archived?, Some(archive.join("sample.torrent")), "the file is found");
+    assert!(!file.exists());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_failed_creation_leaves_nothing_tracked() -> Result<(), Box<dyn std::error::Error>> {
+    let engine = MockEngine { fail_create: true, ..MockEngine::default() };
+    let (_temp, file, service) = service_with_file(engine)?;
+
+    assert!(service.reload_file("sample.torrent").await.is_err());
+    assert!(file.exists());
+    assert!(service.path_to_hash.read().await.is_empty());
+    assert!(service.loaded_hashes.read().await.is_empty(), "it can be loaded again");
+    Ok(())
+}
+
+#[tokio::test]
+async fn one_file_seen_twice_makes_one_instance() -> Result<(), Box<dyn std::error::Error>> {
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let engine = MockEngine { gate: Some(Arc::clone(&gate)), ..MockEngine::default() };
+    let creations = Arc::clone(&engine.creations);
+    let (_temp, _file, service) = service_with_file(engine)?;
+
+    let first = service.reload_file("sample.torrent");
+    let second = async {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        let context = WatchContext {
+            auto_start: &service.auto_start,
+            engine: &service.engine,
+            loaded_hashes: &service.loaded_hashes,
+            path_to_hash: &service.path_to_hash,
+            watch_dir: &service.config.watch_dir,
+        };
+        let path = service.config.watch_dir.join("sample.torrent");
+        // The first load is still creating its instance
+        let result = process_torrent_file(&path, &context).await;
+        gate.notify_one();
+        result
+    };
+    // Before the fix, both loads created an instance and waited for each other
+    let (first, second) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        tokio::join!(first, second)
+    })
+    .await?;
+    first?;
+    second?;
+    assert_eq!(creations.load(Ordering::Relaxed), 1, "one instance");
     Ok(())
 }

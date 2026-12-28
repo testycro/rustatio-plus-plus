@@ -585,37 +585,36 @@ async fn process_torrent_file<E: WatchEngine>(
 
     let info_hash = torrent.info_hash;
 
-    {
-        let hashes = context.loaded_hashes.read().await;
-        if hashes.contains(&info_hash) {
-            if context.engine.find_instance_by_info_hash(&info_hash).await.is_some() {
-                if let Err(e) = context
-                    .engine
-                    .update_instance_source_by_info_hash(&info_hash, InstanceSource::WatchFolder)
-                    .await
-                {
-                    tracing::warn!("Failed to update instance source: {}", e);
-                }
+    // Claimed at once: the same file seen twice (scan and event, two reloads) makes one instance
+    let claimed = context.loaded_hashes.write().await.insert(info_hash);
+    if !claimed {
+        if context.engine.find_instance_by_info_hash(&info_hash).await.is_some() {
+            if let Err(e) = context
+                .engine
+                .update_instance_source_by_info_hash(&info_hash, InstanceSource::WatchFolder)
+                .await
+            {
+                tracing::warn!("Failed to update instance source: {}", e);
             }
-
-            context.engine.learn_private(&info_hash, torrent.private).await;
-
-            let canonical_path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-            if let Ok(relative) = relative_watch_path(context.watch_dir, &canonical_path) {
-                let known = context.path_to_hash.write().await.insert(relative, info_hash);
-                // The file of this instance was only written again, such as with other trackers
-                if known == Some(info_hash) {
-                    return Ok(());
-                }
-            }
-
-            tracing::warn!(
-                "Skipping duplicate torrent '{}' (info_hash: {})",
-                torrent.name,
-                hex::encode(info_hash)
-            );
-            return Ok(());
         }
+
+        context.engine.learn_private(&info_hash, torrent.private).await;
+
+        let canonical_path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        if let Ok(relative) = relative_watch_path(context.watch_dir, &canonical_path) {
+            let known = context.path_to_hash.write().await.insert(relative, info_hash);
+            // The file of this instance was only written again, such as with other trackers
+            if known == Some(info_hash) {
+                return Ok(());
+            }
+        }
+
+        tracing::warn!(
+            "Skipping duplicate torrent '{}' (info_hash: {})",
+            torrent.name,
+            hex::encode(info_hash)
+        );
+        return Ok(());
     }
 
     let new_id = context.engine.next_instance_id();
@@ -626,13 +625,22 @@ async fn process_torrent_file<E: WatchEngine>(
         .unwrap_or_else(|| rustatio_core::FakerConfig::default().with_default_client());
     let instance = NewInstance { id: new_id.clone(), info: torrent.to_info(), config, auto_start };
 
-    context.engine.create_instance(instance).await?;
-
-    context.loaded_hashes.write().await.insert(info_hash);
-
+    // The file is tracked before the instance exists: a rule (daemon, stop condition) may delete
+    // the instance and its file as soon as it is created, and must find the file
     let canonical_path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    let relative = relative_watch_path(context.watch_dir, &canonical_path)?;
-    context.path_to_hash.write().await.insert(relative, info_hash);
+    let relative = relative_watch_path(context.watch_dir, &canonical_path);
+    if let Ok(relative) = &relative {
+        context.path_to_hash.write().await.insert(relative.clone(), info_hash);
+    }
+
+    if let Err(error) = context.engine.create_instance(instance).await {
+        if let Ok(relative) = &relative {
+            context.path_to_hash.write().await.remove(relative);
+        }
+        context.loaded_hashes.write().await.remove(&info_hash);
+        return Err(error);
+    }
+    relative?;
 
     tracing::info!("Loaded torrent '{}' from watch folder as instance", torrent.name);
 
