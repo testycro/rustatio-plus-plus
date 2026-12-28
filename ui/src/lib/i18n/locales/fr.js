@@ -1649,4 +1649,5 @@ export default {
     'Il ne sera pas rechargé. Seuls les torrents chargés depuis le dossier surveillé en ont un.',
   'Time seeded with the whole torrent, all sessions together':
     'Temps passé à seeder avec le torrent complet, toutes sessions confondues',
+  'Resize the {name} column': 'Redimensionner la colonne {name}',
 };

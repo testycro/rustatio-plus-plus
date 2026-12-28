@@ -1616,4 +1616,5 @@ export default {
     'Он не будет загружен снова. Такой файл есть только у торрентов из отслеживаемой папки.',
   'Time seeded with the whole torrent, all sessions together':
     'Время раздачи с полным торрентом за все сеансы',
+  'Resize the {name} column': 'Изменить ширину столбца {name}',
 };

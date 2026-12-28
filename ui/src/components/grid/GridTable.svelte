@@ -7,6 +7,16 @@
   import { getZoom } from '$lib/core/zoomStore.svelte.js';
   import { getWindow } from '$lib/core/virtual.js';
   import ConfirmDialog from '../common/ConfirmDialog.svelte';
+  import ResizeHandle from '../common/ResizeHandle.svelte';
+  import {
+    COLUMN_MAX_REM,
+    columnMin,
+    isResizable,
+    loadColumnWidths,
+    resolveWidths,
+    saveColumnWidths,
+    withWidth,
+  } from '$lib/grid/columnWidths.js';
   import GridDeleteOptions from './GridDeleteOptions.svelte';
   import { archiveSettings } from '$lib/core/archiveSettings.js';
   import { deleteOptionsIncomplete, deleteWatchFiles } from '$lib/core/archiveDir.js';
@@ -212,7 +222,7 @@
     { id: 'totalSize', header: t('Size'), width: 4.75, sortable: true },
     { id: 'uploaded', header: 'UL', width: 4.75, sortable: true },
     { id: 'downloaded', header: 'DL', width: 4.75, sortable: true },
-    { id: 'ratio', header: t('Ratio'), width: 3.5, sortable: true },
+    { id: 'ratio', header: t('Ratio'), width: 4.25, sortable: true },
     {
       id: 'seedingSecs',
       header: t('Seed time'),
@@ -226,6 +236,18 @@
     { id: 'tags', header: t('Tags'), width: 5.25, sortable: false },
     { id: 'actions', header: '', width: 3, sortable: false },
   ];
+
+  // Widths the user dragged, kept between visits; the others follow their defaults
+  let chosenWidths = $state(loadColumnWidths(columns));
+  const startWidths = resolveWidths(columns, chosenWidths);
+  let liveWidths = $state(Object.fromEntries(columns.map((col, i) => [col.id, startWidths[i]])));
+  let resizing = $state(false);
+  let tableWidth = $derived(columns.reduce((sum, col) => sum + liveWidths[col.id], 0));
+
+  function commitWidth(col, width) {
+    chosenWidths = withWidth(chosenWidths, col, width);
+    saveColumnWidths(chosenWidths);
+  }
 
   function setItemSelected(id, shouldSelect) {
     selectedIds.update(s => {
@@ -299,8 +321,9 @@
     }
   }
 
-  function handleSort(col) {
-    if (!col.sortable) return;
+  function handleSort(event, col) {
+    // A click on the resize handle of the column, or the end of a drag, does not sort
+    if (!col.sortable || resizing || event.target.closest('[role="separator"]')) return;
     gridActions.toggleSort(col.id);
   }
 
@@ -324,7 +347,10 @@
   data-tilt
   onscroll={onScroll}
 >
-  <table class="w-full table-fixed border-separate border-spacing-0 text-xs">
+  <table
+    class="min-w-full table-fixed border-separate border-spacing-0 text-xs [&_td]:overflow-hidden"
+    style:width="{tableWidth}rem"
+  >
     <thead class="sticky top-0 z-20">
       <tr>
         {#each columns as col (col.id)}
@@ -333,11 +359,12 @@
               'whitespace-nowrap border-b border-border bg-card px-2 py-1 text-left text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground',
               col.sortable && 'cursor-pointer select-none hover:text-foreground',
               col.id === 'select' && 'sticky left-0 z-30',
-              col.id === 'name' && 'sticky left-[1.5rem] z-30 border-r'
+              col.id === 'name' && 'sticky left-[1.5rem] z-30 border-r',
+              col.id !== 'select' && col.id !== 'name' && 'relative'
             )}
-            style="width: {col.width}rem"
+            style="width: {liveWidths[col.id]}rem"
             title={col.title}
-            onclick={() => handleSort(col)}
+            onclick={event => handleSort(event, col)}
           >
             {#if col.id === 'select'}
               <input
@@ -348,16 +375,27 @@
                 class="h-3.5 w-3.5 cursor-pointer rounded-none border-input accent-primary"
               />
             {:else if col.header}
-              <div class="flex items-center gap-1">
-                <span>{col.header}</span>
+              <div class="flex min-w-0 items-center gap-1">
+                <span class="truncate">{col.header}</span>
                 {#if $gridSort.column === col.id && $gridSort.direction === 'asc'}
-                  <ArrowUp size={11} />
+                  <ArrowUp size={11} class="shrink-0" />
                 {:else if $gridSort.column === col.id && $gridSort.direction === 'desc'}
-                  <ArrowDown size={11} />
+                  <ArrowDown size={11} class="shrink-0" />
                 {:else if col.sortable}
-                  <ArrowUpDown size={11} class="opacity-30" />
+                  <ArrowUpDown size={11} class="shrink-0 opacity-30" />
                 {/if}
               </div>
+            {/if}
+            {#if isResizable(col)}
+              <ResizeHandle
+                bind:width={liveWidths[col.id]}
+                bind:dragging={resizing}
+                min={columnMin(col)}
+                max={COLUMN_MAX_REM}
+                defaultWidth={col.width}
+                label={t('Resize the {name} column', { name: col.header })}
+                onCommit={value => commitWidth(col, value)}
+              />
             {/if}
           </th>
         {/each}

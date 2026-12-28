@@ -1644,4 +1644,5 @@ export default {
     'Er wird nicht erneut geladen. Nur aus dem überwachten Ordner geladene Torrents haben eine.',
   'Time seeded with the whole torrent, all sessions together':
     'Mit dem vollständigen Torrent geseedete Zeit, alle Sitzungen zusammen',
+  'Resize the {name} column': 'Breite der Spalte {name} ändern',
 };
