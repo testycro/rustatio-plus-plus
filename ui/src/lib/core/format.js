@@ -4,6 +4,12 @@ function formatNumber(value, digits = 1) {
   return parseFloat(value.toFixed(digits));
 }
 
+// The completion comes back from whole bytes: 56% can read 55.99999999995422.
+export function roundPercent(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.round(number * 1000) / 1000 : value;
+}
+
 export function formatBytes(bytes, digits = 1) {
   if (!bytes || bytes <= 0) return '0 B';
   const k = 1024;

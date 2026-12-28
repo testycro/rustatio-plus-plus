@@ -189,3 +189,9 @@ test('imported preset settings drop unknown keys', () => {
   });
   assert.equal(settings.polluted, undefined);
 });
+
+test('buildCustomPreset saves the completion without the noise of the byte count', () => {
+  const instance = { ...makeInstance(), completionPercent: 55.99999999995422 };
+  const preset = buildCustomPreset(instance, { name: 'Partial' });
+  assert.equal(preset.settings.completionPercent, 56);
+});

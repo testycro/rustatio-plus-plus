@@ -7,6 +7,7 @@
   import Checkbox from '$lib/components/ui/checkbox.svelte';
   import InlineHelp from '$lib/components/common/InlineHelp.svelte';
   import { cn } from '$lib/core/utils.js';
+  import { roundPercent } from '$lib/core/format.js';
   import { Settings, ArrowUpDown, Clock, Timer, Upload, Download, Lock } from '@lucide/svelte';
   import ClientIcon from './ClientIcon.svelte';
   import ClientSelect from './ClientSelect.svelte';
@@ -75,7 +76,7 @@
           : port;
       localUploadRate = uploadRate;
       localDownloadRate = downloadRate;
-      localCompletionPercent = completionPercent;
+      localCompletionPercent = roundPercent(completionPercent);
       localInitialUploaded = initialUploaded;
       localUpdateIntervalSeconds = updateIntervalSeconds;
       localScrapeInterval = scrapeInterval;

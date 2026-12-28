@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { formatBytes, formatBytesCompact, formatRate, formatRateCompact } from './format.js';
+import {
+  formatBytes,
+  formatBytesCompact,
+  formatRate,
+  formatRateCompact,
+  roundPercent,
+} from './format.js';
 
 test('formatBytes handles zero, boundaries, and large values', () => {
   assert.equal(formatBytes(0), '0 B');
@@ -28,4 +34,12 @@ test('formatRateCompact compresses units for tight layouts', () => {
   assert.equal(formatRateCompact(0), '0');
   assert.equal(formatRateCompact(512), '512K');
   assert.equal(formatRateCompact(2048), '2M');
+});
+
+test('roundPercent drops the noise of the byte count and keeps real decimals', () => {
+  assert.equal(roundPercent(55.99999999995422), 56);
+  assert.equal(roundPercent(33.333), 33.333);
+  assert.equal(roundPercent(0), 0);
+  assert.equal(roundPercent(100), 100);
+  assert.equal(roundPercent('12.5'), 12.5);
 });

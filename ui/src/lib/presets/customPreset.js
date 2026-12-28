@@ -1,5 +1,6 @@
 import { t, getLocale } from '../i18n/index.js';
 import { resolvePresetClient } from '../clients/clientCatalog.js';
+import { roundPercent } from '../core/format.js';
 
 // Settings of a saved preset with the names used before the "idle" wording read again. The
 // client is left as chosen (possibly none): see normalizePresetSettings for the one applied.
@@ -138,7 +139,7 @@ export function buildCustomPreset(
       downloadRate: instance.downloadRate,
       port: instance.port,
       vpnPortSync: instance.vpnPortSync ?? false,
-      completionPercent: instance.completionPercent,
+      completionPercent: roundPercent(instance.completionPercent),
       randomizeRates: instance.randomizeRates,
       randomRangePercent: instance.randomRangePercent,
       updateIntervalSeconds: instance.updateIntervalSeconds,
