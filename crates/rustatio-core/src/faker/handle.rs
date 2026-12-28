@@ -148,6 +148,13 @@ impl RatioFakerHandle {
         .await
     }
 
+    /// Stops the session, then reads its totals. Read before the stop, they could miss an
+    /// update whose announce was still pending: its transfers are published with its answer.
+    pub async fn stop_with_totals(&self) -> Result<FakerStats> {
+        self.stop().await?;
+        Ok(self.stats_snapshot())
+    }
+
     /// Sends the "stopped" announce and ends the session.
     pub(super) async fn finish_stop(&self, plan: AnnouncePlan) {
         let result = plan.execute().await;

@@ -436,23 +436,22 @@ pub async fn grid_stop(
         let mut join_set = JoinSet::new();
         for (id, faker) in to_stop {
             join_set.spawn(async move {
-                let final_stats = faker.stats_snapshot();
-                let stop_result = faker.stop().await;
-                (id, final_stats, stop_result.map_err(|e| e.to_string()))
+                // Read once stopped: before, the totals could miss a pending update
+                (id, faker.stop_with_totals().await.map_err(|e| e.to_string()))
             });
         }
 
         let mut stats_updates: Vec<(u32, FakerStats)> = Vec::new();
         while let Some(result) = join_set.join_next().await {
             match result {
-                Ok((id, stats, Ok(()))) => {
+                Ok((id, Ok(stats))) => {
                     log::info!(
                         "{}",
                         format_instance_message(&app_handle, id, "Stopped via grid action")
                     );
                     stats_updates.push((id, stats));
                 }
-                Ok((id, _, Err(e))) => {
+                Ok((id, Err(e))) => {
                     let msg = format!("Grid stop failed: {e}");
                     log::error!("{}", format_instance_message(&app_handle, id, &msg));
                 }

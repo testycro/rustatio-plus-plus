@@ -1817,3 +1817,20 @@ fn faker_config_without_tracker_error_action_defaults_to_retry() {
     let value = serde_json::to_value(stop_mode_config()).unwrap_or_default();
     assert_eq!(value["tracker_error_action"], "stop");
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[tokio::test]
+async fn the_totals_of_a_stop_include_what_was_not_published_yet() {
+    let handle = slow_tracker_handle(Duration::from_millis(20)).await;
+    {
+        // An update whose announce is pending: its transfers are not published yet
+        let mut faker = handle.inner.lock().await;
+        faker.stats.state = FakerState::Running;
+        faker.stats.uploaded = 7000;
+    }
+    assert_eq!(handle.stats_snapshot().uploaded, 0, "not published");
+
+    let totals = handle.stop_with_totals().await.unwrap();
+    assert_eq!(totals.uploaded, 7000);
+    assert_eq!(totals.state, FakerState::Stopped);
+}

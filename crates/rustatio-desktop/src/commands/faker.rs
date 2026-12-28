@@ -164,9 +164,9 @@ pub async fn stop_faker(
             Arc::clone(&instance.faker)
         };
 
-        // HTTP happens here (announce Stopped) — only this instance is locked
-        let final_stats = faker.stats_snapshot();
-        faker.stop().await.map_err(|e| {
+        // HTTP happens here (announce Stopped) — only this instance is locked. The totals are
+        // read once stopped: before, they could miss a pending update.
+        let final_stats = faker.stop_with_totals().await.map_err(|e| {
             let error_msg = format!("Failed to stop faker: {e}");
             log_and_emit!(&app, instance_id, error, "{}", error_msg);
             error_msg
