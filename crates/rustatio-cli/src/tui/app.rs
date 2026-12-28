@@ -2,6 +2,7 @@ use crate::json::{format_bytes, format_duration};
 use crate::runner::RunnerConfig;
 use anyhow::Result;
 use crossterm::{
+    cursor,
     event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind},
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
@@ -110,8 +111,11 @@ pub async fn run_tui_mode(config: RunnerConfig) -> Result<()> {
     let mut faker = RatioFaker::new(torrent, faker_config, None)
         .map_err(|e| anyhow::anyhow!("Failed to create faker: {e}"))?;
 
-    // Setup terminal
+    // Setup terminal. From here on it is put back as it was however the interface ends: an
+    // error (`?`) or a panic used to leave the shell in raw mode on the alternate screen.
     enable_raw_mode()?;
+    let terminal_guard = RestoreOnDrop::new(restore_terminal);
+    restore_terminal_on_panic();
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen, EnableMouseCapture)?;
     let backend = CrosstermBackend::new(stdout);
@@ -122,7 +126,7 @@ pub async fn run_tui_mode(config: RunnerConfig) -> Result<()> {
     terminal.draw(|f| ui(f, &app))?;
 
     if let Err(e) = faker.start().await {
-        cleanup_terminal(&mut terminal)?;
+        terminal_guard.finish()?;
         return Err(anyhow::anyhow!("Failed to start faker: {e}"));
     }
 
@@ -267,7 +271,8 @@ pub async fn run_tui_mode(config: RunnerConfig) -> Result<()> {
     }
 
     // Cleanup
-    cleanup_terminal(&mut terminal)?;
+    drop(terminal);
+    terminal_guard.finish()?;
 
     // Save session if enabled
     if config.save_session {
@@ -292,11 +297,46 @@ pub async fn run_tui_mode(config: RunnerConfig) -> Result<()> {
     Ok(())
 }
 
-fn cleanup_terminal(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> Result<()> {
-    disable_raw_mode()?;
-    execute!(terminal.backend_mut(), LeaveAlternateScreen, DisableMouseCapture)?;
-    terminal.show_cursor()?;
-    Ok(())
+/// Puts the terminal back: raw mode off, main screen, mouse released, cursor shown. Every step
+/// is tried, even after one fails.
+fn restore_terminal() -> io::Result<()> {
+    let raw = disable_raw_mode();
+    let screen = execute!(io::stdout(), LeaveAlternateScreen, DisableMouseCapture, cursor::Show);
+    raw.and(screen)
+}
+
+/// A panic message printed on the alternate screen would vanish with it: the terminal is put
+/// back first.
+fn restore_terminal_on_panic() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let _ = restore_terminal();
+        previous(info);
+    }));
+}
+
+/// Runs `restore` when dropped, unless [`Self::finish`] already did.
+struct RestoreOnDrop<F: FnMut() -> io::Result<()>> {
+    restore: Option<F>,
+}
+
+impl<F: FnMut() -> io::Result<()>> RestoreOnDrop<F> {
+    const fn new(restore: F) -> Self {
+        Self { restore: Some(restore) }
+    }
+
+    /// Restores now and reports a failure.
+    fn finish(mut self) -> io::Result<()> {
+        self.restore.take().map_or(Ok(()), |mut restore| restore())
+    }
+}
+
+impl<F: FnMut() -> io::Result<()>> Drop for RestoreOnDrop<F> {
+    fn drop(&mut self) {
+        if let Some(mut restore) = self.restore.take() {
+            let _ = restore();
+        }
+    }
 }
 
 /// Render the UI
@@ -680,4 +720,49 @@ fn render_help(frame: &mut Frame, area: Rect) {
         .style(Style::default().fg(Color::DarkGray))
         .block(Block::default().borders(Borders::TOP));
     frame.render_widget(help, area);
+}
+
+#[cfg(test)]
+mod restore_tests {
+    use super::RestoreOnDrop;
+    use std::cell::Cell;
+
+    #[test]
+    fn the_terminal_is_restored_when_the_interface_stops_on_an_error() {
+        let restored = Cell::new(0);
+        let run = || -> anyhow::Result<()> {
+            let _guard = RestoreOnDrop::new(|| {
+                restored.set(restored.get() + 1);
+                Ok(())
+            });
+            anyhow::bail!("draw failed")
+        };
+        assert!(run().is_err());
+        assert_eq!(restored.get(), 1);
+    }
+
+    #[test]
+    fn a_normal_end_restores_once() {
+        let restored = Cell::new(0);
+        let guard = RestoreOnDrop::new(|| {
+            restored.set(restored.get() + 1);
+            Ok(())
+        });
+        guard.finish().unwrap();
+        assert_eq!(restored.get(), 1, "not again when dropped");
+    }
+
+    #[test]
+    fn a_panic_restores_too() {
+        let restored = std::sync::atomic::AtomicUsize::new(0);
+        let result = std::panic::catch_unwind(|| {
+            let _guard = RestoreOnDrop::new(|| {
+                restored.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Ok(())
+            });
+            panic!("bug in the interface");
+        });
+        assert!(result.is_err());
+        assert_eq!(restored.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
 }
