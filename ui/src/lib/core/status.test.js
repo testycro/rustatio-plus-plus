@@ -7,6 +7,7 @@ import {
   getIdlingStatus,
   getInstanceState,
   getStatusFromStats,
+  getGridIssue,
   getTrackerIssue,
 } from './status.js';
 import { getGridLivePeers, getGridLiveRate, isGridLiveState } from '../grid/gridMetrics.js';
@@ -113,4 +114,17 @@ test('getInstanceState maps instance flags to canonical states', () => {
   assert.equal(getInstanceState({ isRunning: true, isPaused: true }), 'paused');
   assert.equal(getInstanceState({ isRunning: true, stats: { is_idling: true } }), 'idle');
   assert.equal(getInstanceState({ isRunning: true, stats: {} }), 'running');
+});
+
+test('getGridIssue puts the error of the last action before a tracker warning', () => {
+  const summary = { trackerError: 'Tracker refused' };
+  assert.deepEqual(getGridIssue(summary, 'Start failed'), {
+    statusType: 'error',
+    statusMessage: 'Start failed',
+  });
+  assert.deepEqual(getGridIssue(summary), {
+    statusType: 'warning',
+    statusMessage: 'Tracker refused',
+  });
+  assert.equal(getGridIssue({}), null);
 });

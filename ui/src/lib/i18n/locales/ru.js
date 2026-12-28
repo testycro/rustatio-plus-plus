@@ -1617,4 +1617,6 @@ export default {
   'Time seeded with the whole torrent, all sessions together':
     'Время раздачи с полным торрентом за все сеансы',
   'Resize the {name} column': 'Изменить ширину столбца {name}',
+  'Error: {message}': 'Ошибка: {message}',
+  'Warning: {message}': 'Предупреждение: {message}',
 };

@@ -2,6 +2,7 @@ import { writable, derived, get } from 'svelte/store';
 import { api, getRunMode } from '$lib/api';
 import { normalizeViewMode } from '$lib/core/viewMode.js';
 import { instanceActions } from '$lib/core/instanceStore.js';
+import { recordActionErrors } from '$lib/grid/actionErrors.js';
 import {
   applyAllGridFilters,
   applyBaseGridFilters,
@@ -23,6 +24,13 @@ function loadViewMode() {
 }
 
 export const viewMode = writable(loadViewMode());
+
+/** Error of the last grid action on each instance (by id), until an action on it works */
+export const actionErrors = writable(new Map());
+
+function recordErrors(ids, result, error = null) {
+  actionErrors.update(errors => recordActionErrors(errors, ids, result, error));
+}
 
 viewMode.subscribe(mode => {
   try {
@@ -183,9 +191,11 @@ async function runAction(name, ids) {
     result = await call(ids);
   } catch (error) {
     keys.forEach(forget);
+    recordErrors(ids, null, error);
     await gridActions.fetchSummaries();
     throw error;
   }
+  recordErrors(ids, result);
   const failed = new Set((result?.failed ?? []).map(entry => String(entry.id)));
   failed.forEach(forget);
   instanceActions.syncInstanceStates(
@@ -327,6 +337,7 @@ export const gridActions = {
     const ids = gridActions.getSelectedIds();
     if (ids.length === 0) return;
     const result = await api.gridDelete(ids, archiveDir, deleteFiles);
+    recordErrors(ids, result);
     // Instances whose torrent file could not be archived are kept
     const kept = new Set((result?.failed ?? []).map(entry => String(entry.id)));
     const deleted = ids.filter(id => !kept.has(String(id)));
@@ -376,6 +387,7 @@ export const gridActions = {
 
   deleteInstance: async (id, archiveDir = null, deleteFiles = false) => {
     const result = await api.gridDelete([id], archiveDir, deleteFiles);
+    recordErrors([id], result);
     if ((result?.failed ?? []).some(entry => String(entry.id) === String(id))) {
       await gridActions.fetchSummaries();
       return result;

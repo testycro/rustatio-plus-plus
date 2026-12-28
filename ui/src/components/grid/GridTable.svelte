@@ -2,7 +2,8 @@
   import { t } from '$lib/i18n/index.js';
   import { cn, sameId } from '$lib/core/utils.js';
   import { getGridLivePeers, getGridLiveRate } from '$lib/grid/gridMetrics.js';
-  import { getTrackerIssue } from '$lib/core/status.js';
+  import { getGridIssue } from '$lib/core/status.js';
+  import IssueBadge from './IssueBadge.svelte';
   import { formatBytes, formatLongDuration, formatRate } from '$lib/core/format.js';
   import { getZoom } from '$lib/core/zoomStore.svelte.js';
   import { getWindow } from '$lib/core/virtual.js';
@@ -21,7 +22,7 @@
   import { archiveSettings } from '$lib/core/archiveSettings.js';
   import { deleteOptionsIncomplete, deleteWatchFiles } from '$lib/core/archiveDir.js';
   import StatusBadge from '../common/StatusBadge.svelte';
-  import { selectedIds, gridActions, gridSort } from '$lib/grid/gridStore.js';
+  import { selectedIds, gridActions, gridSort, actionErrors } from '$lib/grid/gridStore.js';
   import TagBadge from './TagBadge.svelte';
   import {
     ArrowUp,
@@ -32,7 +33,6 @@
     Trash2,
     Copy,
     Pencil,
-    AlertTriangle,
     Maximize2,
     Square,
     Radio,
@@ -193,10 +193,6 @@
   let visibleData = $derived(data.slice(view.startIndex, view.endIndex));
   let offsetY = $derived(view.offsetY);
   let totalHeight = $derived(view.totalHeight);
-
-  function getIssueMessage(instance) {
-    return getTrackerIssue(instance)?.statusMessage || null;
-  }
 
   function getPrimaryAction(state) {
     switch (state?.toLowerCase()) {
@@ -417,7 +413,7 @@
         {#each visibleData as instance (instance.id)}
           {@const isSelected = $selectedIds.has(instance.id)}
           {@const completionPct = instance.overallProgress ?? instance.torrentCompletion ?? 100}
-          {@const issueMessage = getIssueMessage(instance)}
+          {@const issue = getGridIssue(instance, $actionErrors.get(String(instance.id)))}
           {@const liveRateUp = getGridLiveRate(instance.state, instance.currentUploadRate)}
           {@const liveRateDown = getGridLiveRate(instance.state, instance.currentDownloadRate)}
           {@const livePeers = getGridLivePeers(
@@ -463,14 +459,8 @@
                 <span class="truncate font-medium text-foreground" title={instance.name}>
                   {instance.name}
                 </span>
-                {#if issueMessage}
-                  <span
-                    class="flex-shrink-0 text-stat-ratio"
-                    title={issueMessage}
-                    aria-label={issueMessage}
-                  >
-                    <AlertTriangle size={11} />
-                  </span>
+                {#if issue}
+                  <IssueBadge {issue} />
                 {/if}
               </span>
             </td>

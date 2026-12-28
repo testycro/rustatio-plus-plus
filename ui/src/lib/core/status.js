@@ -63,6 +63,18 @@ export function getTrackerIssue(stats) {
   };
 }
 
+/**
+ * What the grid row of an instance warns about: the error of its last action first, otherwise a
+ * tracker issue.
+ */
+export function getGridIssue(summary, actionError = null) {
+  if (actionError) {
+    return { statusType: 'error', statusMessage: actionError };
+  }
+  const tracker = getTrackerIssue(summary);
+  return tracker ? { statusType: 'warning', statusMessage: tracker.statusMessage } : null;
+}
+
 export function getIdlingStatus(reason) {
   const text = getIdlingReasonText(reason);
 

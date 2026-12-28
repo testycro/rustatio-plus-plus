@@ -1645,4 +1645,6 @@ export default {
   'Time seeded with the whole torrent, all sessions together':
     'Tiempo sembrado con el torrent completo, todas las sesiones juntas',
   'Resize the {name} column': 'Redimensionar la columna {name}',
+  'Error: {message}': 'Error: {message}',
+  'Warning: {message}': 'Advertencia: {message}',
 };
