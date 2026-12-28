@@ -8,7 +8,7 @@ import {
   normalizeAnnounceUrl,
   patchToConfig,
 } from './statsModel.js';
-import { formatLongDuration } from '../core/format.js';
+import { durationSeconds, formatLongDuration } from '../core/format.js';
 import {
   DEFAULT_STATS_SETTINGS,
   kbpsToMbps,
@@ -184,4 +184,11 @@ test('the duration is read from the backend and written in two units', () => {
   assert.equal(formatLongDuration(273_900), '3 d 4 h');
   assert.equal(formatLongDuration(3_720), '1 h 2 min');
   assert.equal(formatLongDuration(undefined), '0 min');
+});
+
+test('durationSeconds reads a backend duration', () => {
+  assert.equal(durationSeconds({ secs: 90, nanos: 5 }), 90);
+  assert.equal(durationSeconds(12.7), 12);
+  assert.equal(durationSeconds(undefined), null);
+  assert.equal(formatLongDuration(0), '0 min');
 });

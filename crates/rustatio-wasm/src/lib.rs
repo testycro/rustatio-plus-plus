@@ -280,17 +280,16 @@ pub async fn start_faker(
         let torrent_info_hash = torrent.info_hash;
 
         // Preserve cumulative stats if same torrent
-        let (cumulative_uploaded, cumulative_downloaded, cumulative_elapsed_secs, tags, created_at) =
+        let (cumulative_uploaded, cumulative_downloaded, cumulative_elapsed_secs, cumulative_seeding_secs, tags, created_at) =
             INSTANCES.with(|instances| {
                 let instances_ref = instances.borrow();
                 if let Some(existing) = instances_ref.get(&id) {
                     if existing.torrent_info_hash == torrent_info_hash {
-                        let elapsed_secs = existing
-                            .faker
-                            .snapshot()
-                            .elapsed_time
-                            .as_secs()
-                            .max(config.initial_elapsed_secs);
+                        let snapshot = existing.faker.snapshot();
+                        let elapsed_secs =
+                            snapshot.elapsed_time.as_secs().max(config.initial_elapsed_secs);
+                        let seeding_secs =
+                            snapshot.seeding_time.as_secs().max(config.initial_seeding_secs);
                         rustatio_core::log_info!(
                             "Same torrent detected - continuing with cumulative stats: uploaded={} bytes, downloaded={} bytes, seed_time={}s",
                             existing.cumulative_uploaded,
@@ -301,6 +300,7 @@ pub async fn start_faker(
                             existing.cumulative_uploaded,
                             existing.cumulative_downloaded,
                             elapsed_secs,
+                            seeding_secs,
                             existing.tags.clone(),
                             existing.created_at,
                         )
@@ -310,17 +310,25 @@ pub async fn start_faker(
                             existing.torrent.name,
                             torrent.name
                         );
-                        (0u64, 0u64, 0u64, Vec::new(), now_millis())
+                        (0u64, 0u64, 0u64, 0u64, Vec::new(), now_millis())
                     }
                 } else {
                     // No instance in memory (e.g. after a page reload): use the saved seed time
-                    (0u64, 0u64, config.initial_elapsed_secs, Vec::new(), now_millis())
+                    (
+                        0u64,
+                        0u64,
+                        config.initial_elapsed_secs,
+                        config.initial_seeding_secs,
+                        Vec::new(),
+                        now_millis(),
+                    )
                 }
             });
 
         config.initial_uploaded = cumulative_uploaded;
         config.initial_downloaded = cumulative_downloaded;
         config.initial_elapsed_secs = cumulative_elapsed_secs;
+        config.initial_seeding_secs = cumulative_seeding_secs;
 
         let stored_config = config.clone();
         let torrent = Arc::new(torrent.without_files());
@@ -885,6 +893,7 @@ pub fn list_summaries() -> Result<JsValue, JsValue> {
                 leechers: stats.leechers,
                 left: stats.left,
                 torrent_completion: stats.torrent_completion,
+                seeding_secs: stats.seeding_time.as_secs(),
                 overall_progress: stats.overall_progress(&instance.config),
                 source: "manual".to_string(),
                 created_at: instance.created_at,

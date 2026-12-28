@@ -204,6 +204,7 @@ impl RatioFaker {
     }
 
     pub(super) fn apply_derived_updates(stats: &mut FakerStats, now: Instant, inputs: &TickInputs) {
+        let before = stats.elapsed_time;
         Self::update_derived_stats_with_size(
             stats,
             now,
@@ -213,6 +214,11 @@ impl RatioFaker {
             inputs.elapsed_offset,
             inputs.session_base,
         );
+        // Seeding only if the torrent was whole when the step began: the step that ends the
+        // download was spent downloading
+        if inputs.left == 0 {
+            stats.seeding_time += stats.elapsed_time.saturating_sub(before);
+        }
     }
 
     pub(super) fn compute_tick_outcome(

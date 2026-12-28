@@ -121,6 +121,7 @@ impl RatioFaker {
             session_ratio: 0.0,
             session_time: Duration::ZERO,
             elapsed_time: Duration::from_secs(config.initial_elapsed_secs),
+            seeding_time: Duration::from_secs(config.initial_seeding_secs),
 
             // Rates
             current_upload_rate: 0.0,

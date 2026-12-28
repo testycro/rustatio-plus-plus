@@ -7,6 +7,7 @@ import {
   instanceActions,
   saveSession,
   getStatsSeedSeconds,
+  getStatsSeedingSeconds,
 } from '$lib/core/instanceStore.js';
 import { getStatusFromStats } from '$lib/core/status.js';
 import { sameId } from '$lib/core/utils.js';
@@ -73,6 +74,11 @@ export function createInstancePolling({ isWindowVisible }) {
     const seedSecs = getStatsSeedSeconds(stats);
     const currentSeed = get(instances).find(i => sameId(i.id, instanceId))?.cumulativeSeedTime || 0;
     const cumulativeSeedTime = seedSecs !== null ? Math.max(seedSecs, currentSeed) : currentSeed;
+    const seedingSecs = getStatsSeedingSeconds(stats);
+    const currentSeeding =
+      get(instances).find(i => sameId(i.id, instanceId))?.cumulativeSeedingTime || 0;
+    const cumulativeSeedingTime =
+      seedingSecs !== null ? Math.max(seedingSecs, currentSeeding) : currentSeeding;
 
     instanceActions.updateInstance(instanceId, {
       isRunning: false,
@@ -83,6 +89,7 @@ export function createInstancePolling({ isWindowVisible }) {
       cumulativeUploaded,
       cumulativeDownloaded,
       cumulativeSeedTime,
+      cumulativeSeedingTime,
     });
 
     if (getRunMode() === 'wasm') {

@@ -126,6 +126,9 @@ pub struct InstanceSummary {
     pub leechers_known: bool,
     pub left: u64,
     pub torrent_completion: f64,
+    /// Time run with the whole torrent, across all sessions, in seconds
+    #[serde(default)]
+    pub seeding_secs: u64,
     #[serde(default)]
     pub overall_progress: f64,
     pub source: String,
@@ -244,6 +247,7 @@ mod tests {
             leechers_known: true,
             left: 0,
             torrent_completion: 100.0,
+            seeding_secs: 0,
             overall_progress: 35.0,
             source: "manual".to_string(),
             created_at: 0,

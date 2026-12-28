@@ -3,7 +3,7 @@
   import { cn, sameId } from '$lib/core/utils.js';
   import { getGridLivePeers, getGridLiveRate } from '$lib/grid/gridMetrics.js';
   import { getTrackerIssue } from '$lib/core/status.js';
-  import { formatBytes, formatRate } from '$lib/core/format.js';
+  import { formatBytes, formatLongDuration, formatRate } from '$lib/core/format.js';
   import { getZoom } from '$lib/core/zoomStore.svelte.js';
   import { getWindow } from '$lib/core/virtual.js';
   import ConfirmDialog from '../common/ConfirmDialog.svelte';
@@ -213,6 +213,13 @@
     { id: 'uploaded', header: 'UL', width: 4.75, sortable: true },
     { id: 'downloaded', header: 'DL', width: 4.75, sortable: true },
     { id: 'ratio', header: t('Ratio'), width: 3.5, sortable: true },
+    {
+      id: 'seedingSecs',
+      header: t('Seed time'),
+      title: t('Time seeded with the whole torrent, all sessions together'),
+      width: 6.75,
+      sortable: true,
+    },
     { id: 'currentUploadRate', header: t('UL Rate'), width: 5.75, sortable: true },
     { id: 'currentDownloadRate', header: t('DL Rate'), width: 5.75, sortable: true },
     { id: 'seeders', header: 'S/L', width: 4, sortable: true },
@@ -329,6 +336,7 @@
               col.id === 'name' && 'sticky left-[1.5rem] z-30 border-r'
             )}
             style="width: {col.width}rem"
+            title={col.title}
             onclick={() => handleSort(col)}
           >
             {#if col.id === 'select'}
@@ -485,6 +493,13 @@
               >
                 {instance.ratio?.toFixed(2) || '0.00'}
               </span>
+            </td>
+
+            <!-- Seed time: only the time run with the whole torrent -->
+            <td
+              class="overflow-hidden whitespace-nowrap border-b border-border/60 px-2 py-1 tabular-nums text-muted-foreground"
+            >
+              {formatLongDuration(instance.seedingSecs)}
             </td>
 
             <!-- UL Rate -->

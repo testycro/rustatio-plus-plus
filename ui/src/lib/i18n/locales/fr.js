@@ -1647,4 +1647,6 @@ export default {
     'Supprimer aussi le fichier .torrent du dossier surveillé',
   'It is not loaded again. Only torrents loaded from the watch folder have one.':
     'Il ne sera pas rechargé. Seuls les torrents chargés depuis le dossier surveillé en ont un.',
+  'Time seeded with the whole torrent, all sessions together':
+    'Temps passé à seeder avec le torrent complet, toutes sessions confondues',
 };

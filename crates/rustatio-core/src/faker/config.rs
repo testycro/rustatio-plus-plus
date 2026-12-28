@@ -36,6 +36,10 @@ pub struct FakerConfig {
     #[serde(default)]
     pub initial_elapsed_secs: u64,
 
+    /// Time already run with the whole torrent, in seconds, restored from previous sessions
+    #[serde(default)]
+    pub initial_seeding_secs: u64,
+
     /// Percentage already downloaded (0-100)
     pub completion_percent: f64,
 
@@ -265,6 +269,7 @@ impl From<PresetSettings> for FakerConfig {
             initial_uploaded: 0,
             initial_downloaded: 0,
             initial_elapsed_secs: 0,
+            initial_seeding_secs: 0,
             completion_percent: p.completion_percent.unwrap_or(100.0),
             num_want: 50,
             randomize_rates: p.randomize_rates.unwrap_or(true),
@@ -376,6 +381,7 @@ impl Default for FakerConfig {
             initial_uploaded: 0,
             initial_downloaded: 0,
             initial_elapsed_secs: 0,
+            initial_seeding_secs: 0,
             completion_percent: 0.0,
             num_want: 50,
             randomize_rates: true,

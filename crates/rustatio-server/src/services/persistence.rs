@@ -59,6 +59,9 @@ pub struct PersistedRuntime {
     #[serde(default)]
     pub session_secs: u64,
     pub elapsed_secs: u64,
+    /// Time run with the whole torrent (saved by older versions: 0)
+    #[serde(default)]
+    pub seeding_secs: u64,
     pub current_upload_rate: f64,
     pub current_download_rate: f64,
     pub average_upload_rate: f64,

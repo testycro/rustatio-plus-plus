@@ -68,6 +68,10 @@ pub async fn start_faker(
                 if existing.torrent.info_hash == torrent_info_hash {
                     config_with_cumulative.initial_uploaded = existing.cumulative_uploaded;
                     config_with_cumulative.initial_downloaded = existing.cumulative_downloaded;
+                    // The time seeded by the earlier sessions of this torrent goes on
+                    config_with_cumulative.initial_seeding_secs = config_with_cumulative
+                        .initial_seeding_secs
+                        .max(existing.faker.stats_snapshot().seeding_time.as_secs());
                     log_and_emit!(
                         &app,
                         instance_id,

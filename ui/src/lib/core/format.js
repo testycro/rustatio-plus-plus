@@ -37,6 +37,13 @@ export function formatRateCompact(rate) {
   return `${formatNumber(rate, 1)}K`;
 }
 
+/** Seconds of a backend duration (serialized as `{ secs, nanos }`), or null when absent. */
+export function durationSeconds(value) {
+  if (typeof value === 'number') return Math.floor(value);
+  if (typeof value?.secs === 'number') return value.secs;
+  return null;
+}
+
 /** Time in the units of the interface language, the two largest ones: "3 d 4 h", "12 min". */
 export function formatLongDuration(seconds) {
   const minutes = Math.floor(Math.max(0, Number(seconds) || 0) / 60);

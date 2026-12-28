@@ -1642,4 +1642,6 @@ export default {
     'Eliminar también el archivo .torrent de la carpeta vigilada',
   'It is not loaded again. Only torrents loaded from the watch folder have one.':
     'No se volverá a cargar. Solo los torrents cargados desde la carpeta vigilada tienen uno.',
+  'Time seeded with the whole torrent, all sessions together':
+    'Tiempo sembrado con el torrent completo, todas las sesiones juntas',
 };

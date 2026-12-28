@@ -144,6 +144,7 @@ impl RatioFaker {
             session_ratio: 0.0,
             session_time: Duration::ZERO,
             elapsed_time: Duration::from_secs(config.initial_elapsed_secs),
+            seeding_time: Duration::from_secs(config.initial_seeding_secs),
             current_upload_rate: 0.0,
             current_download_rate: 0.0,
             average_upload_rate: 0.0,

@@ -509,13 +509,18 @@ impl AppState {
         let instances = self.instances.read().await;
         if let Some(existing) = instances.get(&context.id) {
             if existing.torrent_info_hash == torrent_info_hash {
-                let (elapsed_secs, completion) = existing
-                    .faker
-                    .with_stats(|stats| (stats.elapsed_time.as_secs(), stats.torrent_completion));
+                let (elapsed_secs, seeding_secs, completion) = existing.faker.with_stats(|stats| {
+                    (
+                        stats.elapsed_time.as_secs(),
+                        stats.seeding_time.as_secs(),
+                        stats.torrent_completion,
+                    )
+                });
                 return ExistingInstanceState {
                     cumulative_uploaded: existing.cumulative_uploaded,
                     cumulative_downloaded: existing.cumulative_downloaded,
                     elapsed_secs,
+                    seeding_secs,
                     created_at: existing.created_at,
                     source: existing.source,
                     tags: existing.tags.clone(),
@@ -528,6 +533,7 @@ impl AppState {
             cumulative_uploaded: 0,
             cumulative_downloaded: 0,
             elapsed_secs: 0,
+            seeding_secs: 0,
             created_at: now_timestamp(),
             source: context.source,
             tags: Vec::new(),
@@ -547,6 +553,8 @@ impl AppState {
         );
         faker_config.initial_elapsed_secs =
             faker_config.initial_elapsed_secs.max(existing.elapsed_secs);
+        faker_config.initial_seeding_secs =
+            faker_config.initial_seeding_secs.max(existing.seeding_secs);
 
         if let Some(completion) = existing.completion_percent {
             faker_config.completion_percent = completion;

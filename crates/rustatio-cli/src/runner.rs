@@ -325,6 +325,8 @@ pub fn create_faker_config(config: &RunnerConfig) -> FakerConfig {
         initial_uploaded: config.initial_uploaded,
         initial_downloaded: config.initial_downloaded,
         initial_elapsed_secs: config.initial_elapsed_secs,
+        // Not shown by the command line
+        initial_seeding_secs: 0,
         completion_percent: config.completion,
         num_want: 50,
         randomize_rates: !config.no_randomize,

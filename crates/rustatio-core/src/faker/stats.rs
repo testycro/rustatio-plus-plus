@@ -77,6 +77,10 @@ pub struct FakerStats {
     #[serde(default)]
     pub session_time: Duration, // Seed time since the last start
     pub elapsed_time: Duration,  // Cumulative seed time (kept across stop/start and restarts)
+    /// Time run with the whole torrent, across all sessions: the time spent downloading does not
+    /// count.
+    #[serde(default)]
+    pub seeding_time: Duration,
 
     // === RATES ===
     pub current_upload_rate: f64,   // Current upload rate KB/s

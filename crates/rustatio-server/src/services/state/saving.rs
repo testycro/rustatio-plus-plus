@@ -78,6 +78,8 @@ impl AppState {
                 runtime.map_or(persisted.cumulative_downloaded, |rt| rt.downloaded);
             faker_config.initial_elapsed_secs =
                 runtime.map_or(persisted.config.initial_elapsed_secs, |rt| rt.elapsed_secs);
+            faker_config.initial_seeding_secs =
+                runtime.map_or(persisted.config.initial_seeding_secs, |rt| rt.seeding_secs);
             // The random target already drawn (and shown), not a new one at each start
             if faker_config.randomize_ratio && faker_config.stop_at_ratio.is_some() {
                 faker_config.effective_stop_at_ratio = runtime
@@ -351,6 +353,7 @@ impl AppState {
             session_ratio: stats.session_ratio,
             session_secs: stats.session_time.as_secs(),
             elapsed_secs: stats.elapsed_time.as_secs(),
+            seeding_secs: stats.seeding_time.as_secs(),
             current_upload_rate: stats.current_upload_rate,
             current_download_rate: stats.current_download_rate,
             average_upload_rate: stats.average_upload_rate,
@@ -400,6 +403,7 @@ impl AppState {
             session_ratio: runtime.session_ratio,
             session_time: Duration::from_secs(runtime.session_secs),
             elapsed_time: Duration::from_secs(runtime.elapsed_secs),
+            seeding_time: Duration::from_secs(runtime.seeding_secs),
             current_upload_rate: runtime.current_upload_rate,
             current_download_rate: runtime.current_download_rate,
             average_upload_rate: runtime.average_upload_rate,

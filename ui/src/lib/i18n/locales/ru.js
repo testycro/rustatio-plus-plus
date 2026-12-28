@@ -1614,4 +1614,6 @@ export default {
     'Также удалить файл .torrent из отслеживаемой папки',
   'It is not loaded again. Only torrents loaded from the watch folder have one.':
     'Он не будет загружен снова. Такой файл есть только у торрентов из отслеживаемой папки.',
+  'Time seeded with the whole torrent, all sessions together':
+    'Время раздачи с полным торрентом за все сеансы',
 };

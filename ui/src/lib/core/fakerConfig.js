@@ -35,6 +35,7 @@ function sameValue(a, b) {
 const NOT_SETTINGS = new Set([
   'initial_downloaded',
   'initial_elapsed_secs',
+  'initial_seeding_secs',
   'effective_stop_at_ratio',
   'num_want',
 ]);
@@ -76,6 +77,7 @@ export function buildFakerConfig(instance, clientVersions = {}, opts = {}) {
     initial_uploaded: parseInt(instance.initialUploaded ?? 0) * 1024 * 1024,
     initial_downloaded: initialDownloaded,
     initial_elapsed_secs: Math.max(0, Math.floor(Number(instance.cumulativeSeedTime) || 0)),
+    initial_seeding_secs: Math.max(0, Math.floor(Number(instance.cumulativeSeedingTime) || 0)),
     completion_percent: completionPercent,
     num_want: 50,
     randomize_rates: instance.randomizeRates ?? true,

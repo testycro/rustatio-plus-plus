@@ -1834,3 +1834,64 @@ async fn the_totals_of_a_stop_include_what_was_not_published_yet() {
     assert_eq!(totals.uploaded, 7000);
     assert_eq!(totals.state, FakerState::Stopped);
 }
+
+// === Seeding time: only the time run with the whole torrent ===
+
+#[test]
+fn the_time_spent_downloading_is_not_seeding_time() {
+    let config = FakerConfig {
+        completion_percent: 0.0,
+        download_rate: 1.0,
+        randomize_rates: false,
+        ..FakerConfig::default()
+    };
+    let mut faker = sample_faker(61, config);
+    let _plan = faker.begin_start();
+    faker.stats.state = FakerState::Running;
+    let now = faker.last_update;
+
+    // 1 KiB/s for the 1 KiB torrent: this step ends the download, it was not seeding
+    let outcome = faker.tick(now + Duration::from_secs(10));
+    assert!(outcome.completed);
+    assert_eq!(faker.stats.left, 0);
+    assert!(faker.stats.seeding_time.is_zero());
+    assert_eq!(faker.stats.elapsed_time, Duration::from_secs(10));
+
+    let _outcome = faker.tick(now + Duration::from_secs(70));
+    assert_eq!(faker.stats.seeding_time, Duration::from_mins(1));
+    assert_eq!(faker.stats.elapsed_time, Duration::from_secs(70));
+}
+
+#[test]
+fn the_seeding_time_of_earlier_sessions_goes_on() {
+    let config = FakerConfig {
+        initial_seeding_secs: 3600,
+        completion_percent: 100.0,
+        ..FakerConfig::default()
+    };
+    assert_eq!(RatioFaker::stats_from_config(&config).seeding_time, Duration::from_hours(1));
+
+    let mut faker = sample_faker(62, config);
+    assert_eq!(faker.stats.seeding_time, Duration::from_hours(1));
+    let _plan = faker.begin_start();
+    faker.stats.state = FakerState::Running;
+    let now = faker.last_update;
+    let _outcome = faker.tick(now + Duration::from_mins(2));
+
+    assert_eq!(faker.stats.seeding_time, Duration::from_mins(62));
+}
+
+#[test]
+fn a_restored_session_keeps_its_seeding_time() {
+    let mut faker =
+        sample_faker(63, FakerConfig { completion_percent: 100.0, ..FakerConfig::default() });
+    let mut stats = faker.stats_snapshot();
+    stats.state = FakerState::Running;
+    stats.elapsed_time = Duration::from_hours(5);
+    stats.seeding_time = Duration::from_hours(2);
+    faker.restore_runtime(stats);
+    let now = faker.last_update;
+    let _outcome = faker.tick(now + Duration::from_secs(30));
+
+    assert_eq!(faker.stats.seeding_time, Duration::from_hours(2) + Duration::from_secs(30));
+}

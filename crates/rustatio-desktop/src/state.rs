@@ -85,6 +85,7 @@ pub fn build_summary(id: u32, instance: &FakerInstance, stats: &FakerStats) -> I
         leechers: stats.leechers,
         left: stats.left,
         torrent_completion: stats.torrent_completion,
+        seeding_secs: stats.seeding_time.as_secs(),
         overall_progress: stats.overall_progress(&instance.config),
         source: match instance.source {
             rustatio_watch::InstanceSource::Manual => "manual",

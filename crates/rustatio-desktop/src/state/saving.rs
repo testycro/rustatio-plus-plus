@@ -17,6 +17,7 @@ impl AppState {
             let mut config = instance.config.clone();
             config.completion_percent = stats.torrent_completion;
             config.initial_elapsed_secs = stats.elapsed_time.as_secs();
+            config.initial_seeding_secs = stats.seeding_time.as_secs();
             // The random target already drawn, not a new one at each start
             if config.randomize_ratio && config.stop_at_ratio.is_some() {
                 config.effective_stop_at_ratio = stats.effective_stop_at_ratio;
@@ -73,6 +74,7 @@ impl AppState {
             let mut config = instance.config.clone();
             config.completion_percent = stats.torrent_completion;
             config.initial_elapsed_secs = stats.elapsed_time.as_secs();
+            config.initial_seeding_secs = stats.seeding_time.as_secs();
             // The random target already drawn, not a new one at each start
             if config.randomize_ratio && config.stop_at_ratio.is_some() {
                 config.effective_stop_at_ratio = stats.effective_stop_at_ratio;

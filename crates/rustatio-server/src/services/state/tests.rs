@@ -7,12 +7,14 @@ fn torrent() -> TorrentInfo {
 
 #[test]
 fn build_faker_config_keeps_existing_seed_time() {
-    let config = FakerConfig { initial_elapsed_secs: 10, ..FakerConfig::default() };
+    let config =
+        FakerConfig { initial_elapsed_secs: 10, initial_seeding_secs: 4, ..FakerConfig::default() };
     let context = InstanceBuildContext::new("seed", torrent(), config, InstanceSource::Manual);
     let mut existing = ExistingInstanceState {
         cumulative_uploaded: 0,
         cumulative_downloaded: 0,
         elapsed_secs: 3600,
+        seeding_secs: 1800,
         created_at: 0,
         source: InstanceSource::Manual,
         tags: Vec::new(),
@@ -21,10 +23,13 @@ fn build_faker_config_keeps_existing_seed_time() {
 
     let built = AppState::build_faker_config(&context, &existing);
     assert_eq!(built.initial_elapsed_secs, 3600);
+    assert_eq!(built.initial_seeding_secs, 1800);
 
     existing.elapsed_secs = 5;
+    existing.seeding_secs = 0;
     let built = AppState::build_faker_config(&context, &existing);
     assert_eq!(built.initial_elapsed_secs, 10);
+    assert_eq!(built.initial_seeding_secs, 4);
 }
 
 fn torrent_with_hash(byte: u8) -> TorrentInfo {
@@ -980,4 +985,26 @@ async fn the_default_preset_without_client_follows_the_default_client() {
     assert_eq!(config.client_version, Some(version));
     assert_eq!(config.port, 1234);
     assert_eq!(config.upload_rate, 77.0);
+}
+
+#[test]
+fn the_saved_runtime_keeps_the_seeding_time() {
+    let mut stats = rustatio_core::RatioFaker::stats_from_config(&FakerConfig::default());
+    stats.seeding_time = std::time::Duration::from_secs(7_000);
+    let runtime = AppState::runtime_from_stats(&stats);
+    assert_eq!(runtime.seeding_secs, 7_000);
+
+    let restored = AppState::stats_from_runtime(
+        &runtime,
+        FakerState::Stopped,
+        rustatio_core::PostStopAction::default(),
+    );
+    assert_eq!(restored.seeding_time.as_secs(), 7_000);
+
+    // Saved by an older version
+    let mut json = serde_json::to_value(&runtime).unwrap_or_default();
+    json.as_object_mut().map(|fields| fields.remove("seeding_secs"));
+    let old: crate::services::persistence::PersistedRuntime =
+        serde_json::from_value(json).unwrap_or_else(|_| unreachable!());
+    assert_eq!(old.seeding_secs, 0);
 }

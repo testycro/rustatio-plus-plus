@@ -213,9 +213,11 @@ pub async fn load_instance_torrent(
             let instance = entry.get_mut();
             let mut config = instance.config.clone();
             if instance.torrent.info_hash == torrent_arc.info_hash {
-                config.initial_elapsed_secs = config
-                    .initial_elapsed_secs
-                    .max(instance.faker.stats_snapshot().elapsed_time.as_secs());
+                let stats = instance.faker.stats_snapshot();
+                config.initial_elapsed_secs =
+                    config.initial_elapsed_secs.max(stats.elapsed_time.as_secs());
+                config.initial_seeding_secs =
+                    config.initial_seeding_secs.max(stats.seeding_time.as_secs());
             }
             let faker =
                 RatioFaker::new(Arc::clone(&torrent_arc), config, Some(state.http_client().await))

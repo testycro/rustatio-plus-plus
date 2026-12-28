@@ -7,6 +7,7 @@ import {
   activeInstanceId,
   instanceActions,
   getStatsSeedSeconds,
+  getStatsSeedingSeconds,
 } from '$lib/core/instanceStore.js';
 import { viewMode, gridActions } from '$lib/grid/gridStore.js';
 import { getPausedStatus, getRunningStatus, getStatusFromStats } from '$lib/core/status.js';
@@ -170,6 +171,7 @@ export function createFakerActions({ polling, getClientVersions, isServerMode, s
             session_ratio: 0.0,
             session_time: { secs: 0, nanos: 0 },
             elapsed_time: active.stats?.elapsed_time ?? { secs: 0, nanos: 0 },
+            seeding_time: active.stats?.seeding_time ?? { secs: 0, nanos: 0 },
 
             // Rates
             current_upload_rate: 0,
@@ -287,6 +289,13 @@ export function createFakerActions({ polling, getClientVersions, isServerMode, s
           updates.cumulativeSeedTime = Math.max(
             finalSeedSecs,
             getInstance(id)?.cumulativeSeedTime || 0
+          );
+        }
+        const finalSeedingSecs = getStatsSeedingSeconds(finalStats);
+        if (finalSeedingSecs !== null) {
+          updates.cumulativeSeedingTime = Math.max(
+            finalSeedingSecs,
+            getInstance(id)?.cumulativeSeedingTime || 0
           );
         }
       }

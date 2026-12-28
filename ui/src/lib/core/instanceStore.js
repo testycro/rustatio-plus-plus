@@ -22,6 +22,7 @@ import {
   serializeSessionInstances,
   shouldRetryDesktopRestore,
 } from '$lib/core/utils.js';
+import { durationSeconds } from './format.js';
 
 // Check if running in Tauri
 // Desktop app running its own instances, not controlling a remote server
@@ -37,12 +38,10 @@ function isServerMode() {
 const bytesToMB = bytes => Math.round((bytes || 0) / (1024 * 1024));
 
 // Seed time (seconds) from backend stats; a Duration is serialized as { secs, nanos }
-export const getStatsSeedSeconds = stats => {
-  const t = stats?.elapsed_time;
-  if (typeof t === 'number') return Math.floor(t);
-  if (typeof t?.secs === 'number') return t.secs;
-  return null;
-};
+export const getStatsSeedSeconds = stats => durationSeconds(stats?.elapsed_time);
+
+// Time run with the whole torrent, across all sessions
+export const getStatsSeedingSeconds = stats => durationSeconds(stats?.seeding_time);
 
 // Compute the effective (randomized) stop ratio
 export function computeEffectiveRatio(stopAtRatio, randomizeRatio, randomRatioRangePercent) {
@@ -78,6 +77,7 @@ function createDefaultInstance(id, defaults = {}) {
     cumulativeDownloaded:
       defaults.cumulativeDownloaded !== undefined ? defaults.cumulativeDownloaded : 0,
     cumulativeSeedTime: defaults.cumulativeSeedTime !== undefined ? defaults.cumulativeSeedTime : 0,
+    cumulativeSeedingTime: defaults.cumulativeSeedingTime ?? 0,
 
     // Form values
     selectedClient: defaults.selectedClient || 'qbittorrent',
@@ -267,6 +267,7 @@ function loadSessionFromStorage(config = null) {
         cumulativeUploaded: bytesToMB(inst.cumulative_uploaded),
         cumulativeDownloaded: bytesToMB(inst.cumulative_downloaded),
         cumulativeSeedTime: inst.cumulative_seed_time ?? 0,
+        cumulativeSeedingTime: inst.cumulative_seeding_time ?? 0,
         randomizeRates: inst.randomize_rates,
         randomRangePercent: inst.random_range_percent,
         updateIntervalSeconds: inst.update_interval_seconds,
@@ -352,6 +353,10 @@ function buildInstanceDefaultsFromServer(serverInst) {
     cumulativeSeedTime: Math.max(
       getStatsSeedSeconds(serverInst.stats) ?? 0,
       Math.floor(Number(config.initial_elapsed_secs) || 0)
+    ),
+    cumulativeSeedingTime: Math.max(
+      getStatsSeedingSeconds(serverInst.stats) ?? 0,
+      Math.floor(Number(config.initial_seeding_secs) || 0)
     ),
     randomizeRates: config.randomize_rates,
     randomRangePercent: config.random_range_percent,
@@ -734,6 +739,10 @@ export const instanceActions = {
       const secs = getStatsSeedSeconds(updates.stats);
       if (secs !== null && secs > (currentInst.cumulativeSeedTime || 0)) {
         updates = { ...updates, cumulativeSeedTime: secs };
+      }
+      const seeding = getStatsSeedingSeconds(updates.stats);
+      if (seeding !== null && seeding > (currentInst.cumulativeSeedingTime || 0)) {
+        updates = { ...updates, cumulativeSeedingTime: seeding };
       }
     }
 
@@ -1223,6 +1232,7 @@ export const instanceActions = {
         'cumulativeUploaded',
         'cumulativeDownloaded',
         'cumulativeSeedTime',
+        'cumulativeSeedingTime',
       ]) {
         delete settings[key];
       }
