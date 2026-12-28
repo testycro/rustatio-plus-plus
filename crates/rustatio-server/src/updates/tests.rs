@@ -1,6 +1,6 @@
 use super::release::{
-    asset_name, checksum_for, extract_binary, newer_release, stamped, verify_sha256, Deployment,
-    GithubAsset, GithubRelease,
+    asset_name, checksum_for, extract_binary, newer_release, stamped, verify_sha256,
+    verify_signature, Deployment, GithubAsset, GithubRelease, RELEASE_PUBLIC_KEY,
 };
 use super::release::{Archive, Release};
 use super::service::{InstallRefused, Phase, Setup};
@@ -56,12 +56,20 @@ fn only_newer_stable_releases_are_offered() {
     let digest = format!("sha256:{}", "AB".repeat(32));
     let release = github_release(
         "v1.3.0",
-        vec![asset(&asset_name("x86_64"), Some(&digest)), asset("SHA256SUMS", None)],
+        vec![
+            asset(&asset_name("x86_64"), Some(&digest)),
+            asset(&format!("{}.sig", asset_name("x86_64")), None),
+            asset("SHA256SUMS", None),
+        ],
     );
     let found = newer_release(&release, "1.2.9", "x86_64").unwrap();
     assert_eq!(found.version, "1.3.0");
     let archive = found.archive.unwrap();
     assert_eq!(archive.sha256.as_deref(), Some("ab".repeat(32).as_str()));
+    assert_eq!(
+        archive.signature_url,
+        "https://example.com/rustatio-server-x86_64-unknown-linux-musl.tar.gz.sig"
+    );
     assert_eq!(found.checksums_url.as_deref(), Some("https://example.com/SHA256SUMS"));
 
     assert!(newer_release(&release, "1.3.0", "x86_64").is_none());
@@ -69,6 +77,48 @@ fn only_newer_stable_releases_are_offered() {
     assert!(newer_release(&github_release("v2.0.0-beta.1", vec![]), "1.0.0", "x86_64").is_none());
     // No archive for this processor: still worth telling, not installable
     assert!(newer_release(&release, "1.0.0", "riscv64").unwrap().archive.is_none());
+}
+
+#[test]
+fn an_archive_without_signature_is_only_reported() {
+    let release = github_release("v1.3.0", vec![asset(&asset_name("x86_64"), None)]);
+    let found = newer_release(&release, "1.2.9", "x86_64").unwrap();
+    assert_eq!(found.version, "1.3.0");
+    assert!(found.archive.is_none());
+}
+
+// A test key: the archive of `fixtures` is signed with it by the Tauri signer, as the release
+// workflow signs the real archives
+const TEST_KEY: &str = include_str!("fixtures/test-key.pub");
+const SIGNED: &[u8] = include_bytes!("fixtures/signed-update.tar.gz");
+const SIGNATURE: &[u8] = include_bytes!("fixtures/signed-update.tar.gz.sig");
+
+#[test]
+fn a_signed_archive_is_accepted() {
+    assert!(verify_signature(SIGNED, SIGNATURE, TEST_KEY).is_ok());
+}
+
+#[test]
+fn a_changed_archive_or_another_key_is_refused() {
+    let mut changed = SIGNED.to_vec();
+    changed[40] ^= 1;
+    assert!(verify_signature(&changed, SIGNATURE, TEST_KEY).unwrap_err().contains("not signed"));
+    assert!(verify_signature(SIGNED, SIGNATURE, RELEASE_PUBLIC_KEY)
+        .unwrap_err()
+        .contains("not signed"));
+    assert!(verify_signature(SIGNED, b"not a signature", TEST_KEY)
+        .unwrap_err()
+        .contains("cannot be read"));
+}
+
+#[test]
+fn the_releases_are_checked_with_the_key_of_the_desktop_updates() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../rustatio-desktop/tauri.conf.json");
+    // Builds of the server alone (Docker) have no desktop app beside them
+    let Ok(text) = std::fs::read_to_string(path) else { return };
+    let config: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(config["plugins"]["updater"]["pubkey"].as_str(), Some(RELEASE_PUBLIC_KEY));
 }
 
 #[test]
@@ -150,6 +200,7 @@ fn found(version: &str) -> Release {
             name: asset_name("x86_64"),
             url: "https://example.com/archive.tar.gz".to_string(),
             sha256: Some("0".repeat(64)),
+            signature_url: "https://example.com/archive.tar.gz.sig".to_string(),
         }),
         checksums_url: None,
     }
@@ -221,6 +272,9 @@ fn release_json(tag: &str) -> String {
             "name": asset_name(std::env::consts::ARCH),
             "browser_download_url": "https://example.com/archive.tar.gz",
             "digest": format!("sha256:{}", "a".repeat(64))
+        }, {
+            "name": format!("{}.sig", asset_name(std::env::consts::ARCH)),
+            "browser_download_url": "https://example.com/archive.tar.gz.sig"
         }]
     })
     .to_string()
@@ -277,4 +331,69 @@ fn the_new_binary_waits_next_to_the_executable() {
     assert_eq!(staged, std::path::Path::new("/opt/rustatio/.rustatio-server.update"));
     let other = super::binary::staged_path(std::path::Path::new("/opt/rustatio/server-2"));
     assert_eq!(other, std::path::Path::new("/opt/rustatio/.server-2.update"));
+}
+
+/// Serves the signed test archive and `signature` at /archive.tar.gz and /archive.tar.gz.sig.
+async fn archive_server(signature: &'static [u8]) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let mut request = [0u8; 4096];
+            let read = socket.read(&mut request).await.unwrap_or(0);
+            let line = String::from_utf8_lossy(&request[..read]).to_string();
+            let body =
+                if line.starts_with("GET /archive.tar.gz.sig ") { signature } else { SIGNED };
+            let head = format!(
+                "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = socket.write_all(head.as_bytes()).await;
+            let _ = socket.write_all(body).await;
+        }
+    });
+    format!("http://{address}")
+}
+
+async fn install_signed(signature: &'static [u8]) -> (tempfile::TempDir, Result<(), String>) {
+    let dir = tempfile::tempdir().unwrap();
+    let executable = dir.path().join("rustatio-server");
+    std::fs::write(&executable, b"old").unwrap();
+    let base = archive_server(signature).await;
+    let mut setup = Setup::test(Deployment::Standalone, true);
+    setup.executable = Some(executable);
+    setup.public_key = Some(TEST_KEY.to_string());
+    let service = UpdateService::for_tests(setup, dir.path());
+    service
+        .set_latest_for_tests(Release {
+            version: "9.0.0".to_string(),
+            notes_url: String::new(),
+            archive: Some(Archive {
+                name: asset_name(std::env::consts::ARCH),
+                url: format!("{base}/archive.tar.gz"),
+                sha256: Some(hex::encode(Sha256::digest(SIGNED))),
+                signature_url: format!("{base}/archive.tar.gz.sig"),
+            }),
+            checksums_url: None,
+        })
+        .await;
+    let release = service.begin_install("9.0.0").await.unwrap();
+    let result = service.finish_install(release).await;
+    (dir, result)
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_signed_release_is_installed() {
+    let (dir, result) = install_signed(SIGNATURE).await;
+    assert_eq!(result, Ok(()));
+    assert!(dir.path().join(".rustatio-server.update").exists());
+}
+
+#[tokio::test]
+async fn a_release_with_a_wrong_signature_is_not_installed() {
+    let (dir, result) = install_signed(include_bytes!("fixtures/test-key.pub")).await;
+    assert!(result.unwrap_err().contains("signature"));
+    assert!(!dir.path().join(".rustatio-server.update").exists(), "nothing was staged");
 }

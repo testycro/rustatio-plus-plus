@@ -54,6 +54,9 @@ flate2 = "1"
 semver = "1"
 sha2 = "0.10"
 tar = "0.4"
+# Signature of the releases (the minisign key of the desktop updates)
+base64 = "0.22"
+minisign-verify = "0.3"
 
 [dev-dependencies]
 tempfile = "=3.27.0"

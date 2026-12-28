@@ -118,6 +118,8 @@ pub struct Setup {
     pub self_update: bool,
     pub releases_api: Option<String>,
     pub http: Option<reqwest::Client>,
+    /// Key the archives must be signed with (default: the key of the releases)
+    pub public_key: Option<String>,
 }
 
 #[cfg(test)]
@@ -129,6 +131,7 @@ impl Setup {
             self_update,
             releases_api: None,
             http: reqwest::Client::builder().build().ok(),
+            public_key: None,
         }
     }
 }
@@ -140,6 +143,7 @@ struct Inner {
     settings_path: PathBuf,
     releases_api: String,
     http: Option<reqwest::Client>,
+    public_key: String,
     state: Mutex<State>,
     wake: Notify,
     restart: Notify,
@@ -149,6 +153,19 @@ struct Inner {
 #[derive(Clone)]
 pub struct UpdateService {
     inner: Arc<Inner>,
+}
+
+/// Builds made for development may check the archives with a test key
+/// (`RUSTATIO_TEST_UPDATE_PUBLIC_KEY`): never a release, which only trusts its own key.
+fn test_public_key() -> Option<String> {
+    #[cfg(debug_assertions)]
+    {
+        std::env::var("RUSTATIO_TEST_UPDATE_PUBLIC_KEY").ok().filter(|key| !key.trim().is_empty())
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        None
+    }
 }
 
 fn now() -> u64 {
@@ -179,13 +196,20 @@ impl UpdateService {
             .build()
             .ok();
         Self::with(
-            Setup { deployment, executable, self_update, releases_api: custom, http },
+            Setup {
+                deployment,
+                executable,
+                self_update,
+                releases_api: custom,
+                http,
+                public_key: test_public_key(),
+            },
             data_dir,
         )
     }
 
     fn with(setup: Setup, data_dir: &Path) -> Self {
-        let Setup { deployment, executable, self_update, releases_api, http } = setup;
+        let Setup { deployment, executable, self_update, releases_api, http, public_key } = setup;
         let settings_path = data_dir.join(SETTINGS_FILE);
         let mut mode = read_settings(&settings_path).mode;
         if !self_update && matches!(mode, Some(UpdateMode::Auto | UpdateMode::Ask)) {
@@ -200,6 +224,7 @@ impl UpdateService {
                 settings_path,
                 releases_api: releases_api.unwrap_or_else(|| LATEST_RELEASE_API.to_string()),
                 http,
+                public_key: public_key.unwrap_or_else(|| release::RELEASE_PUBLIC_KEY.to_string()),
                 state: Mutex::new(State {
                     mode,
                     phase: Phase::Idle,
@@ -443,9 +468,13 @@ impl UpdateService {
                 .ok_or_else(|| format!("SHA256SUMS has no line for {}", archive.name))?
         };
 
+        let signature = self.download(&archive.signature_url).await?;
         let bytes = self.download(&archive.url).await?;
         self.inner.state.lock().await.phase = Phase::Verifying;
         release::verify_sha256(&bytes, &expected)?;
+        // The checksum comes from the same place as the archive: only the signature tells that
+        // the archive was made by the release workflow
+        release::verify_signature(&bytes, &signature, &self.inner.public_key)?;
         // Tens of megabytes to unpack and write: off the threads that answer requests
         let target = executable.clone();
         let staged = tokio::task::spawn_blocking(move || {

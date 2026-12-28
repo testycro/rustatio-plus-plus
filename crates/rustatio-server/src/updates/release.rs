@@ -61,6 +61,11 @@ pub fn stamped(version: &str) -> bool {
     version != "0.1.0" && Version::parse(version).is_ok_and(|v| v.pre.is_empty())
 }
 
+/// Public key the archives of the releases are signed with: the minisign key the desktop app
+/// checks its own updates with (`plugins.updater.pubkey` of its `tauri.conf.json`), in the same
+/// form (base64 of the key file).
+pub const RELEASE_PUBLIC_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDExQzQxRTM3NjlEMDkxMTYKUldRV2tkQnBOeDdFRWNrKzVPVVJ6a3pBSjZmdVVsQTVMQ21SOTY2aW0rTU9GcmpjNDdnMnMwMmEK";
+
 /// Name of the archive of the standalone binary for this processor.
 pub fn asset_name(arch: &str) -> String {
     format!("rustatio-server-{arch}-unknown-linux-musl.tar.gz")
@@ -95,11 +100,14 @@ pub struct Release {
     pub checksums_url: Option<String>,
 }
 
+/// The archive of the binary, with its signature: a release without one is only reported.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Archive {
     pub name: String,
     pub url: String,
     pub sha256: Option<String>,
+    /// Its minisign signature, as the Tauri signer writes it (`<archive>.sig`)
+    pub signature_url: String,
 }
 
 fn sha256_hex(value: &str) -> Option<String> {
@@ -118,11 +126,20 @@ pub fn newer_release(release: &GithubRelease, current: &str, arch: &str) -> Opti
     }
 
     let name = asset_name(arch);
-    let archive = release.assets.iter().find(|asset| asset.name == name).map(|asset| Archive {
-        name: asset.name.clone(),
-        url: asset.browser_download_url.clone(),
-        sha256: asset.digest.as_deref().and_then(sha256_hex),
-    });
+    let signature = format!("{name}.sig");
+    let signature_url = release
+        .assets
+        .iter()
+        .find(|asset| asset.name == signature)
+        .map(|asset| &asset.browser_download_url);
+    let archive = release.assets.iter().find(|asset| asset.name == name).zip(signature_url).map(
+        |(asset, signature_url)| Archive {
+            name: asset.name.clone(),
+            url: asset.browser_download_url.clone(),
+            sha256: asset.digest.as_deref().and_then(sha256_hex),
+            signature_url: signature_url.clone(),
+        },
+    );
     let checksums_url = release
         .assets
         .iter()
@@ -153,6 +170,27 @@ pub fn verify_sha256(bytes: &[u8], expected: &str) -> Result<(), String> {
     } else {
         Err(format!("The archive does not match its checksum (expected {expected}, got {actual})"))
     }
+}
+
+/// Checks that `signature` (a `.sig` file of the Tauri signer: base64 of a minisign signature)
+/// signs `bytes` with `public_key` (base64 of a minisign public key file).
+pub fn verify_signature(bytes: &[u8], signature: &[u8], public_key: &str) -> Result<(), String> {
+    use base64::Engine;
+    let decode = |text: &[u8]| {
+        base64::engine::general_purpose::STANDARD
+            .decode(text.trim_ascii())
+            .ok()
+            .and_then(|decoded| String::from_utf8(decoded).ok())
+    };
+    let key = decode(public_key.as_bytes())
+        .and_then(|text| minisign_verify::PublicKey::decode(&text).ok())
+        .ok_or_else(|| "The public key of the releases cannot be read".to_string())?;
+    let signature = decode(signature)
+        .and_then(|text| minisign_verify::Signature::decode(&text).ok())
+        .ok_or_else(|| "The signature of the archive cannot be read".to_string())?;
+    key.verify(bytes, &signature, true).map_err(|_| {
+        "The archive is not signed with the key of the releases: it was not installed".to_string()
+    })
 }
 
 /// The `rustatio-server` executable inside the release archive.

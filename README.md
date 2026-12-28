@@ -299,6 +299,14 @@ PORT=8080 DATA_DIR=./data ./rustatio-server
 
 The server needs a writable data directory (`DATA_DIR`, `/data` by default). It reads the same variables as the Docker image (see the table below), for example `WATCH_DIR` for a watch folder (`/torrents` by default, used if it exists), `AUTH_TOKEN` or `DAEMON_ENABLED`. `./rustatio-server --version` shows the installed version and `--help` the main variables. It can update itself (see [Updates](#updates)). For VPN routing, use the Docker setup below.
 
+Each archive is also signed (`.sig`, the minisign signature written by the Tauri signer, with the key of the desktop updates). To check it by hand with [minisign](https://jedisct1.github.io/minisign/):
+
+```bash
+curl -fL -O "https://github.com/testycro/rustatio-plus-plus/releases/latest/download/$archive.sig"
+base64 -d "$archive.sig" > "$archive.minisig"
+minisign -V -P RWQWkdBpNx7EEck+5OURzkzAJ6fuUlA5LCmR966im+MOFrjc47g2s02a -m "$archive" -x "$archive.minisig"
+```
+
 ### Docker (Self-Hosted)
 
 Run Rustatio++ on a server, NAS, or any Docker-enabled system and access the web UI from any device on your network.
@@ -460,7 +468,7 @@ At launch, then every 12 hours while it stays open, Rustatio++ looks for updates
 | Off | No check at all |
 
 - **Desktop app**: installed editions update with the built-in updater (signed packages). `.deb` and `.rpm` packages are downloaded for your package manager instead, so Automatic acts like Ask there. The portable edition only offers Notify only and Off: extract the new ZIP over its folder.
-- **Standalone server**: it checks the latest release itself (at startup, then every 12 hours), downloads the archive for its processor, checks its SHA-256 against the release and runs the new binary with `--version`. It then saves the state, stops the instances, moves the new binary over the old one and starts it with the same process ID, arguments and environment (systemd and other supervisors see no exit). The folder of the binary must be writable by the user running the server; otherwise only Notify only and Off are offered. The mode applies to everyone using the server and is kept in `DATA_DIR/app-updates.json`. `UPDATE_RELEASES_URL` points the check to another copy of the latest release (GitHub API format), such as a mirror.
+- **Standalone server**: it checks the latest release itself (at startup, then every 12 hours), downloads the archive for its processor, checks its SHA-256 against the release and its signature against the key built into the server (the key of the desktop updates), then runs the new binary with `--version`. An archive without a valid signature is never installed, and a release without signature is only notified. It then saves the state, stops the instances, moves the new binary over the old one and starts it with the same process ID, arguments and environment (systemd and other supervisors see no exit). The folder of the binary must be writable by the user running the server; otherwise only Notify only and Off are offered. The mode applies to everyone using the server and is kept in `DATA_DIR/app-updates.json`. `UPDATE_RELEASES_URL` points the check to another copy of the latest release (GitHub API format), such as a mirror: its archives must carry the signatures of the releases.
 - **Docker**: the server only tells that a release is out (Notify only or Off): update with `docker compose pull`, then `docker compose up -d`. The image sets `RUSTATIO_CONTAINER=1` so the server never replaces its own binary.
 - **Clients**: the new versions found in the latest `clients.default.json` of the repository (the file `auto-update-clients.yml` updates) and in the app itself. **Update clients** adds them to the saved clients; instances keep their version, and a client whose default was its newest version moves to the new one. In server mode the server downloads the file, so the clients of everyone using that server change. The web version (GitHub Pages) always ships the clients of its build.
 

@@ -10,6 +10,8 @@ exclude =
     "flatpak",
     "torrents",
     "nyaa_torrents",
+    // Signed test files: they must stay byte for byte as the signer wrote them
+    "crates/rustatio-server/src/updates/fixtures",
     ".opencode",
     "**/*.py",
   )

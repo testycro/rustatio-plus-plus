@@ -265,7 +265,7 @@ jobs:
       - name: Install musl toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends musl-tools file clang
+          sudo apt-get install -y --no-install-recommends musl-tools file clang minisign
 
       - name: Install mise
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5
@@ -355,13 +355,28 @@ jobs:
           cp LICENSE dist/pkg/LICENSE
           tar -czf "$ARCHIVE" -C dist/pkg rustatio-server LICENSE
 
+      # Signed like the desktop updates (same key, same Tauri signer): the server checks this
+      # signature before it replaces itself. Keep the CLI version in step with the tauri crate.
+      - name: Sign server package
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
+        run: npx --yes @tauri-apps/cli@2.13.1 signer sign "$ARCHIVE"
+
+      # A signature the servers would refuse (another key) must never reach a release
+      - name: Check the signature
+        run: |
+          key=$(jq -r .plugins.updater.pubkey crates/rustatio-desktop/tauri.conf.json | base64 -d | tail -n 1)
+          base64 -d "$ARCHIVE.sig" > "$RUNNER_TEMP/server.minisig"
+          minisign -V -P "$key" -m "$ARCHIVE" -x "$RUNNER_TEMP/server.minisig"
+
       - name: Upload server package to release
         env:
           GH_TOKEN: ${{ secrets.G_TOKEN }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.prepare-release.outputs.tag }}
         run: |
-          gh release upload "$TAG" "$ARCHIVE" --clobber
+          gh release upload "$TAG" "$ARCHIVE" "$ARCHIVE.sig" --clobber
 
   build-docker:
     name: Build Docker Image (${{ matrix.platform }})
