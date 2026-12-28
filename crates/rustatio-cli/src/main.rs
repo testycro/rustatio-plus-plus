@@ -109,20 +109,12 @@ async fn main() -> Result<()> {
                 },
             );
 
-            // Apply config defaults where CLI args use defaults
-            let effective_upload_rate = if upload_rate == 50.0 {
-                app_config.faker.default_upload_rate
-            } else {
-                upload_rate
-            };
-
-            let effective_download_rate = if download_rate == 100.0 {
-                app_config.faker.default_download_rate
-            } else {
-                download_rate
-            };
-
-            let effective_port = if port == 6881 { app_config.client.default_port } else { port };
+            // The config file only fills what the command line leaves out: a value given
+            // explicitly wins, even when it equals the built-in default
+            let effective_upload_rate = upload_rate.unwrap_or(app_config.faker.default_upload_rate);
+            let effective_download_rate =
+                download_rate.unwrap_or(app_config.faker.default_download_rate);
+            let effective_port = port.unwrap_or(app_config.client.default_port);
 
             let config = RunnerConfig {
                 torrent_path: torrent,
