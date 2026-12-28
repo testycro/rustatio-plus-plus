@@ -7,6 +7,13 @@ set -e
 PUID=${PUID:-1000}
 PGID=${PGID:-1000}
 
+# Give to rustatio the files of $1 that belong to someone else. A recursive chown of everything
+# made OverlayFS copy each file of the image up to the container layer, and went through the
+# whole data folder, at every start. -h changes a link itself, never what it points to.
+fix_ownership() {
+    find "$1" \( ! -uid "$PUID" -o ! -gid "$PGID" \) -exec chown -h rustatio:rustatio {} +
+}
+
 # Only modify user/group if running as root
 if [ "$(id -u)" = "0" ]; then
     # Update rustatio group GID if different
@@ -20,7 +27,8 @@ if [ "$(id -u)" = "0" ]; then
     fi
 
     # Ensure ownership of app directories
-    chown -R rustatio:rustatio /app "$DATA_DIR"
+    fix_ownership /app
+    fix_ownership "${DATA_DIR:-/data}"
 
     # Check watch directory permissions if it exists (mounted volume)
     if [ -d "$WATCH_DIR" ]; then

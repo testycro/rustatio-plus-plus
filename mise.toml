@@ -165,6 +165,8 @@ run = [
     "hk check --all --skip-step cargo-clippy --skip-step tauri-clippy",
     "echo '🧪 Running UI JavaScript tests...'",
     "mise run --skip-deps ui:test",
+    "echo '🧪 Testing the Docker entrypoint...'",
+    "bash scripts/test-entrypoint.sh",
     "echo '✅ Lint checks passed!'"
 ]
 
