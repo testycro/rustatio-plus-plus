@@ -3,6 +3,7 @@
   // `source` is the rules text it starts from; `onchange({ text, issues })` reports the rules
   // the graph stands for after every change.
   import { setContext, untrack } from 'svelte';
+  import Dropdown from '$lib/components/ui/Dropdown.svelte';
   import { SvelteFlow, Background, Controls, MiniMap, useSvelteFlow } from '@xyflow/svelte';
   import {
     Copy,
@@ -470,7 +471,7 @@
           {#if data.kind !== 'cond'}
             <label class="mb-2 block text-xs">
               {t('wf_group_kind')}
-              <select
+              <Dropdown
                 class="{field} mt-1 w-full"
                 value={data.kind}
                 onchange={e => {
@@ -480,7 +481,7 @@
               >
                 <option value="and">{t('wf_and')}</option>
                 <option value="or">{t('wf_or')}</option>
-              </select>
+              </Dropdown>
             </label>
             <div class="{label} mb-1">{t('wf_items')}</div>
           {/if}
@@ -492,7 +493,7 @@
             {/if}
             <div class="space-y-1 border border-border p-1.5">
               <div class="flex items-center gap-1">
-                <select
+                <Dropdown
                   class="{field} min-w-0 flex-1"
                   aria-label={t('wf_field')}
                   value={atom.field}
@@ -504,7 +505,7 @@
                   {#each withCurrent(fields, atom.field) as name (name)}
                     <option value={name}>{name}</option>
                   {/each}
-                </select>
+                </Dropdown>
                 {#if data.kind !== 'cond'}
                   <button
                     type="button"
@@ -522,7 +523,7 @@
                 {/if}
               </div>
               <div class="flex items-center gap-1">
-                <select
+                <Dropdown
                   class={field}
                   aria-label={t('wf_op')}
                   value={atom.op}
@@ -534,7 +535,7 @@
                   {#each withCurrent(operators, atom.op) as op (op)}
                     <option value={op}>{op}</option>
                   {/each}
-                </select>
+                </Dropdown>
                 <input
                   type="text"
                   class="{field} min-w-0 flex-1"
@@ -575,7 +576,7 @@
         {:else if data.kind === 'action'}
           <label class="mb-2 block text-xs">
             {t('wf_action')}
-            <select
+            <Dropdown
               class="{field} dm-tone dm-act-{data.action} mt-1 w-full font-semibold uppercase"
               value={data.action}
               onchange={e => {
@@ -587,13 +588,13 @@
               {#each withCurrent(ACTIONS, data.action) as action (action)}
                 <option value={action}>{action}</option>
               {/each}
-            </select>
+            </Dropdown>
           </label>
           {#if isSimpleAction(data.action)}
             <p class="text-xs italic text-muted-foreground">{t('no_params')}</p>
           {:else if data.action === 'update'}
             <div class="space-y-1">
-              <select
+              <Dropdown
                 class="{field} w-full"
                 value={data.conf}
                 onchange={e => {
@@ -604,7 +605,7 @@
                 {#each withCurrent(CONFIG_KEYS, data.conf) as key (key)}
                   <option value={key}>{key}</option>
                 {/each}
-              </select>
+              </Dropdown>
               <input
                 type="text"
                 list="daemon-default-config-list"

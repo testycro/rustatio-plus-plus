@@ -1,5 +1,6 @@
 <script>
   import { onMount, tick } from 'svelte';
+  import Dropdown from '$lib/components/ui/Dropdown.svelte';
   import { daemonJson, daemonRequest } from '$lib/daemon/daemonApi.js';
   import { notify, ask } from '$lib/daemon/feedback.svelte.js';
   import { t } from '$lib/daemon/i18n.svelte.js';
@@ -89,7 +90,7 @@
       <button class={btn} onclick={fetchLogs}>{t('btn_refresh')}</button>
       <label class="flex items-center gap-1 text-xs text-muted-foreground">
         {t('lbl_lines')}
-        <select
+        <Dropdown
           value={lines}
           onchange={e => {
             lines = Number(e.currentTarget.value);
@@ -100,7 +101,7 @@
           {#each [50, 100, 200, 500, 1000] as n (n)}
             <option value={n}>{n}</option>
           {/each}
-        </select>
+        </Dropdown>
       </label>
     </div>
   {/snippet}

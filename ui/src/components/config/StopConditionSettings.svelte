@@ -1,5 +1,6 @@
 <script>
   import { t } from '$lib/i18n/index.js';
+  import Dropdown from '$lib/components/ui/Dropdown.svelte';
   import Checkbox from '$lib/components/ui/checkbox.svelte';
   import Input from '$lib/components/ui/input.svelte';
   import ArchiveFields from '../common/ArchiveFields.svelte';
@@ -335,7 +336,7 @@
       <Label for="post-stop-action" class="flex-1 text-[0.6875rem] font-medium">
         {t('When conditions are met')}
       </Label>
-      <select
+      <Dropdown
         id="post-stop-action"
         bind:value={postStopAction}
         {disabled}
@@ -345,7 +346,7 @@
         <option value="idle">{t('Continue (idle)')}</option>
         <option value="stop_seeding">{t('Stop')}</option>
         <option value="delete_instance">{t('Delete instance')}</option>
-      </select>
+      </Dropdown>
     </div>
     {#if postStopAction === 'delete_instance'}
       <ArchiveFields
@@ -380,7 +381,7 @@
     >
       {t('On tracker error')}
     </Label>
-    <select
+    <Dropdown
       id="tracker-error-action"
       bind:value={trackerErrorAction}
       {disabled}
@@ -389,6 +390,6 @@
     >
       <option value="retry">{t('Keep running, retry every 30s')}</option>
       <option value="stop">{t('Stop')}</option>
-    </select>
+    </Dropdown>
   </div>
 </div>

@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte';
+  import Dropdown from '$lib/components/ui/Dropdown.svelte';
   import { Plus, Trash2, X } from '@lucide/svelte';
   import { cn } from '$lib/core/utils.js';
   import { daemonJson, daemonRequest } from '$lib/daemon/daemonApi.js';
@@ -239,12 +240,12 @@
                       {#if index > 0}
                         <span class="dm-op wf-tone-and px-1 text-xs">AND</span>
                       {/if}
-                      <select bind:value={condition.field} class="{field} min-w-[8.5rem] flex-1">
+                      <Dropdown bind:value={condition.field} class="{field} min-w-[8.5rem] flex-1">
                         {#each withCurrent(WATCH_FIELDS, condition.field) as name (name)}
                           <option value={name}>{name}</option>
                         {/each}
-                      </select>
-                      <select
+                      </Dropdown>
+                      <Dropdown
                         bind:value={condition.op}
                         class="{field} dm-op {rule.conditions.length > 1
                           ? 'wf-tone-and'
@@ -253,7 +254,7 @@
                         {#each withCurrent(WATCH_OPERATORS, condition.op) as op (op)}
                           <option value={op}>{op === '~' ? t('wr_contains') : op}</option>
                         {/each}
-                      </select>
+                      </Dropdown>
                       <!-- The value and its delete button wrap together -->
                       <div class="flex min-w-[10rem] flex-1 items-center gap-1">
                         <input
@@ -308,14 +309,14 @@
               <div class="flex min-w-[16rem] flex-[1.5] flex-col gap-1">
                 <span class={blockTitle}>{t('rule_act')}</span>
                 <div class="flex flex-wrap items-center gap-1">
-                  <select
+                  <Dropdown
                     bind:value={rule.action}
                     class="{field} dm-tone dm-act-{rule.action} font-semibold uppercase"
                   >
                     {#each withCurrent(WATCH_ACTIONS, rule.action) as action (action)}
                       <option value={action}>{action}</option>
                     {/each}
-                  </select>
+                  </Dropdown>
                   <input
                     type="text"
                     bind:value={rule.tags}

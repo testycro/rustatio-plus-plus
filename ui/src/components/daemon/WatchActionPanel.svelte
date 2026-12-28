@@ -1,6 +1,7 @@
 <script>
   // Properties of a watcher action block: what to do, and the settings of that rule.
   import { t } from '$lib/daemon/i18n.svelte.js';
+  import Dropdown from '$lib/components/ui/Dropdown.svelte';
   import { withCurrent } from '$lib/daemon/rules.js';
   import { WATCH_ACTIONS } from '$lib/daemon/watchRules.js';
   import { field } from '$lib/daemon/ui.js';
@@ -26,7 +27,7 @@
 
 <label class="mb-2 block text-xs">
   {t('wf_action')}
-  <select
+  <Dropdown
     class="{field} dm-tone dm-act-{data.action} mt-1 w-full font-semibold uppercase"
     value={data.action}
     onchange={e => {
@@ -37,7 +38,7 @@
     {#each withCurrent(WATCH_ACTIONS, data.action) as action (action)}
       <option value={action}>{action}</option>
     {/each}
-  </select>
+  </Dropdown>
 </label>
 
 <label class="mb-2 block text-xs">

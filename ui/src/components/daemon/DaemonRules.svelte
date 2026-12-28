@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte';
+  import Dropdown from '$lib/components/ui/Dropdown.svelte';
   import { ArrowRight, Plus, Trash2, X } from '@lucide/svelte';
   import { cn } from '$lib/core/utils.js';
   import { daemonJson, daemonRequest } from '$lib/daemon/daemonApi.js';
@@ -230,7 +231,7 @@
                 {#each rule.conditions as condition, index (condition.id)}
                   <div class="flex flex-wrap items-center gap-1">
                     {#if index > 0}
-                      <select
+                      <Dropdown
                         bind:value={condition.logOp}
                         class="{field} dm-op {rule.conditions.length > 1
                           ? 'wf-tone-and'
@@ -239,15 +240,15 @@
                         {#each LOGICAL_OPS as op (op)}
                           <option value={op}>{op}</option>
                         {/each}
-                      </select>
+                      </Dropdown>
                     {/if}
-                    <select bind:value={condition.field} class="{field} min-w-0 flex-1">
+                    <Dropdown bind:value={condition.field} class="{field} min-w-0 flex-1">
                       {#each withCurrent(FIELDS, condition.field) as name (name)}
                         <option value={name}>{name}</option>
                       {/each}
-                    </select>
+                    </Dropdown>
                     {#if !isFreeCondition(condition)}
-                      <select
+                      <Dropdown
                         bind:value={condition.op}
                         class="{field} dm-op {rule.conditions.length > 1
                           ? 'wf-tone-and'
@@ -256,7 +257,7 @@
                         {#each OPERATORS as op (op)}
                           <option value={op}>{op}</option>
                         {/each}
-                      </select>
+                      </Dropdown>
                       <input
                         type="text"
                         bind:value={condition.val}
@@ -284,14 +285,14 @@
               <!-- 2. Action -->
               <div class="flex min-w-[9rem] flex-col gap-1">
                 <span class={blockTitle}>{t('rule_act')}</span>
-                <select
+                <Dropdown
                   bind:value={rule.action}
                   class="{field} dm-tone dm-act-{rule.action} font-semibold uppercase"
                 >
                   {#each withCurrent(ACTIONS, rule.action) as action (action)}
                     <option value={action}>{action}</option>
                   {/each}
-                </select>
+                </Dropdown>
               </div>
 
               <ArrowRight
@@ -309,11 +310,11 @@
                   <span class="text-xs italic text-muted-foreground">{t('no_params')}</span>
                 {:else if rule.action === 'update'}
                   <div class="flex items-center gap-1.5">
-                    <select bind:value={rule.conf} class="{field} min-w-0 flex-1">
+                    <Dropdown bind:value={rule.conf} class="{field} min-w-0 flex-1">
                       {#each withCurrent(CONFIG_KEYS, rule.conf) as key (key)}
                         <option value={key}>{key}</option>
                       {/each}
-                    </select>
+                    </Dropdown>
                     <span class="font-bold text-muted-foreground">=</span>
                     <input
                       type="text"

@@ -1,5 +1,6 @@
 <script>
   import { t } from '$lib/i18n/index.js';
+  import Dropdown from '$lib/components/ui/Dropdown.svelte';
   import { untrack } from 'svelte';
   import { X } from '@lucide/svelte';
   import ArchiveFields from '../common/ArchiveFields.svelte';
@@ -150,7 +151,7 @@
       <div class="grid grid-cols-2 gap-2">
         <div>
           <label for="edit-preset-client" class={labelClass}>{t('Client')}</label>
-          <select
+          <Dropdown
             id="edit-preset-client"
             bind:value={draft.settings.selectedClient}
             onchange={handleClientChange}
@@ -164,11 +165,11 @@
             {#each clientOptions as definition (definition.id)}
               <option value={definition.id}>{definition.name || definition.id}</option>
             {/each}
-          </select>
+          </Dropdown>
         </div>
         <div>
           <label for="edit-preset-version" class={labelClass}>{t('Version')}</label>
-          <select
+          <Dropdown
             id="edit-preset-version"
             bind:value={draft.settings.selectedClientVersion}
             disabled={usesDefaultClient || draft.settings.useLatestClientVersion}
@@ -177,7 +178,7 @@
             {#each versionOptions as version (version)}
               <option value={version}>{version}</option>
             {/each}
-          </select>
+          </Dropdown>
         </div>
         <div>
           <label for="edit-preset-port" class={labelClass}>{PORT_FIELD.label}</label>
@@ -257,7 +258,7 @@
               {:else if field.type === 'select'}
                 <div class="col-span-2">
                   <label for="edit-preset-{field.key}" class={labelClass}>{field.label}</label>
-                  <select
+                  <Dropdown
                     id="edit-preset-{field.key}"
                     bind:value={draft.settings[field.key]}
                     class={inputClass}
@@ -265,7 +266,7 @@
                     {#each field.options as option (option.value)}
                       <option value={option.value}>{option.label}</option>
                     {/each}
-                  </select>
+                  </Dropdown>
                 </div>
               {:else}
                 <div>

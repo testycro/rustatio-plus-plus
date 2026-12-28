@@ -1,5 +1,6 @@
 <script>
   import { t, LANGUAGES, getLanguagePreference, setLanguage } from '$lib/i18n/index.js';
+  import Dropdown from '$lib/components/ui/Dropdown.svelte';
   import { api } from '$lib/api.js';
   import {
     THEMES,
@@ -84,7 +85,7 @@
       <label for="logLevel" class="min-w-[3.75rem] text-[0.6875rem] text-muted-foreground">
         {t('Level')}
       </label>
-      <select
+      <Dropdown
         id="logLevel"
         value={logLevel}
         onchange={e => saveLogLevel(e.target.value)}
@@ -95,7 +96,7 @@
         <option value="info">{t('Info')}</option>
         <option value="debug">{t('Debug')}</option>
         <option value="trace">{t('Trace')}</option>
-      </select>
+      </Dropdown>
     </div>
     <div class="mt-3 text-xs text-muted-foreground space-y-1">
       <p><strong>{t('Error:')}</strong> {t('Only critical errors')}</p>
@@ -129,7 +130,7 @@
         <label for="closeBehavior" class="min-w-[3.75rem] text-[0.6875rem] text-muted-foreground">
           {t('On Close')}
         </label>
-        <select
+        <Dropdown
           id="closeBehavior"
           value={closeBehavior}
           onchange={e => saveCloseBehavior(e.target.value)}
@@ -138,7 +139,7 @@
           <option value="prompt">{t('Ask every time')}</option>
           <option value="tray">{t('Minimize to tray')}</option>
           <option value="quit">{t('Quit application')}</option>
-        </select>
+        </Dropdown>
       </div>
       <div class="mt-3 text-xs text-muted-foreground space-y-1">
         <p><strong>{t('Ask every time:')}</strong> {t('Show a prompt to choose action')}</p>
@@ -168,7 +169,7 @@
       <label for="languageSelect" class="min-w-[3.75rem] text-[0.6875rem] text-muted-foreground">
         {t('Language')}
       </label>
-      <select
+      <Dropdown
         id="languageSelect"
         value={getLanguagePreference()}
         onchange={e => setLanguage(e.target.value)}
@@ -178,7 +179,7 @@
         {#each LANGUAGES as language (language.code)}
           <option value={language.code}>{language.name}</option>
         {/each}
-      </select>
+      </Dropdown>
     </div>
   </div>
 

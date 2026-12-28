@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte';
+  import Dropdown from '$lib/components/ui/Dropdown.svelte';
   import { getRunMode } from '$lib/api.js';
   import { Eye, EyeOff, Lock } from '@lucide/svelte';
   import { cn } from '$lib/core/utils.js';
@@ -206,21 +207,21 @@
               </button>
             </span>
           {:else if kind === 'level'}
-            <select bind:value={values[key]} disabled={locked} class={select}>
+            <Dropdown bind:value={values[key]} disabled={locked} class={select}>
               {#each LOG_LEVELS as level (level)}
                 <option value={level}>{level || t('default_level')}</option>
               {/each}
-            </select>
+            </Dropdown>
           {:else if kind === 'binary'}
-            <select bind:value={values[key]} disabled={locked} class={select}>
+            <Dropdown bind:value={values[key]} disabled={locked} class={select}>
               <option value="0">0</option>
               <option value="1">1</option>
-            </select>
+            </Dropdown>
           {:else if kind === 'bool'}
-            <select bind:value={values[key]} disabled={locked} class={select}>
+            <Dropdown bind:value={values[key]} disabled={locked} class={select}>
               <option value="true">true</option>
               <option value="false">false</option>
-            </select>
+            </Dropdown>
           {:else if kind === 'number'}
             <input
               type="number"

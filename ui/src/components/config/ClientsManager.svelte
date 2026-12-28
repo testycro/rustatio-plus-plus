@@ -1,5 +1,6 @@
 <script>
   import { t, tn } from '$lib/i18n/index.js';
+  import Dropdown from '$lib/components/ui/Dropdown.svelte';
   import { onMount } from 'svelte';
   import { api, getRunMode } from '$lib/api.js';
   import { setClientCatalog } from '$lib/clients/clientCatalog.js';
@@ -313,7 +314,7 @@
 
       <div class="flex flex-wrap items-center gap-2">
         <label for="clientDefaultVersion" class="{labelClass} w-24">{t('Default version')}</label>
-        <select
+        <Dropdown
           id="clientDefaultVersion"
           bind:value={form.defaultVersion}
           class="{inputClass} w-40"
@@ -322,7 +323,7 @@
           {#each versionList as version (version)}
             <option value={version}>{version}</option>
           {/each}
-        </select>
+        </Dropdown>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
@@ -361,11 +362,11 @@
         <div class="mt-3 space-y-3">
           <div class="flex flex-wrap items-center gap-2">
             <label for="clientScheme" class="{labelClass} w-24">{t('Version code')}</label>
-            <select id="clientScheme" bind:value={form.versionScheme} class="{inputClass} flex-1">
+            <Dropdown id="clientScheme" bind:value={form.versionScheme} class="{inputClass} flex-1">
               {#each VERSION_SCHEMES as scheme (scheme.id)}
                 <option value={scheme.id}>{scheme.label}</option>
               {/each}
-            </select>
+            </Dropdown>
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
@@ -422,11 +423,11 @@
             </label>
             <div class="flex items-center gap-2">
               <label for="clientHttp" class={labelClass}>{t('HTTP')}</label>
-              <select id="clientHttp" bind:value={form.httpVersion} class="{inputClass} w-24">
+              <Dropdown id="clientHttp" bind:value={form.httpVersion} class="{inputClass} w-24">
                 {#each HTTP_VERSIONS as http (http.id)}
                   <option value={http.id}>{http.label}</option>
                 {/each}
-              </select>
+              </Dropdown>
             </div>
           </div>
         </div>

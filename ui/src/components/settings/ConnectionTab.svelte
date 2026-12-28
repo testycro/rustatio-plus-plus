@@ -1,5 +1,6 @@
 <script>
   import { t } from '$lib/i18n/index.js';
+  import Dropdown from '$lib/components/ui/Dropdown.svelte';
   import { PROXY_TYPES } from '$lib/proxy.js';
   import Button from '$lib/components/ui/button.svelte';
   import { Save } from '@lucide/svelte';
@@ -36,7 +37,7 @@
       <label for="proxyType" class="text-[0.6875rem] text-muted-foreground">
         {t('Type')}
       </label>
-      <select
+      <Dropdown
         id="proxyType"
         value={proxy.proxyForm.type}
         onchange={e => proxy.handleProxyTypeChange(e.target.value)}
@@ -45,7 +46,7 @@
         {#each PROXY_TYPES as type (type.id)}
           <option value={type.id}>{type.label}</option>
         {/each}
-      </select>
+      </Dropdown>
 
       <label for="proxyHost" class="ml-1 text-[0.6875rem] text-muted-foreground">
         {t('Host')}
