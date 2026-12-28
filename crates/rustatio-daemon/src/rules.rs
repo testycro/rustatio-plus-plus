@@ -581,8 +581,36 @@ fn text_matches(value: Option<&Value>, text: &str, bare_number: Option<f64>) -> 
     value.map_or_else(String::new, to_text) == text
 }
 
+/// A peer count the tracker has not sent yet (`stats.seeders_known` is false): it is not 0, so
+/// no condition on it holds, `!=` included, until it is known. Instances without the flag
+/// (older servers) are read as before.
+fn unknown_peer_count(instance: &Value, path: &str) -> bool {
+    let flag = match path {
+        "stats.seeders" => "stats.seeders_known",
+        "stats.leechers" => "stats.leechers_known",
+        _ => return false,
+    };
+    get_path(instance, flag).and_then(Value::as_bool) == Some(false)
+}
+
 impl Term {
+    /// The value the term reads, when it reads one from the instance.
+    fn path(&self) -> Option<&str> {
+        match self {
+            Self::Default { path, .. }
+            | Self::Literal { path, .. }
+            | Self::Range { path, .. }
+            | Self::Contains { path, .. }
+            | Self::Number { path, .. }
+            | Self::Text { path, .. } => Some(path),
+            Self::Tag { .. } | Self::InfoHash { .. } => None,
+        }
+    }
+
     fn eval(&self, ctx: &EvalContext<'_>, cache: &mut RandomCache, used: &mut Vec<String>) -> bool {
+        if self.path().is_some_and(|path| unknown_peer_count(ctx.instance, path)) {
+            return false;
+        }
         match self {
             Self::Default { path, op, key } => {
                 compare_default(get_path(ctx.instance, path), get_path(ctx.defaults, key), *op)
@@ -694,6 +722,51 @@ mod tests {
         assert!(check("stats.leechers < 1"));
         assert!(check("config.upload_rate > 1"));
         assert!(check("config.upload_rate <= 1.1"));
+    }
+
+    fn check_with(condition: &str, stats: &Value) -> bool {
+        let expr = parse_condition(condition).unwrap_or_else(|e| panic!("{condition}: {e}"));
+        let mut instance = instance();
+        instance["stats"] = stats.clone();
+        let defaults = defaults();
+        let ctx = EvalContext { instance: &instance, defaults: &defaults };
+        expr.eval(&ctx, &mut RandomCache::default(), &mut Vec::new())
+    }
+
+    #[test]
+    fn an_unknown_peer_count_meets_no_condition() {
+        let unknown = json!({ "seeders": 0, "leechers": 0,
+            "seeders_known": false, "leechers_known": false });
+        for condition in [
+            "stats.leechers = 0",
+            "stats.leechers < 1",
+            "stats.seeders <= 2",
+            "stats.seeders != 3",
+            "stats.seeders > 2",
+            "stats.leechers: 0 - 5",
+            "stats.leechers = 0 AND tags != I",
+        ] {
+            assert!(!check_with(condition, &unknown), "{condition}");
+        }
+        // Other fields still work, and so does OR with them
+        assert!(check_with("stats.leechers = 0 OR tags = P", &unknown));
+
+        let known = json!({ "seeders": 0, "leechers": 0,
+            "seeders_known": true, "leechers_known": true });
+        assert!(check_with("stats.leechers = 0", &known));
+        assert!(check_with("stats.seeders <= 2", &known));
+
+        // Only one count sent by the tracker
+        let only_leechers = json!({ "seeders": 0, "leechers": 4,
+            "seeders_known": false, "leechers_known": true });
+        assert!(check_with("stats.leechers > 0", &only_leechers));
+        assert!(!check_with("stats.seeders <= 2", &only_leechers));
+    }
+
+    #[test]
+    fn counts_without_the_flag_are_read_as_before() {
+        assert!(check("stats.leechers = 0"));
+        assert!(check("stats.seeders <= 2"));
     }
 
     #[test]

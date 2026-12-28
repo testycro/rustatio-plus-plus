@@ -103,6 +103,7 @@ test('grid live metrics exclude paused and stopped states', () => {
   assert.deepEqual(getGridLivePeers('paused', 10, 20), { seeders: null, leechers: null });
   assert.deepEqual(getGridLivePeers('stopped', 10, 20), { seeders: null, leechers: null });
   assert.deepEqual(getGridLivePeers('idle', 10, 20), { seeders: 10, leechers: 20 });
+  assert.deepEqual(getGridLivePeers('running', 0, 3, false, true), { seeders: '?', leechers: 3 });
 });
 
 test('getInstanceState maps instance flags to canonical states', () => {

@@ -178,8 +178,8 @@ pub async fn announce(
             interval: interval.into(),
             min_interval: None,
             tracker_id: None,
-            complete: seeders.into(),
-            incomplete: leechers.into(),
+            complete: Some(seeders.into()),
+            incomplete: Some(leechers.into()),
             warning: None,
             peers: compact_peers(&answer[20..], connection.v6),
         })
@@ -262,7 +262,10 @@ mod tests {
         });
 
         let response = announce(&url, &request()).await?;
-        assert_eq!((response.interval, response.complete, response.incomplete), (1800, 5, 4));
+        assert_eq!(
+            (response.interval, response.complete, response.incomplete),
+            (1800, Some(5), Some(4))
+        );
         assert_eq!(response.peers, vec!["1.2.3.4:6881".parse()?]);
 
         let sent = server.await??;

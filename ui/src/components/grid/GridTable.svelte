@@ -373,7 +373,13 @@
           {@const issueMessage = getIssueMessage(instance)}
           {@const liveRateUp = getGridLiveRate(instance.state, instance.currentUploadRate)}
           {@const liveRateDown = getGridLiveRate(instance.state, instance.currentDownloadRate)}
-          {@const livePeers = getGridLivePeers(instance.state, instance.seeders, instance.leechers)}
+          {@const livePeers = getGridLivePeers(
+            instance.state,
+            instance.seeders,
+            instance.leechers,
+            instance.seedersKnown,
+            instance.leechersKnown
+          )}
           {@const primary = getPrimaryAction(instance.state)}
           <tr
             class={cn(

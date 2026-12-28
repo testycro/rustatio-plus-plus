@@ -71,6 +71,9 @@ pub struct RatioFaker {
     last_scrape: Instant,
     /// After an error, no scrape until then.
     scrape_retry_at: Option<Instant>,
+    /// A peer count is still unknown after an announce: scrape at the next update instead of
+    /// waiting for the scrape interval.
+    scrape_soon: bool,
 
     /// Stop ratio and random range the current target was drawn from.
     stop_ratio_base: Option<(f64, f64)>,
@@ -101,8 +104,9 @@ struct TickInputs {
     elapsed: Duration,
     elapsed_secs: u64,
     left: u64,
-    seeders: i64,
-    leechers: i64,
+    /// `None` until the tracker sent the count
+    seeders: Option<i64>,
+    leechers: Option<i64>,
     announce_count: u32,
     torrent_size: u64,
     start_time: Instant,

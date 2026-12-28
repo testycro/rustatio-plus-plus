@@ -87,8 +87,8 @@ impl RatioFaker {
             elapsed,
             elapsed_secs,
             left: stats.left,
-            seeders: stats.seeders,
-            leechers: stats.leechers,
+            seeders: stats.seeders_known.then_some(stats.seeders),
+            leechers: stats.leechers_known.then_some(stats.leechers),
             announce_count: stats.announce_count,
             torrent_size: self.torrent.total_size,
             start_time: self.start_time,
@@ -154,10 +154,10 @@ impl RatioFaker {
 
         let config = &inputs.config;
 
-        if config.idle_when_no_leechers && inputs.leechers == 0 && inputs.announce_count > 0 {
+        // An unknown count (`None`) is not 0: the tracker did not send it yet
+        if config.idle_when_no_leechers && inputs.leechers == Some(0) {
             log_debug!(
-                "Idling: no leechers to upload to (leechers={}, announce_count={})",
-                inputs.leechers,
+                "Idling: no leechers to upload to (announce_count={})",
                 inputs.announce_count
             );
             upload = 0.0;
@@ -165,14 +165,9 @@ impl RatioFaker {
             idling_reason = Some("no_leechers".to_string());
         }
 
-        if config.idle_when_no_seeders
-            && inputs.seeders == 0
-            && inputs.left > 0
-            && inputs.announce_count > 0
-        {
+        if config.idle_when_no_seeders && inputs.seeders == Some(0) && inputs.left > 0 {
             log_debug!(
-                "Idling: no seeders to download from (seeders={}, left={}, announce_count={})",
-                inputs.seeders,
+                "Idling: no seeders to download from (left={}, announce_count={})",
                 inputs.left,
                 inputs.announce_count
             );
@@ -230,7 +225,8 @@ impl RatioFaker {
         let stop = self.check_stop_conditions(stats);
 
         let scrape_due = self.scrape_retry_at.is_none_or(|retry_at| now >= retry_at)
-            && now.duration_since(self.last_scrape).as_secs() >= inputs.config.scrape_interval
+            && (self.scrape_soon
+                || now.duration_since(self.last_scrape).as_secs() >= inputs.config.scrape_interval)
             && crate::protocol::supports_scrape(self.torrent.get_tracker_url());
 
         let announce_due = stats.next_announce.is_some_and(|next_announce| now >= next_announce);

@@ -3,7 +3,7 @@
 use super::{
     announce_interval, log_debug, log_info, log_warn, AnnouncePlan, AnnounceRequest,
     AnnounceResponse, Arc, Duration, FakerState, Instant, RatioFaker, Result, ScrapePlan,
-    TrackerErrorAction, TrackerEvent, SCRAPE_RETRY_DELAY,
+    TrackerEvent, SCRAPE_RETRY_DELAY,
 };
 
 impl RatioFaker {
@@ -20,6 +20,34 @@ impl RatioFaker {
             tracker_url: self.torrent.get_tracker_url().to_string(),
             request: self.build_announce_request(event),
         }
+    }
+
+    /// Takes the peer counts of an announce. A count the tracker left out keeps its last value
+    /// (some trackers only send the counts in scrapes): reading it as 0 would say the swarm is
+    /// empty. While a count was never received, a scrape is asked at once.
+    pub(super) const fn apply_announced_peer_counts(
+        &mut self,
+        seeders: Option<i64>,
+        leechers: Option<i64>,
+    ) {
+        if let Some(seeders) = seeders {
+            self.stats.seeders = seeders;
+            self.stats.seeders_known = true;
+        }
+        if let Some(leechers) = leechers {
+            self.stats.leechers = leechers;
+            self.stats.leechers_known = true;
+        }
+        if !(self.stats.seeders_known && self.stats.leechers_known) {
+            self.scrape_soon = true;
+        }
+    }
+
+    /// The counts of an earlier session say nothing about the swarm now.
+    pub(super) const fn forget_peer_counts(&mut self) {
+        self.stats.seeders_known = false;
+        self.stats.leechers_known = false;
+        self.scrape_soon = false;
     }
 
     pub(super) fn build_scrape_plan(&self) -> ScrapePlan {
@@ -40,8 +68,11 @@ impl RatioFaker {
                 self.clear_tracker_error();
                 self.stats.seeders = scrape_response.complete;
                 self.stats.leechers = scrape_response.incomplete;
+                self.stats.seeders_known = true;
+                self.stats.leechers_known = true;
                 self.last_scrape = now;
                 self.scrape_retry_at = None;
+                self.scrape_soon = false;
                 log_debug!(
                     "Scrape updated peer counts: seeders={}, leechers={}",
                     scrape_response.complete,
@@ -49,12 +80,10 @@ impl RatioFaker {
                 );
             }
             Err(e) => {
-                // Original behaviour: a scrape error stops the faker too. In retry mode the
-                // faker only stops scraping for a while (the tracker may not support it, or be
-                // overloaded), the announces carry on.
-                if self.config.tracker_error_action == TrackerErrorAction::Stop {
-                    self.apply_tracker_error(e);
-                }
+                // A scrape only gives the peer counts: many trackers refuse or limit it while
+                // their announces work. Whatever the tracker error action, it never stops the
+                // faker; scraping waits a while, the announces carry on.
+                self.scrape_soon = false;
                 log_warn!(
                     "Scrape failed, next one in {} min: {}",
                     SCRAPE_RETRY_DELAY.as_secs() / 60,
@@ -74,16 +103,15 @@ impl RatioFaker {
                     self.tracker_id = response.tracker_id;
                 }
                 self.known_peers = response.peers;
-                self.stats.seeders = response.complete;
-                self.stats.leechers = response.incomplete;
+                self.apply_announced_peer_counts(response.complete, response.incomplete);
                 self.stats.last_announce = Some(Instant::now());
                 self.stats.next_announce = Some(Instant::now() + self.announce_interval);
                 self.stats.announce_count += 1;
 
                 log_info!(
                     "Periodic announce complete. Seeders: {}, Leechers: {}",
-                    response.complete,
-                    response.incomplete
+                    count_text(response.complete),
+                    count_text(response.incomplete)
                 );
             }
             Err(e) => {
@@ -138,4 +166,9 @@ impl RatioFaker {
         );
         Ok(response)
     }
+}
+
+/// A peer count for the logs: "?" when the tracker did not send it.
+pub(super) fn count_text(count: Option<i64>) -> String {
+    count.map_or_else(|| "?".to_string(), |count| count.to_string())
 }

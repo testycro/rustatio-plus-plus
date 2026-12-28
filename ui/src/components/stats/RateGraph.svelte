@@ -6,6 +6,7 @@
   import { getZoom } from '$lib/core/zoomStore.svelte.js';
   import { getEffectiveTheme, THEMES } from '$lib/themes/themeStore.svelte.js';
   import { Activity, Users, Upload, Download, Percent, Clock, RotateCcw } from '@lucide/svelte';
+  import { peerCount, peerCountText } from '$lib/core/peers.js';
 
   let { stats, formatDuration, visible = true } = $props();
 
@@ -581,9 +582,12 @@
       <!-- Peer Distribution -->
       <div class="lg:col-span-1">
         {#if stats}
-          {@const total = stats.seeders + stats.leechers}
-          {@const seederPercent = total > 0 ? (stats.seeders / total) * 100 : 50}
-          {@const leecherPercent = total > 0 ? (stats.leechers / total) * 100 : 50}
+          {@const seeders = peerCount(stats, 'seeders')}
+          {@const leechers = peerCount(stats, 'leechers')}
+          {@const known = seeders !== null && leechers !== null}
+          {@const total = (seeders ?? 0) + (leechers ?? 0)}
+          {@const seederPercent = known && total > 0 ? (seeders / total) * 100 : 50}
+          {@const leecherPercent = known && total > 0 ? (leechers / total) * 100 : 50}
 
           <div class="flex h-[13.75rem] flex-col border border-border bg-background p-2">
             <div
@@ -595,7 +599,9 @@
 
             <!-- Total count -->
             <div class="mb-2 text-center">
-              <div class="text-2xl font-bold tabular-nums text-foreground">{total}</div>
+              <div class="text-2xl font-bold tabular-nums text-foreground">
+                {known ? total : '?'}
+              </div>
               <div class="text-[0.625rem] text-muted-foreground">{t('connected')}</div>
             </div>
 
@@ -606,7 +612,7 @@
                 <div class="mb-1 flex items-center justify-between">
                   <span class="text-[0.6875rem] text-muted-foreground">{t('Seeders')}</span>
                   <span class="tabular-nums text-[0.6875rem] font-semibold text-stat-upload">
-                    {stats.seeders}
+                    {peerCountText(seeders)}
                   </span>
                 </div>
                 <div class="h-1 w-full bg-muted">
@@ -622,7 +628,7 @@
                 <div class="mb-1 flex items-center justify-between">
                   <span class="text-[0.6875rem] text-muted-foreground">{t('Leechers')}</span>
                   <span class="tabular-nums text-[0.6875rem] font-semibold text-stat-leecher">
-                    {stats.leechers}
+                    {peerCountText(leechers)}
                   </span>
                 </div>
                 <div class="h-1 w-full bg-muted">
@@ -638,11 +644,11 @@
             <div class="mt-1.5 border-t border-border pt-1.5 text-center">
               <span class="text-[0.625rem] text-muted-foreground">{t('S/L ratio:')} </span>
               <span
-                class="tabular-nums text-[0.625rem] font-semibold {stats.leechers > 0
+                class="tabular-nums text-[0.625rem] font-semibold {known && leechers > 0
                   ? 'text-foreground'
                   : 'text-muted-foreground'}"
               >
-                {stats.leechers > 0 ? (stats.seeders / stats.leechers).toFixed(1) : '∞'}
+                {#if !known}?{:else if leechers > 0}{(seeders / leechers).toFixed(1)}{:else}∞{/if}
               </span>
             </div>
           </div>

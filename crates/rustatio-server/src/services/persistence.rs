@@ -48,6 +48,11 @@ pub struct PersistedRuntime {
     pub torrent_completion: f64,
     pub seeders: i64,
     pub leechers: i64,
+    /// Whether the tracker had sent each count (saved by older versions: unknown)
+    #[serde(default)]
+    pub seeders_known: bool,
+    #[serde(default)]
+    pub leechers_known: bool,
     pub session_uploaded: u64,
     pub session_downloaded: u64,
     pub session_ratio: f64,

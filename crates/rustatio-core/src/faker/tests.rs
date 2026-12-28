@@ -866,8 +866,8 @@ fn announce_ok() -> AnnounceResponse {
         interval: 1800,
         min_interval: None,
         tracker_id: None,
-        complete: 12,
-        incomplete: 4,
+        complete: Some(12),
+        incomplete: Some(4),
         warning: None,
         peers: Vec::new(),
     }
@@ -1573,14 +1573,116 @@ fn stop_mode_periodic_announce_failure_stops_faker() {
 }
 
 #[test]
-fn stop_mode_scrape_failure_stops_faker() {
+fn stop_mode_scrape_failure_keeps_faker_running() {
+    // A scrape only gives the peer counts: the announces may work while it fails
     let mut faker = sample_faker(65, stop_mode_config());
     faker.stats.state = FakerState::Running;
 
     faker.apply_scrape_result(&Err(http_error()), Instant::now());
 
-    assert!(matches!(faker.stats.state, FakerState::Stopped));
+    assert!(matches!(faker.stats.state, FakerState::Running));
+    assert!(faker.stats.tracker_error.is_none());
     assert!(faker.scrape_retry_at.is_some());
+}
+
+fn announce_without_counts() -> AnnounceResponse {
+    AnnounceResponse { complete: None, incomplete: None, ..announce_ok() }
+}
+
+fn scrape_answer(seeders: i64, leechers: i64) -> crate::protocol::ScrapeResponse {
+    crate::protocol::ScrapeResponse {
+        complete: seeders,
+        incomplete: leechers,
+        downloaded: 0,
+        name: None,
+    }
+}
+
+#[test]
+fn counts_left_out_of_an_announce_keep_their_last_value() {
+    let mut faker = sample_faker(80, FakerConfig::default());
+    faker.begin_start();
+    faker.apply_start_result(Ok(announce_without_counts()));
+    assert!(!faker.stats.seeders_known && !faker.stats.leechers_known);
+
+    faker.apply_scrape_result(&Ok(scrape_answer(12, 3)), Instant::now());
+    faker.apply_periodic_announce_result(Ok(announce_without_counts()));
+
+    assert_eq!((faker.stats.seeders, faker.stats.leechers), (12, 3));
+    assert!(faker.stats.seeders_known && faker.stats.leechers_known);
+}
+
+#[test]
+fn a_tracker_may_send_only_one_count() {
+    let mut faker = sample_faker(81, FakerConfig::default());
+    faker.begin_start();
+    let only_leechers = AnnounceResponse { complete: None, ..announce_ok() };
+    faker.apply_start_result(Ok(only_leechers));
+
+    assert!(!faker.stats.seeders_known);
+    assert!(faker.stats.leechers_known);
+    assert_eq!(faker.stats.leechers, 4);
+}
+
+#[test]
+fn an_unknown_count_is_scraped_at_once() {
+    let config = FakerConfig { scrape_interval: 600, ..FakerConfig::default() };
+    let mut faker = sample_faker(82, config);
+    faker.begin_start();
+    faker.apply_start_result(Ok(announce_without_counts()));
+
+    let now = Instant::now();
+    assert!(faker.tick(now).scrape_due, "no wait for the scrape interval");
+
+    faker.apply_scrape_result(&Ok(scrape_answer(5, 2)), now);
+    assert!(!faker.tick(now + Duration::from_secs(1)).scrape_due, "then the interval again");
+}
+
+#[test]
+fn counts_sent_in_the_announce_need_no_early_scrape() {
+    let config = FakerConfig { scrape_interval: 600, ..FakerConfig::default() };
+    let mut faker = sample_faker(83, config);
+    faker.begin_start();
+    faker.apply_start_result(Ok(announce_ok()));
+
+    assert!(!faker.tick(Instant::now()).scrape_due);
+}
+
+#[test]
+fn idling_waits_for_the_peer_counts() {
+    let config = FakerConfig {
+        idle_when_no_leechers: true,
+        idle_when_no_seeders: true,
+        completion_percent: 50.0,
+        ..FakerConfig::default()
+    };
+    let mut faker = sample_faker(84, config);
+    faker.begin_start();
+    faker.apply_start_result(Ok(announce_without_counts()));
+
+    let inputs = faker.build_tick_inputs(Duration::from_secs(1));
+    let (upload, download, idling, _) = RatioFaker::apply_idling_rules(&inputs, 50.0, 100.0);
+    assert!(!idling, "an unknown count is not 0");
+    assert!(upload > 0.0 && download > 0.0);
+
+    faker.apply_scrape_result(&Ok(scrape_answer(0, 0)), Instant::now());
+    let inputs = faker.build_tick_inputs(Duration::from_secs(1));
+    let (upload, download, idling, reason) = RatioFaker::apply_idling_rules(&inputs, 50.0, 100.0);
+    assert!(idling);
+    assert_eq!(reason.as_deref(), Some("no_leechers"));
+    assert!(upload == 0.0 && download == 0.0);
+}
+
+#[test]
+fn a_new_start_forgets_the_counts_of_the_last_session() {
+    let mut faker = sample_faker(85, FakerConfig::default());
+    faker.begin_start();
+    faker.apply_start_result(Ok(announce_ok()));
+    assert!(faker.stats.leechers_known);
+
+    faker.stats.state = FakerState::Stopped;
+    faker.begin_start();
+    assert!(!faker.stats.seeders_known && !faker.stats.leechers_known);
 }
 
 #[test]

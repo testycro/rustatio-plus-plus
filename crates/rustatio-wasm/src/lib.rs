@@ -880,6 +880,8 @@ pub fn list_summaries() -> Result<JsValue, JsValue> {
                 current_upload_rate: stats.current_upload_rate,
                 current_download_rate: stats.current_download_rate,
                 seeders: stats.seeders,
+                seeders_known: stats.seeders_known,
+                leechers_known: stats.leechers_known,
                 leechers: stats.leechers,
                 left: stats.left,
                 torrent_completion: stats.torrent_completion,

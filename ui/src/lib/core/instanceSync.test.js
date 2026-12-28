@@ -21,6 +21,8 @@ function baseInstance(overrides = {}) {
       current_download_rate: 5,
       seeders: 3,
       leechers: 1,
+      seeders_known: true,
+      leechers_known: true,
       left: 0,
       torrent_completion: 100,
       state: 'Stopped',
@@ -56,6 +58,12 @@ function summary(overrides = {}) {
 test('mergeSummary keeps the same reference when nothing changed', () => {
   const instance = baseInstance();
   assert.equal(mergeSummary(instance, summary()), instance);
+});
+
+test('mergeSummary carries the peer counts the tracker has not sent yet', () => {
+  const next = mergeSummary(baseInstance(), summary({ seedersKnown: false, leechersKnown: true }));
+  assert.equal(next.stats.seeders_known, false);
+  assert.equal(next.stats.leechers_known, true);
 });
 
 test('mergeSummary returns the same reference for a missing summary', () => {

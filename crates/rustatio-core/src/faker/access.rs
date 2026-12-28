@@ -131,6 +131,8 @@ impl RatioFaker {
             torrent_completion: config.completion_percent.clamp(0.0, 100.0),
             seeders: 0,
             leechers: 0,
+            seeders_known: false,
+            leechers_known: false,
             state: FakerState::Stopped,
             is_idling: false,
             idling_reason: None,

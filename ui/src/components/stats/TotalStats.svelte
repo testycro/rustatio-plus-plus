@@ -2,6 +2,7 @@
   import { t } from '$lib/i18n/index.js';
   import Card from '$lib/components/ui/card.svelte';
   import { Clock, Trophy, Upload, Download, Users, ArrowUp, ArrowDown } from '@lucide/svelte';
+  import { peerCount, peerCountText } from '$lib/core/peers.js';
 
   let { stats, formatBytes, formatDuration } = $props();
 
@@ -125,7 +126,9 @@
           <ArrowUp size={11} class="text-stat-upload" />
         </span>
         <div>
-          <div class="text-sm font-semibold tabular-nums text-foreground">{stats.seeders ?? 0}</div>
+          <div class="text-sm font-semibold tabular-nums text-foreground">
+            {peerCountText(peerCount(stats, 'seeders'))}
+          </div>
           <div class="text-[0.5625rem] text-muted-foreground">{t('Seeders')}</div>
         </div>
       </div>
@@ -137,7 +140,7 @@
         </span>
         <div>
           <div class="text-sm font-semibold tabular-nums text-foreground">
-            {stats.leechers ?? 0}
+            {peerCountText(peerCount(stats, 'leechers'))}
           </div>
           <div class="text-[0.5625rem] text-muted-foreground">{t('Leechers')}</div>
         </div>

@@ -138,6 +138,8 @@ fn build_summary(id: &str, instance: &FakerInstance, stats: &FakerStats) -> Inst
         current_upload_rate: stats.current_upload_rate,
         current_download_rate: stats.current_download_rate,
         seeders: stats.seeders,
+        seeders_known: stats.seeders_known,
+        leechers_known: stats.leechers_known,
         leechers: stats.leechers,
         left: stats.left,
         torrent_completion: stats.torrent_completion,

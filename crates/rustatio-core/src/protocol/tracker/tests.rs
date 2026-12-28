@@ -110,6 +110,14 @@ fn only_the_path_of_the_announce_becomes_the_scrape_url() {
         ("https://t.test/announced/announce", Some("https://t.test/announced/scrape")),
         ("https://t.test/tracker?next=/announce", None),
         ("https://t.test/", None),
+        // A host named "announce" is not the path
+        ("https://announce.test/other", None),
+        (
+            "https://announce.test/announce.php?pid=1",
+            Some("https://announce.test/scrape.php?pid=1"),
+        ),
+        ("https://announce.test", None),
+        ("tracker/x?u=http://announce.test/announce", None),
     ] {
         assert_eq!(scrape_url_of(tracker).as_deref(), scrape, "{tracker}");
     }
@@ -130,6 +138,19 @@ fn test_build_scrape_url_query_separator() -> Result<()> {
 }
 
 #[test]
+fn test_parse_announce_response_without_peer_counts() -> Result<()> {
+    let client = client()?;
+    // Format of the TBDev and xbtit trackers: the counts only come in scrapes
+    let data = b"d8:intervali1800e12:min intervali900e5:peers6:\x01\x02\x03\x04\x1a\xe1e";
+    let res = client.parse_announce_response(data)?;
+
+    assert_eq!(res.interval, 1800);
+    assert_eq!(res.complete, None);
+    assert_eq!(res.incomplete, None);
+    Ok(())
+}
+
+#[test]
 fn test_parse_announce_response_ok() -> Result<()> {
     let client = client()?;
     let data = b"d8:completei5e10:incompletei3e8:intervali1800e12:min intervali900e10:tracker id6:abc12315:warning message7:be caree";
@@ -138,8 +159,8 @@ fn test_parse_announce_response_ok() -> Result<()> {
     assert_eq!(res.interval, 1800);
     assert_eq!(res.min_interval, Some(900));
     assert_eq!(res.tracker_id.as_deref(), Some("abc123"));
-    assert_eq!(res.complete, 5);
-    assert_eq!(res.incomplete, 3);
+    assert_eq!(res.complete, Some(5));
+    assert_eq!(res.incomplete, Some(3));
     assert_eq!(res.warning.as_deref(), Some("be care"));
     Ok(())
 }
@@ -278,8 +299,8 @@ async fn test_announce_ok() -> Result<()> {
     let res = client.announce("https://tracker.test/announce", &req(hash())).await?;
 
     assert_eq!(res.interval, 1800);
-    assert_eq!(res.complete, 5);
-    assert_eq!(res.incomplete, 2);
+    assert_eq!(res.complete, Some(5));
+    assert_eq!(res.incomplete, Some(2));
     Ok(())
 }
 

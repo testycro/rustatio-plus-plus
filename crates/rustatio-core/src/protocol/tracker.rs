@@ -36,7 +36,11 @@ pub type Result<T> = std::result::Result<T, TrackerError>;
 fn scrape_url_of(tracker_url: &str) -> Option<String> {
     const ANNOUNCE: &str = "/announce";
     let path_end = tracker_url.find(['?', '#']).unwrap_or(tracker_url.len());
-    let at = tracker_url[..path_end].rfind(ANNOUNCE)?;
+    // Only in the path: a host such as "announce.example.org" must not become "scrape.example.org"
+    let host_start = tracker_url[..path_end].find("://").map_or(0, |index| index + 3);
+    let path_start =
+        tracker_url[host_start..path_end].find('/').map_or(path_end, |index| host_start + index);
+    let at = path_start + tracker_url[path_start..path_end].rfind(ANNOUNCE)?;
     Some(format!("{}/scrape{}", &tracker_url[..at], &tracker_url[at + ANNOUNCE.len()..]))
 }
 
@@ -230,11 +234,14 @@ pub struct AnnounceResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tracker_id: Option<String>,
 
-    /// Number of seeders
-    pub complete: i64,
+    /// Number of seeders. Some trackers (`TBDev`, `xbtit`...) only send it in scrapes: `None` then,
+    /// never 0, which would say that the swarm has no seeder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub complete: Option<i64>,
 
-    /// Number of leechers
-    pub incomplete: i64,
+    /// Number of leechers, `None` when the tracker leaves it out (see `complete`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub incomplete: Option<i64>,
 
     /// Warning message
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -461,11 +468,11 @@ impl<C: HttpClient> TrackerClient<C> {
 
         // Extract required fields
         let interval = bencode::get_int(dict, "interval")?;
-        let complete = bencode::get_int(dict, "complete").unwrap_or(0);
-        let incomplete = bencode::get_int(dict, "incomplete").unwrap_or(0);
+        let complete = bencode::get_int(dict, "complete").ok();
+        let incomplete = bencode::get_int(dict, "incomplete").ok();
 
         log_debug!(
-            "Parsed response: interval={}s, seeders={}, leechers={}",
+            "Parsed response: interval={}s, seeders={:?}, leechers={:?}",
             interval,
             complete,
             incomplete

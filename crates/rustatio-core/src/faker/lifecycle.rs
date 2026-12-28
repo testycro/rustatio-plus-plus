@@ -7,6 +7,8 @@ use super::{
     DEFAULT_ANNOUNCE_INTERVAL,
 };
 
+use super::announce::count_text;
+
 impl RatioFaker {
     pub(super) fn stop_ratio_base(config: &FakerConfig) -> Option<(f64, f64)> {
         config
@@ -102,6 +104,8 @@ impl RatioFaker {
             },
             seeders: 0,
             leechers: 0,
+            seeders_known: false,
+            leechers_known: false,
             state: FakerState::Stopped,
 
             // Idle state
@@ -171,6 +175,7 @@ impl RatioFaker {
             announce_interval: DEFAULT_ANNOUNCE_INTERVAL,
             last_scrape: Instant::now(),
             scrape_retry_at: None,
+            scrape_soon: false,
             stop_ratio_base,
             epoch: 0,
             restore_pending: false,
@@ -198,6 +203,7 @@ impl RatioFaker {
         self.restore_pending = false;
 
         self.reset_session_state_for_start(true);
+        self.forget_peer_counts();
         self.begin_session(Instant::now());
         // The limits are on the totals: their progress does not start again from 0
         Self::update_progress_and_eta_with_size(
@@ -298,6 +304,7 @@ impl RatioFaker {
         self.announce_interval = DEFAULT_ANNOUNCE_INTERVAL;
         self.last_scrape = now;
         self.scrape_retry_at = None;
+        self.scrape_soon = false;
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -307,6 +314,7 @@ impl RatioFaker {
         self.restore_pending = false;
         self.rebase_timers_from_elapsed(Instant::now());
         self.stats.state = FakerState::Running;
+        self.forget_peer_counts();
 
         self.build_announce_plan(TrackerEvent::Started)
     }
@@ -319,16 +327,15 @@ impl RatioFaker {
                 self.tracker_id = response.tracker_id;
 
                 self.known_peers = response.peers;
-                self.stats.seeders = response.complete;
-                self.stats.leechers = response.incomplete;
+                self.apply_announced_peer_counts(response.complete, response.incomplete);
                 self.stats.last_announce = Some(Instant::now());
                 self.stats.next_announce = Some(Instant::now() + self.announce_interval);
                 self.stats.announce_count += 1;
 
                 log_info!(
                     "Started successfully. Seeders: {}, Leechers: {}, Interval: {}s",
-                    response.complete,
-                    response.incomplete,
+                    count_text(response.complete),
+                    count_text(response.incomplete),
                     response.interval
                 );
             }
@@ -460,8 +467,7 @@ impl RatioFaker {
         match result {
             Ok(response) => {
                 self.known_peers = response.peers;
-                self.stats.seeders = response.complete;
-                self.stats.leechers = response.incomplete;
+                self.apply_announced_peer_counts(response.complete, response.incomplete);
                 self.stats.announce_count += 1;
             }
             Err(e) => log_warn!("Completion announce failed, continuing: {}", e),

@@ -119,6 +119,11 @@ pub struct InstanceSummary {
     pub current_download_rate: f64,
     pub seeders: i64,
     pub leechers: i64,
+    /// False while the tracker never sent the count: the interface shows it as unknown, not 0
+    #[serde(default = "known_by_default")]
+    pub seeders_known: bool,
+    #[serde(default = "known_by_default")]
+    pub leechers_known: bool,
     pub left: u64,
     pub torrent_completion: f64,
     #[serde(default)]
@@ -135,6 +140,11 @@ pub struct InstanceSummary {
     pub post_stop_action: PostStopAction,
     #[serde(default)]
     pub effective_stop_at_ratio: Option<f64>,
+}
+
+/// Summaries from before the counts could be unknown showed them as they were.
+const fn known_by_default() -> bool {
+    true
 }
 
 #[cfg(test)]
@@ -230,6 +240,8 @@ mod tests {
             current_download_rate: 0.0,
             seeders: 0,
             leechers: 0,
+            seeders_known: true,
+            leechers_known: true,
             left: 0,
             torrent_completion: 100.0,
             overall_progress: 35.0,
