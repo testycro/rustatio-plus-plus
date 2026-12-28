@@ -6,7 +6,7 @@ import {
   upsertLocalCustomPreset,
   deleteLocalCustomPreset,
 } from './localPresets.js';
-import { fetchNetworkStatusWithFallbacks } from './network.js';
+import { publicStatusFromInfo } from './network.js';
 
 // Tauri API implementation
 export const tauriApi = {
@@ -107,13 +107,16 @@ export const tauriApi = {
   },
   getNetworkStatus: async () => {
     const { invoke } = await import('@tauri-apps/api/core');
-    const local = await invoke('get_network_status');
-    try {
-      const remote = await fetchNetworkStatusWithFallbacks();
-      return { ...remote, ...local };
-    } catch {
-      return local;
-    }
+    // The address is looked up by the app itself, through its proxy like the trackers: the
+    // window runs in another process, which ignores the proxy and per-app VPN rules
+    const [local, info] = await Promise.all([
+      invoke('get_network_status'),
+      invoke('get_public_ip_info').catch(error => {
+        console.warn('Public IP lookup failed:', error);
+        return null;
+      }),
+    ]);
+    return info ? { ...publicStatusFromInfo(info), ...local } : local;
   },
   // Proxy settings for tracker traffic (desktop mode)
   getProxySettings: async () => {

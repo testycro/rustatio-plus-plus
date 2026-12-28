@@ -145,6 +145,16 @@ pub async fn set_proxy_settings(
     state.set_proxy_settings(settings).await
 }
 
+/// The public address the trackers see, looked up by the app through its proxy: the window of
+/// the app runs in another process, which ignores the proxy and per-app VPN rules.
+#[tauri::command]
+pub async fn get_public_ip_info(
+    state: State<'_, crate::state::AppState>,
+) -> Result<rustatio_core::proxy::PublicIpInfo, String> {
+    let proxy = state.proxy_settings().await;
+    rustatio_core::proxy::fetch_public_ip_info(proxy.is_configured().then_some(&proxy)).await
+}
+
 #[tauri::command]
 pub async fn test_proxy(settings: ProxySettings) -> Result<ProxyTestResponse, String> {
     let proxy = settings.is_configured().then_some(&settings);

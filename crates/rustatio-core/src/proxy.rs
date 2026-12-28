@@ -171,9 +171,62 @@ pub(crate) fn describe(error: &dyn std::error::Error) -> String {
     parts.join(": ")
 }
 
+/// Public address seen by the trackers, with what the lookup service says about it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct PublicIpInfo {
+    pub ip: String,
+    pub country: Option<String>,
+    pub city: Option<String>,
+    /// Provider of the address (used to guess a VPN)
+    pub org: Option<String>,
+}
+
+fn text_field(value: &serde_json::Value, key: &str) -> Option<String> {
+    value
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_string)
+}
+
+fn plausible_ip(ip: &str) -> bool {
+    ip.parse::<std::net::IpAddr>().is_ok()
+}
+
+/// Answer of ip-api.com (`/json`).
+pub fn parse_ip_api(body: &str) -> Option<PublicIpInfo> {
+    let value: serde_json::Value = serde_json::from_str(body).ok()?;
+    if value.get("status").and_then(serde_json::Value::as_str).is_some_and(|s| s != "success") {
+        return None;
+    }
+    let ip = text_field(&value, "query").filter(|ip| plausible_ip(ip))?;
+    Some(PublicIpInfo {
+        ip,
+        country: text_field(&value, "countryCode").or_else(|| text_field(&value, "country")),
+        city: text_field(&value, "city"),
+        org: text_field(&value, "isp").or_else(|| text_field(&value, "org")),
+    })
+}
+
+/// Answer of ipinfo.io (`/json`).
+pub fn parse_ipinfo(body: &str) -> Option<PublicIpInfo> {
+    let value: serde_json::Value = serde_json::from_str(body).ok()?;
+    let ip = text_field(&value, "ip").filter(|ip| plausible_ip(ip))?;
+    Some(PublicIpInfo {
+        ip,
+        country: text_field(&value, "country"),
+        city: text_field(&value, "city"),
+        org: text_field(&value, "org"),
+    })
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
-    use super::{describe, ProxySettings};
+    use super::{describe, parse_ip_api, parse_ipinfo, ProxySettings, PublicIpInfo};
+
+    /// Reads the answer of an IP lookup service.
+    type Parser = fn(&str) -> Option<PublicIpInfo>;
 
     /// Total timeout applied to tracker requests.
     const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
@@ -244,10 +297,40 @@ mod native {
 
         Ok(ip)
     }
+
+    /// The public address the trackers see, with its country, city and provider.
+    ///
+    /// Asked by the app itself, through the proxy like the trackers (a lookup from the window of
+    /// the desktop app ignored the proxy and per-app VPN rules). Several services, in case one
+    /// is down.
+    pub async fn fetch_public_ip_info(
+        settings: Option<&ProxySettings>,
+    ) -> Result<PublicIpInfo, String> {
+        let client = builder_with(settings, std::time::Duration::from_secs(10))?
+            .build()
+            .map_err(|e| format!("Failed to build HTTP client: {e}"))?;
+        let services: [(&str, Parser); 2] =
+            [("http://ip-api.com/json", parse_ip_api), ("https://ipinfo.io/json", parse_ipinfo)];
+        for (url, parse) in services {
+            let answer = client.get(url).header("Accept", "application/json").send().await;
+            match answer {
+                Ok(response) if response.status().is_success() => {
+                    if let Some(info) = response.text().await.ok().as_deref().and_then(parse) {
+                        return Ok(info);
+                    }
+                }
+                Ok(response) => log::debug!("{url} answered {}", response.status()),
+                Err(e) => log::debug!("{url} failed: {}", describe(&e)),
+            }
+        }
+        // The address alone
+        let ip = fetch_public_ip(settings).await?;
+        Ok(PublicIpInfo { ip, ..PublicIpInfo::default() })
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use native::{build_client, builder, fetch_public_ip};
+pub use native::{build_client, builder, fetch_public_ip, fetch_public_ip_info};
 
 #[cfg(test)]
 mod tests {
@@ -444,5 +527,29 @@ mod tests {
         }
 
         assert_eq!(super::describe(&Outer), "proxy authorization required");
+    }
+
+    #[test]
+    fn ip_api_answers_are_read() {
+        let body = r#"{"status":"success","query":"185.65.1.2","countryCode":"SE","country":"Sweden","city":"Stockholm","isp":"Mullvad VPN AB","org":"M247"}"#;
+        let info = super::parse_ip_api(body).unwrap();
+        assert_eq!(info.ip, "185.65.1.2");
+        assert_eq!(info.country.as_deref(), Some("SE"));
+        assert_eq!(info.city.as_deref(), Some("Stockholm"));
+        assert_eq!(info.org.as_deref(), Some("Mullvad VPN AB"));
+
+        assert!(super::parse_ip_api(r#"{"status":"fail","query":"1.2.3.4"}"#).is_none());
+        assert!(super::parse_ip_api(r#"{"query":"<html>"}"#).is_none());
+        assert!(super::parse_ip_api("not json").is_none());
+    }
+
+    #[test]
+    fn ipinfo_answers_are_read() {
+        let body = r#"{"ip":"2a01:db8::1","city":"Paris","country":"FR","org":"AS12322 Free SAS"}"#;
+        let info = super::parse_ipinfo(body).unwrap();
+        assert_eq!(info.ip, "2a01:db8::1");
+        assert_eq!(info.country.as_deref(), Some("FR"));
+        assert_eq!(info.org.as_deref(), Some("AS12322 Free SAS"));
+        assert!(super::parse_ipinfo(r#"{"ip":""}"#).is_none());
     }
 }

@@ -53,6 +53,24 @@ export function detectVpnProvider(org) {
   return null;
 }
 
+/**
+ * Network status from the public address the desktop app looked up itself (through its
+ * proxy, like the trackers).
+ * @param {{ip: string, country?: string|null, city?: string|null, org?: string|null}} info
+ */
+export function publicStatusFromInfo(info) {
+  const vpnProvider = detectVpnProvider(info.org);
+  return {
+    ip: info.ip,
+    country: info.country ?? null,
+    city: info.city ?? null,
+    org: info.org ?? null,
+    is_vpn: !!vpnProvider,
+    vpn_provider: vpnProvider,
+    detection_method: 'heuristic',
+  };
+}
+
 // Fetch network status with fallback providers
 export async function fetchNetworkStatusWithFallbacks() {
   // Try ip-api.com first (more reliable, HTTP only but CORS-friendly)

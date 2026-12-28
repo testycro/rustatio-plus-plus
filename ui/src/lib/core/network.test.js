@@ -64,3 +64,20 @@ test('getProxyStatus reads snake_case and camelCase payloads', () => {
     address: 'proxy:8080',
   });
 });
+
+test('publicStatusFromInfo guesses the VPN from the provider of the address', async () => {
+  const { publicStatusFromInfo } = await import('../api/network.js');
+  const status = publicStatusFromInfo({
+    ip: '185.65.1.2',
+    country: 'SE',
+    city: 'Stockholm',
+    org: 'Mullvad VPN AB',
+  });
+  assert.equal(status.ip, '185.65.1.2');
+  assert.equal(status.is_vpn, true);
+  assert.equal(status.vpn_provider, 'Mullvad');
+
+  const home = publicStatusFromInfo({ ip: '82.64.1.2', org: 'Free SAS' });
+  assert.equal(home.is_vpn, false);
+  assert.equal(home.country, null);
+});

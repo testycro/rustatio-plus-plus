@@ -435,6 +435,7 @@ fn main() {
             commands::close_to_tray,
             commands::quit_app,
             commands::save_state_before_update,
+            commands::get_public_ip_info,
             commands::cancel_close_prompt,
             daemon::daemon_request,
             daemon::daemon_status,
