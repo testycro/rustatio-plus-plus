@@ -635,7 +635,6 @@ export default {
   'Current ratio': 'Ratio actuel',
   'Close instance': "Fermer l'instance",
   'Force delete (file may be missing)': 'Suppression forcée (le fichier est peut-être manquant)',
-  'Force delete instance': "Forcer la suppression de l'instance",
   'Start all instances': 'Démarrer toutes les instances',
   'Pause all running instances': 'Mettre en pause toutes les instances en cours',
   'Resume all paused instances': 'Reprendre toutes les instances en pause',
@@ -1652,4 +1651,6 @@ export default {
   'Resize the {name} column': 'Redimensionner la colonne {name}',
   'Error: {message}': 'Erreur : {message}',
   'Warning: {message}': 'Avertissement : {message}',
+  'Close instance {name}': "Fermer l'instance {name}",
+  'Force delete instance {name}': "Forcer la suppression de l'instance {name}",
 };

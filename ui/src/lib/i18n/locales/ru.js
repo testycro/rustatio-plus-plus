@@ -625,7 +625,6 @@ export default {
   'Current ratio': 'Текущий рейтинг',
   'Close instance': 'Закрыть экземпляр',
   'Force delete (file may be missing)': 'Принудительное удаление (файл может отсутствовать)',
-  'Force delete instance': 'Принудительно удалить экземпляр',
   'Start all instances': 'Запустить все экземпляры',
   'Pause all running instances': 'Приостановить все запущенные экземпляры',
   'Resume all paused instances': 'Возобновить все приостановленные экземпляры',
@@ -1619,4 +1618,6 @@ export default {
   'Resize the {name} column': 'Изменить ширину столбца {name}',
   'Error: {message}': 'Ошибка: {message}',
   'Warning: {message}': 'Предупреждение: {message}',
+  'Close instance {name}': 'Закрыть экземпляр {name}',
+  'Force delete instance {name}': 'Принудительно удалить экземпляр {name}',
 };

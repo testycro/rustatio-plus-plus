@@ -5,7 +5,7 @@
   import { getTrackerIssue, getInstanceState } from '$lib/core/status.js';
   import { instances, activeInstanceId, instanceActions } from '$lib/core/instanceStore.js';
   import { viewMode } from '$lib/grid/gridStore.js';
-  import { getStateMeta, getTone } from '$lib/core/statusMeta.js';
+  import { getStateMeta } from '$lib/core/statusMeta.js';
   import { getWindow, getScrollTopForIndex } from '$lib/core/virtual.js';
   import { getZoom } from '$lib/core/zoomStore.svelte.js';
   import { cn, sameId } from '$lib/core/utils.js';
@@ -16,6 +16,7 @@
   import { archiveSettings } from '$lib/core/archiveSettings.js';
   import { archiveIncomplete, currentArchiveDir } from '$lib/core/archiveDir.js';
   import ResizeHandle from '../common/ResizeHandle.svelte';
+  import StateIcon from '../common/StateIcon.svelte';
   import { loadStoredWidth, saveStoredWidth } from '$lib/core/panelResize.js';
   import {
     PanelLeftClose,
@@ -78,6 +79,7 @@
   // Instance list virtualization + search
   const LIST_BUFFER_ROWS = 8;
   let search = $state('');
+  let searchInput = $state(null);
   let listEl = $state(null);
   let listScrollTop = $state(0);
   let listViewportH = $state(0);
@@ -521,7 +523,9 @@
             class="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground"
           />
           <input
+            bind:this={searchInput}
             value={search}
+            aria-label={t('Search instances…')}
             oninput={e => (search = e.target.value)}
             placeholder={t('Search instances…')}
             class="h-7 w-full border border-input bg-background pl-6.5 pr-6 text-[0.6875rem] text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
@@ -529,7 +533,11 @@
           {#if search}
             <button
               class="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
-              onclick={() => (search = '')}
+              onclick={() => {
+                search = '';
+                // The button goes away with the text: the focus goes back to the box
+                searchInput?.focus();
+              }}
               title={t('Clear search')}
               aria-label={t('Clear search')}
             >
@@ -563,7 +571,6 @@
     {#each visibleInstances as instance (instance.id)}
       {@const state = getInstanceState(instance)}
       {@const meta = getStateMeta(state)}
-      {@const tone = getTone(meta.tone)}
       {@const isActive = sameId($activeInstanceId, instance.id)}
       {@const issueMessage = getIssueMessage(instance)}
 
@@ -574,15 +581,22 @@
           isCompact && 'lg:justify-center lg:px-0'
         )}
         onclick={() => handleSelectInstance(instance.id)}
-        onkeydown={e => e.key === 'Enter' && handleSelectInstance(instance.id)}
+        onkeydown={e => {
+          if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+          e.preventDefault();
+          handleSelectInstance(instance.id);
+        }}
         role="button"
         tabindex="0"
+        aria-current={isActive ? 'true' : undefined}
+        aria-label={[getInstanceLabel(instance), meta.label, issueMessage]
+          .filter(Boolean)
+          .join(' · ')}
         data-list-row
         data-selected={isActive}
         title="{getRowTitle(instance)} · {meta.label}"
       >
-        <span class={cn('h-1.5 w-1.5 flex-shrink-0 rounded-full', tone.dot)} aria-label={meta.label}
-        ></span>
+        <StateIcon {state} size={9} class="w-2.5" />
 
         <span
           class={cn(
@@ -622,7 +636,7 @@
               class="flex-shrink-0 p-0.5 text-muted-foreground opacity-50 transition-colors hover:text-stat-danger group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
               onclick={e => handleRemoveInstance(e, instance.id)}
               title={t('Close instance')}
-              aria-label={t('Close instance')}
+              aria-label={t('Close instance {name}', { name: getInstanceLabel(instance) })}
             >
               <X size={12} strokeWidth={2.5} />
             </button>
@@ -632,7 +646,7 @@
               onclick={e =>
                 handleForceRemoveInstance(e, instance.id, instance.torrent?.name || instance.name)}
               title={t('Force delete (file may be missing)')}
-              aria-label={t('Force delete instance')}
+              aria-label={t('Force delete instance {name}', { name: getInstanceLabel(instance) })}
             >
               <FolderOpen size={11} />
             </button>
