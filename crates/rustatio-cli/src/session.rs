@@ -66,6 +66,52 @@ pub struct Session {
 
     /// Target uploaded GB (if set)
     pub stop_at_uploaded_gb: Option<f64>,
+
+    /// The other options of the run, so that `resume` runs it the same way (sessions saved by
+    /// older versions get the defaults)
+    #[serde(default)]
+    pub options: RunOptions,
+}
+
+/// Options of a run that `resume` restores: stop conditions, idling, randomization, progressive
+/// rates and the action at the stop.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RunOptions {
+    pub stop_downloaded: Option<f64>,
+    pub stop_time: Option<f64>,
+    pub idle_when_no_leechers: bool,
+    pub idle_when_no_seeders: bool,
+    pub post_stop_action: crate::cli::PostStopActionArg,
+    pub no_randomize: bool,
+    pub random_range: f64,
+    pub randomize_ratio: bool,
+    pub random_ratio_range: f64,
+    pub progressive: bool,
+    pub target_upload: Option<f64>,
+    pub target_download: Option<f64>,
+    pub progressive_duration: f64,
+}
+
+/// The defaults of the command line.
+impl Default for RunOptions {
+    fn default() -> Self {
+        Self {
+            stop_downloaded: None,
+            stop_time: None,
+            idle_when_no_leechers: false,
+            idle_when_no_seeders: false,
+            post_stop_action: crate::cli::PostStopActionArg::Idle,
+            no_randomize: false,
+            random_range: 20.0,
+            randomize_ratio: false,
+            random_ratio_range: 10.0,
+            progressive: false,
+            target_upload: None,
+            target_download: None,
+            progressive_duration: 1.0,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -104,6 +150,7 @@ impl Session {
             updated_at: now,
             stop_at_ratio: None,
             stop_at_uploaded_gb: None,
+            options: RunOptions::default(),
         }
     }
 
@@ -272,6 +319,45 @@ impl From<&Session> for SessionSummary {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_options_of_a_run_are_kept_in_its_session() {
+        let mut session = Session::new(SessionInit {
+            info_hash: "ab".to_string(),
+            torrent_name: "t".to_string(),
+            torrent_path: "/t.torrent".to_string(),
+            torrent_size: 10,
+            client: "qbittorrent".to_string(),
+            client_version: None,
+        });
+        session.options = RunOptions {
+            stop_downloaded: Some(2.0),
+            stop_time: Some(5.5),
+            idle_when_no_leechers: true,
+            post_stop_action: crate::cli::PostStopActionArg::StopSeeding,
+            no_randomize: true,
+            progressive: true,
+            target_upload: Some(900.0),
+            progressive_duration: 3.0,
+            ..RunOptions::default()
+        };
+
+        let json = serde_json::to_string(&session).unwrap();
+        let read: Session = serde_json::from_str(&json).unwrap();
+        assert_eq!(read.options, session.options);
+    }
+
+    #[test]
+    fn sessions_of_older_versions_get_the_default_options() {
+        let json = r#"{"version":1,"info_hash":"ab","torrent_name":"t","torrent_path":"/t",
+            "client":"qbittorrent","client_version":null,"uploaded":1,"downloaded":0,
+            "upload_rate":50.0,"download_rate":100.0,"port":6881,"completion_percent":100.0,
+            "total_seed_time_secs":3,"created_at":"2026-01-01T00:00:00Z",
+            "updated_at":"2026-01-01T00:00:00Z","stop_at_ratio":null,"stop_at_uploaded_gb":null}"#;
+        let session: Session = serde_json::from_str(json).unwrap();
+        assert_eq!(session.options, RunOptions::default());
+    }
+
     use super::*;
     use tempfile::tempdir;
 

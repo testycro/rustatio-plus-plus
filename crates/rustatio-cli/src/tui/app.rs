@@ -1,6 +1,5 @@
 use crate::json::{format_bytes, format_duration};
 use crate::runner::RunnerConfig;
-use crate::session::{Session, SessionInit};
 use anyhow::Result;
 use crossterm::{
     event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind},
@@ -273,24 +272,7 @@ pub async fn run_tui_mode(config: RunnerConfig) -> Result<()> {
     // Save session if enabled
     if config.save_session {
         if let Some(ref stats) = app.stats {
-            let client_type = config.client.clone();
-            let mut session = Session::new(SessionInit {
-                info_hash: config.info_hash.clone(),
-                torrent_name: config.torrent_name.clone(),
-                torrent_path: config.torrent_path.to_string_lossy().into_owned(),
-                torrent_size: config.torrent_size,
-                client: client_type.id().to_string(),
-                client_version: config.client_version.clone(),
-            });
-            session.upload_rate = config.upload_rate;
-            session.download_rate = config.download_rate;
-            session.port = config.port;
-            session.completion_percent = stats.torrent_completion;
-            session.stop_at_ratio = config.stop_ratio;
-            session.stop_at_uploaded_gb = config.stop_uploaded;
-            session.update(stats.uploaded, stats.downloaded, stats.elapsed_time.as_secs());
-
-            if let Err(e) = session.save_session() {
+            if let Err(e) = config.session_with(stats).save_session() {
                 eprintln!("Warning: Failed to save session: {e}");
             } else {
                 println!("Session saved. Use --resume to continue later.");

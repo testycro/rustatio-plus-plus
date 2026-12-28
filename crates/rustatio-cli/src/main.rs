@@ -218,7 +218,7 @@ async fn main() -> Result<()> {
             let client = rustatio_core::ClientType::from_id(&session.client.to_lowercase())
                 .unwrap_or_default();
 
-            let config = RunnerConfig {
+            let mut config = RunnerConfig {
                 torrent_path,
                 client,
                 client_version: session.client_version.clone(),
@@ -251,6 +251,8 @@ async fn main() -> Result<()> {
                 torrent_name: session.torrent_name.clone(),
                 torrent_size: session.torrent_size,
             };
+            // The stop conditions, idling, randomization... of the run that was saved
+            config.apply_run_options(&session.options);
 
             if json {
                 runner::run_json_mode(config).await?;

@@ -2,7 +2,7 @@ use crate::json::{
     AnnounceEvent, AnnounceType, InputCommand, OutputEvent, ScrapeEvent, StartedEvent, StatsEvent,
     StopReason, StoppedEvent,
 };
-use crate::session::{Session, SessionInit};
+use crate::session::{RunOptions, Session, SessionInit};
 use anyhow::{Context, Result};
 use chrono::Utc;
 use rustatio_core::{ClientConfig, ClientType, FakerConfig, FakerState, RatioFaker, TorrentInfo};
@@ -47,6 +47,65 @@ pub struct RunnerConfig {
     pub info_hash: String,
     pub torrent_name: String,
     pub torrent_size: u64,
+}
+
+impl RunnerConfig {
+    /// The options `resume` restores.
+    pub const fn run_options(&self) -> RunOptions {
+        RunOptions {
+            stop_downloaded: self.stop_downloaded,
+            stop_time: self.stop_time,
+            idle_when_no_leechers: self.idle_when_no_leechers,
+            idle_when_no_seeders: self.idle_when_no_seeders,
+            post_stop_action: self.post_stop_action,
+            no_randomize: self.no_randomize,
+            random_range: self.random_range,
+            randomize_ratio: self.randomize_ratio,
+            random_ratio_range: self.random_ratio_range,
+            progressive: self.progressive,
+            target_upload: self.target_upload,
+            target_download: self.target_download,
+            progressive_duration: self.progressive_duration,
+        }
+    }
+
+    /// Runs with the options of a saved session.
+    pub const fn apply_run_options(&mut self, options: &RunOptions) {
+        self.stop_downloaded = options.stop_downloaded;
+        self.stop_time = options.stop_time;
+        self.idle_when_no_leechers = options.idle_when_no_leechers;
+        self.idle_when_no_seeders = options.idle_when_no_seeders;
+        self.post_stop_action = options.post_stop_action;
+        self.no_randomize = options.no_randomize;
+        self.random_range = options.random_range;
+        self.randomize_ratio = options.randomize_ratio;
+        self.random_ratio_range = options.random_ratio_range;
+        self.progressive = options.progressive;
+        self.target_upload = options.target_upload;
+        self.target_download = options.target_download;
+        self.progressive_duration = options.progressive_duration;
+    }
+
+    /// The session to save for this run, ended with `stats`.
+    pub fn session_with(&self, stats: &rustatio_core::FakerStats) -> Session {
+        let mut session = Session::new(SessionInit {
+            info_hash: self.info_hash.clone(),
+            torrent_name: self.torrent_name.clone(),
+            torrent_path: self.torrent_path.to_string_lossy().into_owned(),
+            torrent_size: self.torrent_size,
+            client: self.client.id().to_string(),
+            client_version: self.client_version.clone(),
+        });
+        session.upload_rate = self.upload_rate;
+        session.download_rate = self.download_rate;
+        session.port = self.port;
+        session.completion_percent = stats.torrent_completion;
+        session.stop_at_ratio = self.stop_ratio;
+        session.stop_at_uploaded_gb = self.stop_uploaded;
+        session.options = self.run_options();
+        session.update(stats.uploaded, stats.downloaded, stats.elapsed_time.as_secs());
+        session
+    }
 }
 
 /// Internal command for controlling the runner
@@ -228,28 +287,7 @@ pub async fn run_json_mode(config: RunnerConfig) -> Result<()> {
 
     // Save session if enabled
     if config.save_session {
-        let client_type = config.client.clone();
-        let mut session = Session::new(SessionInit {
-            info_hash: config.info_hash.clone(),
-            torrent_name: config.torrent_name.clone(),
-            torrent_path: config.torrent_path.to_string_lossy().into_owned(),
-            torrent_size: config.torrent_size,
-            client: client_type.id().to_string(),
-            client_version: config.client_version.clone(),
-        });
-        session.upload_rate = config.upload_rate;
-        session.download_rate = config.download_rate;
-        session.port = config.port;
-        session.completion_percent = final_stats.torrent_completion;
-        session.stop_at_ratio = config.stop_ratio;
-        session.stop_at_uploaded_gb = config.stop_uploaded;
-        session.update(
-            final_stats.uploaded,
-            final_stats.downloaded,
-            final_stats.elapsed_time.as_secs(),
-        );
-
-        if let Err(e) = session.save_session() {
+        if let Err(e) = config.session_with(&final_stats).save_session() {
             OutputEvent::error(format!("Failed to save session: {e}")).emit();
         }
     }
@@ -343,4 +381,63 @@ fn determine_stop_reason(config: &RunnerConfig, stats: &rustatio_core::FakerStat
     }
 
     StopReason::UserInterrupt
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RunnerConfig;
+    use crate::cli::PostStopActionArg;
+    use crate::session::RunOptions;
+
+    fn config() -> RunnerConfig {
+        RunnerConfig {
+            torrent_path: "/t.torrent".into(),
+            client: rustatio_core::ClientType::default(),
+            client_version: None,
+            upload_rate: 70.0,
+            download_rate: 20.0,
+            port: 6000,
+            completion: 100.0,
+            initial_uploaded: 0,
+            initial_downloaded: 0,
+            initial_elapsed_secs: 0,
+            stop_ratio: Some(2.0),
+            stop_uploaded: None,
+            stop_downloaded: Some(1.5),
+            stop_time: Some(12.0),
+            idle_when_no_leechers: true,
+            idle_when_no_seeders: true,
+            post_stop_action: PostStopActionArg::StopSeeding,
+            no_randomize: true,
+            random_range: 35.0,
+            randomize_ratio: true,
+            random_ratio_range: 5.0,
+            progressive: true,
+            target_upload: Some(400.0),
+            target_download: Some(90.0),
+            progressive_duration: 6.0,
+            json_mode: true,
+            stats_interval: 1,
+            save_session: true,
+            info_hash: "ab".to_string(),
+            torrent_name: "t".to_string(),
+            torrent_size: 1024,
+        }
+    }
+
+    #[test]
+    fn resume_restores_every_option_of_the_run() {
+        let original = config();
+        let stats =
+            rustatio_core::RatioFaker::stats_from_config(&super::create_faker_config(&original));
+        let session = original.session_with(&stats);
+        assert_eq!(session.options, original.run_options());
+
+        // A resume starts from the defaults of the command line, then takes the session's
+        let mut resumed = config();
+        resumed.apply_run_options(&RunOptions::default());
+        assert_ne!(resumed.run_options(), original.run_options());
+        resumed.apply_run_options(&session.options);
+        assert_eq!(resumed.run_options(), original.run_options());
+    }
 }

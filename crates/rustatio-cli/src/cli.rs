@@ -254,7 +254,8 @@ pub enum Commands {
     },
 }
 
-#[derive(Debug, Clone, Copy, ValueEnum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PostStopActionArg {
     /// Stay connected but stop uploading/downloading (default)
     Idle,
