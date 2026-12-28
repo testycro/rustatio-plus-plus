@@ -1,5 +1,6 @@
 <script>
   import { cn } from '$lib/core/utils.js';
+  import { dialogFocus } from '$lib/core/dialogFocus.js';
 
   let {
     open = $bindable(false),
@@ -29,6 +30,12 @@
     event.preventDefault();
     requestClose();
   }
+
+  // Keys stay in the dialog (the shortcuts of the page behind do not run), but Escape closes it
+  function handlePanelKeydown(event) {
+    handleOverlayKeydown(event);
+    event.stopPropagation();
+  }
 </script>
 
 {#if open}
@@ -47,13 +54,15 @@
   >
     <div
       class={cn(
-        'w-full border border-border bg-card text-card-foreground',
+        'w-full border border-border bg-card text-card-foreground outline-none',
         maxWidthClass,
         panelClass
       )}
       onclick={event => event.stopPropagation()}
-      onkeydown={event => event.stopPropagation()}
+      onkeydown={handlePanelKeydown}
       role="presentation"
+      tabindex="-1"
+      use:dialogFocus
     >
       {@render children?.()}
     </div>

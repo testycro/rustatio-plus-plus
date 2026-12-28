@@ -2,6 +2,7 @@
   import { t } from '$lib/i18n/index.js';
   import { AlertTriangle, CheckCircle2 } from '@lucide/svelte';
   import { cn } from '$lib/core/utils.js';
+  import { dialogFocus } from '$lib/core/dialogFocus.js';
 
   let {
     open = $bindable(false),
@@ -58,6 +59,12 @@
     handleCancel();
   }
 
+  // Keys stay in the dialog (the shortcuts of the page behind do not run), but Escape closes it
+  function handlePanelKeydown(event) {
+    handleOverlayKeydown(event);
+    event.stopPropagation();
+  }
+
   let isDanger = $derived(kind === 'danger' || kind === 'warning');
 </script>
 
@@ -72,10 +79,12 @@
     tabindex="-1"
   >
     <div
-      class="w-full max-w-md border border-border bg-card p-4 text-card-foreground"
+      class="w-full max-w-md border border-border bg-card p-4 text-card-foreground outline-none"
       onclick={event => event.stopPropagation()}
-      onkeydown={event => event.stopPropagation()}
+      onkeydown={handlePanelKeydown}
       role="presentation"
+      tabindex="-1"
+      use:dialogFocus
     >
       <div class="mb-2.5 flex items-start gap-2.5">
         <div
