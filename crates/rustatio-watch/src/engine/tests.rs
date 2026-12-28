@@ -5,6 +5,8 @@ use tempfile::TempDir;
 struct MockEngine {
     instances: Arc<RwLock<Vec<InstanceState>>>,
     started: Arc<RwLock<Vec<String>>>,
+    /// When set, creating an instance waits until it is notified
+    gate: Option<Arc<tokio::sync::Notify>>,
 }
 
 impl MockEngine {
@@ -12,6 +14,7 @@ impl MockEngine {
         Self {
             instances: Arc::new(RwLock::new(instances)),
             started: Arc::new(RwLock::new(Vec::new())),
+            gate: None,
         }
     }
 
@@ -27,6 +30,9 @@ impl WatchEngine for MockEngine {
     }
 
     async fn create_instance(&self, _instance: NewInstance) -> Result<(), String> {
+        if let Some(gate) = &self.gate {
+            gate.notified().await;
+        }
         Ok(())
     }
 
@@ -324,5 +330,75 @@ async fn files_dropped_together_are_loaded_together() -> Result<(), Box<dyn std:
     }
     assert_eq!(loaded, 39, "all the files but the removed one are loaded within 5 s");
     service.stop().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn start_returns_before_the_first_scan_ends() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = TempDir::new()?;
+    std::fs::write(temp.path().join("old.torrent"), torrent_bytes("old"))?;
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let engine = MockEngine { gate: Some(Arc::clone(&gate)), ..MockEngine::default() };
+    let config = EngineConfig {
+        watch_dir: temp.path().to_path_buf(),
+        auto_start: false,
+        enabled: true,
+        max_depth: 1,
+    };
+    let mut service = WatchService::new(config, Arc::new(engine));
+
+    // The creation of the instance is held: start must not wait for it
+    tokio::time::timeout(std::time::Duration::from_secs(2), service.start()).await??;
+    assert!(service.loaded_hashes.read().await.is_empty());
+    let pending =
+        tokio::time::timeout(std::time::Duration::from_millis(200), service.wait_indexed());
+    assert!(pending.await.is_err(), "not indexed while the scan is held");
+
+    gate.notify_one();
+    tokio::time::timeout(std::time::Duration::from_secs(5), service.wait_indexed()).await?;
+    assert_eq!(service.loaded_hashes.read().await.len(), 1);
+    service.stop().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_disabled_service_is_indexed_at_once() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = TempDir::new()?;
+    let config = EngineConfig {
+        watch_dir: temp.path().to_path_buf(),
+        auto_start: false,
+        enabled: false,
+        max_depth: 1,
+    };
+    let mut service = WatchService::new(config, Arc::new(MockEngine::default()));
+    service.start().await?;
+    tokio::time::timeout(std::time::Duration::from_secs(1), service.wait_indexed()).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_stop_ends_the_first_scan() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = TempDir::new()?;
+    for name in ["a", "b", "c"] {
+        std::fs::write(temp.path().join(format!("{name}.torrent")), torrent_bytes(name))?;
+    }
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let engine = MockEngine { gate: Some(Arc::clone(&gate)), ..MockEngine::default() };
+    let config = EngineConfig {
+        watch_dir: temp.path().to_path_buf(),
+        auto_start: false,
+        enabled: true,
+        max_depth: 1,
+    };
+    let mut service = WatchService::new(config, Arc::new(engine));
+    service.start().await?;
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+    // Stopped while the first file is being loaded: the next ones are left to the service that
+    // replaces it
+    service.stop().await;
+    gate.notify_one();
+    tokio::time::timeout(std::time::Duration::from_secs(5), service.wait_indexed()).await?;
+    assert_eq!(service.loaded_hashes.read().await.len(), 1);
     Ok(())
 }

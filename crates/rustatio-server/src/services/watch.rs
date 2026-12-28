@@ -271,8 +271,15 @@ impl WatchServiceWrapper {
         self.inner.set_auto_start(enabled);
     }
 
+    /// Returns at once: the files already in the folder are loaded in the background.
     pub async fn start(&mut self) -> Result<(), String> {
         self.inner.start().await
+    }
+
+    /// Resolves once the files that were in the folder at the start are loaded.
+    #[cfg(test)]
+    pub async fn wait_indexed(&self) {
+        self.inner.wait_indexed().await;
     }
 
     pub async fn stop(&mut self) {

@@ -697,6 +697,7 @@ async fn the_torrent_file_of_a_finished_instance_goes_with_it() {
     config.enabled = true;
     let mut watch = crate::services::WatchService::new(config, state.clone());
     watch.start().await.expect("watch");
+    watch.wait_indexed().await;
     state.attach_watch(Arc::new(RwLock::new(watch)));
 
     let outside = temp.path().join("elsewhere");

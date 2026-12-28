@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
-use tokio::sync::{mpsc, RwLock};
+use tokio::sync::{mpsc, watch as signal, RwLock};
 use tokio::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,6 +60,9 @@ pub struct WatchService<E: WatchEngine> {
     max_depth: Arc<AtomicU32>,
     auto_start: Arc<AtomicBool>,
     shutdown_tx: Option<mpsc::Sender<()>>,
+    /// True once the files already in the folder are loaded (the first scan runs in the
+    /// background, so that the app is ready meanwhile).
+    indexed: Arc<signal::Sender<bool>>,
 }
 
 fn resolve_watch_file(watch_dir: &Path, filename: &str) -> Result<(PathBuf, PathBuf), String> {
@@ -128,7 +131,14 @@ impl<E: WatchEngine + 'static> WatchService<E> {
             max_depth: Arc::new(AtomicU32::new(max_depth)),
             auto_start: Arc::new(AtomicBool::new(auto_start)),
             shutdown_tx: None,
+            indexed: Arc::new(signal::channel(false).0),
         }
+    }
+
+    /// Resolves once the files that were in the folder at the start are loaded.
+    pub async fn wait_indexed(&self) {
+        let mut indexed = self.indexed.subscribe();
+        let _ = indexed.wait_for(|done| *done).await;
     }
 
     pub fn config(&self) -> EngineConfig {
@@ -159,11 +169,16 @@ impl<E: WatchEngine + 'static> WatchService<E> {
             .extend(instances.iter().map(|instance| instance.info_hash));
     }
 
+    /// Starts watching the folder and returns at once: the files already in it are loaded in
+    /// the background (a large folder used to delay the start of the whole app). See
+    /// [`Self::wait_indexed`].
     pub async fn start(&mut self) -> Result<(), String> {
         if !self.config.enabled {
             tracing::info!("Watch folder service is disabled");
+            self.indexed.send_replace(true);
             return Ok(());
         }
+        self.indexed.send_replace(false);
 
         if !self.config.watch_dir.exists() {
             if let Err(e) = std::fs::create_dir_all(&self.config.watch_dir) {
@@ -172,8 +187,8 @@ impl<E: WatchEngine + 'static> WatchService<E> {
             tracing::info!("Created watch directory: {:?}", self.config.watch_dir);
         }
 
+        // Before the scan, so that the files of saved instances are not loaded again
         self.init_from_state().await;
-        self.scan_directory().await;
 
         let (shutdown_tx, shutdown_rx) = mpsc::channel(1);
         self.shutdown_tx = Some(shutdown_tx);
@@ -186,6 +201,7 @@ impl<E: WatchEngine + 'static> WatchService<E> {
             loaded_hashes: Arc::clone(&self.loaded_hashes),
             path_to_hash: Arc::clone(&self.path_to_hash),
             shutdown_rx,
+            indexed: Arc::clone(&self.indexed),
         };
 
         tokio::spawn(async move {
@@ -207,30 +223,6 @@ impl<E: WatchEngine + 'static> WatchService<E> {
         if let Some(tx) = self.shutdown_tx.take() {
             let _ = tx.send(()).await;
             tracing::info!("Watch folder service stopped");
-        }
-    }
-
-    async fn scan_directory(&self) {
-        let entries = match scan_torrent_paths(&self.config.watch_dir, self.config.max_depth) {
-            Ok(entries) => entries,
-            Err(e) => {
-                tracing::warn!("Failed to scan watch directory: {}", e);
-                return;
-            }
-        };
-
-        let context = WatchContext {
-            auto_start: &self.auto_start,
-            engine: &self.engine,
-            loaded_hashes: &self.loaded_hashes,
-            path_to_hash: &self.path_to_hash,
-            watch_dir: &self.config.watch_dir,
-        };
-
-        for path in entries {
-            if let Err(e) = process_torrent_file(&path, &context).await {
-                tracing::warn!("Failed to process {:?}: {}", path, e);
-            }
         }
     }
 
@@ -661,6 +653,7 @@ pub struct WatchRunner<E: WatchEngine> {
     loaded_hashes: Arc<RwLock<HashSet<[u8; 20]>>>,
     path_to_hash: Arc<RwLock<HashMap<PathBuf, [u8; 20]>>>,
     shutdown_rx: mpsc::Receiver<()>,
+    indexed: Arc<signal::Sender<bool>>,
 }
 
 /// A file is read when nothing was written to it for this long: one copy sends several events,
@@ -690,10 +683,46 @@ impl<E: WatchEngine> WatchRunner<E> {
         }
     }
 
+    /// Loads the files already in the folder. Returns false when the service was stopped
+    /// meanwhile: the files left are then for the service that replaces it.
+    async fn scan_existing(&mut self) -> bool {
+        let max_depth = self.max_depth.load(Ordering::Relaxed);
+        let entries = match scan_torrent_paths(&self.watch_dir, max_depth) {
+            Ok(entries) => entries,
+            Err(e) => {
+                tracing::warn!("Failed to scan watch directory: {}", e);
+                return true;
+            }
+        };
+
+        for path in entries {
+            if self.shutdown_rx.try_recv().is_ok() {
+                return false;
+            }
+            let context = WatchContext {
+                auto_start: &self.auto_start,
+                engine: &self.engine,
+                loaded_hashes: &self.loaded_hashes,
+                path_to_hash: &self.path_to_hash,
+                watch_dir: &self.watch_dir,
+            };
+            if let Err(e) = process_torrent_file(&path, &context).await {
+                tracing::warn!("Failed to process {:?}: {}", path, e);
+            }
+        }
+        tracing::info!(
+            "Watch folder scanned: {} torrent(s) loaded",
+            self.loaded_hashes.read().await.len()
+        );
+        true
+    }
+
     async fn run(mut self) -> Result<(), String> {
         let (tx, mut rx) = mpsc::channel(100);
 
-        let mut watcher = RecommendedWatcher::new(
+        // The watcher starts before the scan: a file dropped meanwhile is not missed (one seen
+        // twice is loaded once)
+        let watcher = RecommendedWatcher::new(
             move |res: Result<Event, notify::Error>| {
                 if let Ok(event) = res {
                     let _ = tx.blocking_send(event);
@@ -701,11 +730,21 @@ impl<E: WatchEngine> WatchRunner<E> {
             },
             Config::default(),
         )
-        .map_err(|e| format!("Failed to create watcher: {e}"))?;
+        .map_err(|e| format!("Failed to create watcher: {e}"))
+        .and_then(|mut watcher| {
+            watcher
+                .watch(&self.watch_dir, RecursiveMode::Recursive)
+                .map(|()| watcher)
+                .map_err(|e| format!("Failed to watch directory: {e}"))
+        });
 
-        watcher
-            .watch(&self.watch_dir, RecursiveMode::Recursive)
-            .map_err(|e| format!("Failed to watch directory: {e}"))?;
+        // Loaded even when the folder cannot be watched, as before
+        let running = self.scan_existing().await;
+        self.indexed.send_replace(true);
+        if !running {
+            return Ok(());
+        }
+        let _watcher = watcher?;
 
         // Files to load, with the time from which they are considered complete
         let mut pending: HashMap<PathBuf, Instant> = HashMap::new();
