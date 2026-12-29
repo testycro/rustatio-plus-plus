@@ -1,7 +1,9 @@
 <script>
   // Updates of the desktop app. The mode chosen by the user (at first launch or in the
   // settings) decides: auto installs a new release at once, ask offers it, notify only tells,
-  // off never checks. Checks run at launch, then every 12 hours.
+  // off never checks. Checks run at launch, then every 12 hours. A copy installed from its
+  // .deb or .rpm package installs the new one with the password of an administrator: auto only
+  // downloads it, and the password is asked after a click.
   import { t } from '$lib/i18n/index.js';
   import { onMount, untrack } from 'svelte';
   import Button from '$lib/components/ui/button.svelte';
@@ -11,6 +13,12 @@
   import { openExternal } from '$lib/core/openExternal.js';
   import { startUpdateSchedule } from '$lib/core/updateSchedule.js';
   import { effectiveMode, releaseNotesUrl } from '$lib/core/updateModes.js';
+  import {
+    installFailure,
+    packageTypeOf,
+    packageUrl,
+    updateWayOf,
+  } from '$lib/core/appUpdateWay.js';
   import {
     desktopUpdates,
     desktopUpdateModes,
@@ -26,18 +34,26 @@
   let installing = $state(false);
   let progress = $state(null);
   let error = $state('');
-  let installMethod = $state('unknown');
+  // How this copy updates itself (see updateWayOf) and the package of a manual download
+  let updateWay = $state('manual');
+  let packageType = $state('deb');
   let downloadUrl = $state('');
   // Update object of the Tauri updater, kept to install without checking again
   let pending = $state.raw(null);
+  // .deb/.rpm: the version whose package is downloaded, and the step of its install
+  // (downloading, then the prompt of the administrator password)
+  let packageReady = $state('');
+  let packageStep = $state('');
   // Only the check at launch shows that it is running: the ones every 12 hours stay silent
   let firstCheck = true;
   let ready = false;
 
   const mode = $derived(effectiveMode(desktopUpdates.mode, desktopUpdateModes));
-  // Installed by the updater of the app (Windows, macOS, AppImage); .deb and .rpm packages
-  // are downloaded for the package manager, the portable edition from the release page
-  const selfInstall = $derived(installMethod === 'appimage' && pending !== null);
+  // Installed by the updater of the app (Windows, macOS, AppImage)
+  const selfInstall = $derived(updateWay === 'updater' && pending !== null);
+  // Installed from its .deb or .rpm package: the app installs the new one, with the password
+  // of an administrator
+  const packageInstall = $derived(updateWay === 'package' && pending !== null);
   const notesUrl = $derived(updateVersion ? releaseNotesUrl(updateVersion) : '');
 
   async function resolveLinuxPackageType() {
@@ -56,37 +72,23 @@
 
   async function detectInstallMethod() {
     if (isPortable) {
-      installMethod = 'portable';
+      updateWay = 'portable';
       return;
     }
 
     try {
       const { platform } = await import('@tauri-apps/plugin-os');
-      const currentPlatform = platform();
-
-      // Windows and macOS use native updater (MSI, NSIS, DMG, etc.)
-      if (currentPlatform === 'windows' || currentPlatform === 'macos') {
-        installMethod = 'appimage'; // Treat as auto-updatable
-        return;
-      }
-
-      // On Linux, check the executable path to determine install method
       const { invoke } = await import('@tauri-apps/api/core');
-      const exePath = String(await invoke('plugin:process|current_dir').catch(() => ''));
-
-      // Check common installation paths
-      if (exePath.includes('tmp/.mount_') || exePath.includes('AppImage')) {
-        installMethod = 'appimage';
-      } else if (exePath.includes('/usr/') || exePath.includes('/opt/')) {
-        // Installed via package manager - try to detect which one
-        installMethod = await resolveLinuxPackageType();
-      } else {
-        installMethod = 'unknown';
+      // The bundle the updater sees (deb, rpm, appimage...), written into each package
+      const bundle = await invoke('app_bundle_type').catch(() => null);
+      updateWay = updateWayOf({ platform: platform(), bundle });
+      if (updateWay === 'package' || updateWay === 'manual') {
+        packageType = packageTypeOf(bundle, await resolveLinuxPackageType());
       }
     } catch (e) {
       console.error('Failed to detect install method:', e);
       // Default to auto-updatable on error (safer for Windows/macOS)
-      installMethod = 'appimage';
+      updateWay = 'updater';
     }
   }
 
@@ -97,6 +99,10 @@
     if (isNew) error = '';
     if (mode === 'auto' && selfInstall) {
       install();
+    } else if (mode === 'auto' && packageInstall) {
+      // Downloaded at once; the password is only asked after a click
+      updateAvailable = true;
+      downloadPackage();
     } else {
       updateAvailable = true;
     }
@@ -123,8 +129,8 @@
         }
         pending = update;
         devLog('log', `Update available: ${update.currentVersion} -> ${update.version}`);
-        // If not AppImage, prepare download URL for manual download
-        if (installMethod !== 'appimage') {
+        // The package can also be downloaded by hand
+        if (updateWay !== 'updater') {
           await prepareManualDownload(update.version);
         }
         found(update.version, update.currentVersion);
@@ -140,7 +146,7 @@
         errorMsg.includes('updater on this Linux') ||
         errorMsg.includes('invalid updater binary format')
       ) {
-        // This means running as .deb/.rpm on Linux - try manual update check
+        // The updater cannot handle this copy: the package is downloaded by hand
         devLog('log', 'Using manual update check for package installation');
         pending = null;
         await checkLatestRelease();
@@ -172,28 +178,103 @@
 
   async function prepareManualDownload(version) {
     const { arch } = await import('@tauri-apps/plugin-os');
-    const currentArch = arch();
+    downloadUrl = packageUrl(packageType, version, arch());
+  }
 
-    // Detect if system uses rpm or deb
-    if (installMethod === 'unknown') {
-      const detected = await resolveLinuxPackageType();
-      installMethod = detected === 'unknown' ? 'deb' : detected;
+  function downloadManually() {
+    if (downloadUrl) {
+      openExternal(downloadUrl).catch(e => console.error('Failed to open the download:', e));
     }
+  }
 
-    // Build download URL based on install method
-    const archString = currentArch === 'x86_64' ? 'amd64' : currentArch;
+  function onDownloadEvent(event, totals) {
+    if (event.event === 'Started') {
+      totals.total = event.data.contentLength ?? 0;
+    } else if (event.event === 'Progress') {
+      totals.received += event.data.chunkLength;
+      progress = totals.total
+        ? Math.min(100, Math.floor((totals.received * 100) / totals.total))
+        : null;
+    } else if (event.event === 'Finished') {
+      progress = 100;
+    }
+  }
 
-    if (installMethod === 'deb') {
-      downloadUrl = `https://github.com/testycro/rustatio-plus-plus/releases/download/v${version}/Rustatio_${version}_${archString}.deb`;
-    } else if (installMethod === 'rpm') {
-      downloadUrl = `https://github.com/testycro/rustatio-plus-plus/releases/download/v${version}/Rustatio-${version}-1.x86_64.rpm`;
+  // Downloads the package of the new version (its signature is checked), without installing it
+  async function downloadPackage() {
+    if (packageReady === updateVersion) return true;
+    if (packageStep) return false;
+    packageStep = 'downloading';
+    error = '';
+    progress = null;
+    const totals = { total: 0, received: 0 };
+    try {
+      const { invoke, Channel } = await import('@tauri-apps/api/core');
+      const onEvent = new Channel();
+      onEvent.onmessage = event => onDownloadEvent(event, totals);
+      packageReady = await invoke('download_package_update', { onEvent });
+      return true;
+    } catch (e) {
+      console.error('Failed to download the update:', e);
+      error = t('Failed to download the update: {e}', { e });
+      return false;
+    } finally {
+      packageStep = '';
+    }
+  }
+
+  // Cancelled or failed: what happened, and what is left to do
+  function failureText({ code, detail }) {
+    switch (code) {
+      case 'cancelled':
+        return t('The installation was cancelled. Install it later, or download the package.');
+      case 'no_admin_prompt':
+        return t(
+          'No administrator prompt was found (pkexec, zenity or kdialog). Download the package and install it with your package manager.'
+        );
+      case 'not_authorized':
+        return t('The administrator password was refused. Try again, or download the package.');
+      case 'package_manager':
+        return t(
+          'The package manager could not install the update ({detail}). Download the package and install it by hand.',
+          { detail }
+        );
+      default:
+        return t('Failed to install update: {e}', { e: detail });
+    }
+  }
+
+  // Installs the package: the prompt of the administrator password shows up now, then the app
+  // restarts. Cancelled or failed, the app goes on and the package can be downloaded by hand.
+  async function installPackage() {
+    if (installing || packageStep) return;
+    if (!(await downloadPackage())) return;
+    installing = true;
+    packageStep = 'authorizing';
+    error = '';
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('install_package_update');
+      devLog('log', 'Package installed, relaunching...');
+      const process = await import('@tauri-apps/plugin-process');
+      await process.relaunch();
+    } catch (e) {
+      console.error('Failed to install the package:', e);
+      error = failureText(installFailure(e));
+      installing = false;
+      packageStep = '';
     }
   }
 
   async function install() {
     if (installing) return;
 
-    // The portable edition and the Linux packages are updated outside the app
+    if (packageInstall) {
+      await installPackage();
+      return;
+    }
+
+    // The portable edition and the packages the app cannot install are updated outside it
     if (!selfInstall) {
       if (downloadUrl) await openExternal(downloadUrl);
       return;
@@ -203,21 +284,11 @@
     updateAvailable = true;
     error = '';
     progress = null;
-    let total = 0;
-    let received = 0;
+    const totals = { total: 0, received: 0 };
 
     try {
       const process = await import('@tauri-apps/plugin-process');
-      await pending.download(event => {
-        if (event.event === 'Started') {
-          total = event.data.contentLength ?? 0;
-        } else if (event.event === 'Progress') {
-          received += event.data.chunkLength;
-          progress = total ? Math.min(100, Math.floor((received * 100) / total)) : null;
-        } else if (event.event === 'Finished') {
-          progress = 100;
-        }
-      });
+      await pending.download(event => onDownloadEvent(event, totals));
       // On Windows the installer ends the app at once: save the instances first
       const { invoke } = await import('@tauri-apps/api/core');
       await invoke('save_state_before_update').catch(e =>
@@ -257,6 +328,8 @@
         if (!installing) updateAvailable = false;
       } else if (current === 'auto' && updateVersion && selfInstall) {
         install();
+      } else if (current === 'auto' && updateVersion && packageInstall) {
+        downloadPackage();
       } else if (previous === 'off') {
         checkForUpdates();
       }
@@ -317,7 +390,13 @@
         {/if}
       </div>
 
-      {#if installing}
+      {#if packageStep === 'authorizing'}
+        <p class="text-xs text-muted-foreground">
+          {t(
+            'Enter the password of an administrator in the window that opened. Rustatio++ restarts by itself when it is done.'
+          )}
+        </p>
+      {:else if installing || packageStep === 'downloading'}
         <div class="flex flex-col gap-1">
           <div class="h-1.5 w-full overflow-hidden bg-muted">
             <div
@@ -329,13 +408,15 @@
             {progress === null
               ? t('Downloading...')
               : t('Downloading... {progress}%', { progress })}
-            {t('Rustatio++ restarts by itself when it is done.')}
+            {#if installing}
+              {t('Rustatio++ restarts by itself when it is done.')}
+            {/if}
           </p>
         </div>
       {/if}
 
       {#if error}
-        <p class="text-sm text-destructive">{error}</p>
+        <p class="text-sm text-destructive" role="alert">{error}</p>
       {/if}
 
       <div class="flex gap-2">
@@ -343,10 +424,14 @@
           <Button onclick={openNotes} variant={installing ? 'outline' : 'default'} class="flex-1">
             {t('Release notes')}
           </Button>
+        {:else if packageInstall}
+          <Button onclick={installPackage} disabled={packageStep !== ''} class="flex-1">
+            {packageReady === updateVersion ? t('Install and restart') : t('Install now')}
+          </Button>
         {:else}
           <Button onclick={install} class="flex-1">
-            {#if installMethod === 'deb' || installMethod === 'rpm'}
-              {t('Download (.{installMethod})', { installMethod })}
+            {#if updateWay === 'manual'}
+              {t('Download (.{installMethod})', { installMethod: packageType })}
             {:else}
               {t('Update Now')}
             {/if}
@@ -357,11 +442,24 @@
         {/if}
       </div>
 
-      {#if !installing && (installMethod === 'deb' || installMethod === 'rpm') && mode !== 'notify'}
+      {#if !installing && packageInstall && mode !== 'notify'}
+        <p class="text-xs text-muted-foreground">
+          {packageReady === updateVersion ? t('The package is downloaded and checked.') : ''}
+          {t('Installing it asks for the password of an administrator.')}
+          {#if downloadUrl}
+            <button
+              onclick={downloadManually}
+              class="text-foreground underline underline-offset-2 hover:text-primary"
+            >
+              {t('Download the package (.{installMethod})', { installMethod: packageType })}
+            </button>
+          {/if}
+        </p>
+      {:else if !installing && updateWay === 'manual' && mode !== 'notify'}
         <p class="text-xs text-muted-foreground">
           {t('The package will be downloaded. Install it with your package manager.')}
         </p>
-      {:else if !installing && installMethod === 'portable'}
+      {:else if !installing && updateWay === 'portable'}
         <p class="text-xs text-muted-foreground">
           {t('Download the new ZIP and extract it over this folder: your data is kept.')}
         </p>

@@ -133,6 +133,22 @@ export default {
   'Current version: {currentVersion}': 'Aktuelle Version: {currentVersion}',
   Dismiss: 'Verwerfen',
   'Download (.{installMethod})': 'Herunterladen (.{installMethod})',
+  'Failed to download the update: {e}': 'Das Update konnte nicht heruntergeladen werden: {e}',
+  'The installation was cancelled. Install it later, or download the package.':
+    'Die Installation wurde abgebrochen. Installieren Sie es später oder laden Sie das Paket herunter.',
+  'No administrator prompt was found (pkexec, zenity or kdialog). Download the package and install it with your package manager.':
+    'Kein Administrator-Dialog gefunden (pkexec, zenity oder kdialog). Laden Sie das Paket herunter und installieren Sie es mit Ihrer Paketverwaltung.',
+  'The administrator password was refused. Try again, or download the package.':
+    'Das Administratorpasswort wurde abgelehnt. Versuchen Sie es erneut oder laden Sie das Paket herunter.',
+  'The package manager could not install the update ({detail}). Download the package and install it by hand.':
+    'Die Paketverwaltung konnte das Update nicht installieren ({detail}). Laden Sie das Paket herunter und installieren Sie es selbst.',
+  'Enter the password of an administrator in the window that opened. Rustatio++ restarts by itself when it is done.':
+    'Geben Sie im geöffneten Fenster das Passwort eines Administrators ein. Rustatio++ startet danach von selbst neu.',
+  'Install now': 'Jetzt installieren',
+  'The package is downloaded and checked.': 'Das Paket ist heruntergeladen und geprüft.',
+  'Installing it asks for the password of an administrator.':
+    'Die Installation fragt nach dem Passwort eines Administrators.',
+  'Download the package (.{installMethod})': 'Paket herunterladen (.{installMethod})',
   'Update Now': 'Jetzt aktualisieren',
   Later: 'Später',
   'The package will be downloaded. Install it with your package manager.':

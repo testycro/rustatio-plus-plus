@@ -134,6 +134,22 @@ export default {
   'Current version: {currentVersion}': 'Version actuelle : {currentVersion}',
   Dismiss: 'Ignorer',
   'Download (.{installMethod})': 'Télécharger (.{installMethod})',
+  'Failed to download the update: {e}': 'Échec du téléchargement de la mise à jour : {e}',
+  'The installation was cancelled. Install it later, or download the package.':
+    "L'installation a été annulée. Installez-la plus tard, ou téléchargez le paquet.",
+  'No administrator prompt was found (pkexec, zenity or kdialog). Download the package and install it with your package manager.':
+    "Aucune fenêtre d'administration trouvée (pkexec, zenity ou kdialog). Téléchargez le paquet et installez-le avec votre gestionnaire de paquets.",
+  'The administrator password was refused. Try again, or download the package.':
+    'Le mot de passe administrateur a été refusé. Réessayez, ou téléchargez le paquet.',
+  'The package manager could not install the update ({detail}). Download the package and install it by hand.':
+    "Le gestionnaire de paquets n'a pas pu installer la mise à jour ({detail}). Téléchargez le paquet et installez-le vous-même.",
+  'Enter the password of an administrator in the window that opened. Rustatio++ restarts by itself when it is done.':
+    "Saisissez le mot de passe d'un administrateur dans la fenêtre qui s'est ouverte. Rustatio++ redémarre tout seul ensuite.",
+  'Install now': 'Installer maintenant',
+  'The package is downloaded and checked.': 'Le paquet est téléchargé et vérifié.',
+  'Installing it asks for the password of an administrator.':
+    "L'installation demande le mot de passe d'un administrateur.",
+  'Download the package (.{installMethod})': 'Télécharger le paquet (.{installMethod})',
   'Update Now': 'Mettre à jour maintenant',
   Later: 'Plus tard',
   'The package will be downloaded. Install it with your package manager.':

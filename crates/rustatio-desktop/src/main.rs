@@ -4,6 +4,7 @@ mod commands;
 mod daemon;
 mod data_dir;
 mod logging;
+mod package_update;
 mod persistence;
 mod portable;
 mod scheduler;
@@ -372,6 +373,7 @@ fn main() {
         .plugin(tauri_plugin_http::init())
         .manage(app_state)
         .manage(daemon::DaemonState::default())
+        .manage(package_update::PendingPackage::default())
         .invoke_handler(tauri::generate_handler![
             commands::create_instance,
             commands::delete_instance,
@@ -435,6 +437,9 @@ fn main() {
             commands::close_to_tray,
             commands::quit_app,
             commands::save_state_before_update,
+            package_update::app_bundle_type,
+            package_update::download_package_update,
+            package_update::install_package_update,
             commands::get_public_ip_info,
             commands::cancel_close_prompt,
             daemon::daemon_request,

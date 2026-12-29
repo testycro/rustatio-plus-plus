@@ -132,6 +132,22 @@ export default {
   'Current version: {currentVersion}': 'Текущая версия: {currentVersion}',
   Dismiss: 'Закрыть',
   'Download (.{installMethod})': 'Скачать (.{installMethod})',
+  'Failed to download the update: {e}': 'Не удалось скачать обновление: {e}',
+  'The installation was cancelled. Install it later, or download the package.':
+    'Установка отменена. Установите позже или скачайте пакет.',
+  'No administrator prompt was found (pkexec, zenity or kdialog). Download the package and install it with your package manager.':
+    'Окно запроса прав администратора не найдено (pkexec, zenity или kdialog). Скачайте пакет и установите его менеджером пакетов.',
+  'The administrator password was refused. Try again, or download the package.':
+    'Пароль администратора отклонён. Попробуйте снова или скачайте пакет.',
+  'The package manager could not install the update ({detail}). Download the package and install it by hand.':
+    'Менеджер пакетов не смог установить обновление ({detail}). Скачайте пакет и установите его вручную.',
+  'Enter the password of an administrator in the window that opened. Rustatio++ restarts by itself when it is done.':
+    'Введите пароль администратора в открывшемся окне. Затем Rustatio++ перезапустится сам.',
+  'Install now': 'Установить сейчас',
+  'The package is downloaded and checked.': 'Пакет скачан и проверен.',
+  'Installing it asks for the password of an administrator.':
+    'Для установки нужен пароль администратора.',
+  'Download the package (.{installMethod})': 'Скачать пакет (.{installMethod})',
   'Update Now': 'Обновить сейчас',
   Later: 'Позже',
   'The package will be downloaded. Install it with your package manager.':
