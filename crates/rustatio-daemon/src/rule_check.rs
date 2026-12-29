@@ -1296,7 +1296,7 @@ const STATS_FIELDS: &str = "uploaded downloaded ratio left torrent_completion se
 /// one, the fields of the app are known.
 fn is_known_field(path: &str, sample: Option<&Value>) -> bool {
     if let Some(sample) = sample {
-        return get_path(sample, path).is_some();
+        return crate::rules::has_field(sample, path);
     }
     path.strip_prefix("config.").map_or_else(
         || {

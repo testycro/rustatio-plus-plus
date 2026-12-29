@@ -610,7 +610,38 @@ fn unknown_peer_count(instance: &Value, path: &str) -> bool {
     get_path(instance, flag).and_then(Value::as_bool) == Some(false)
 }
 
+/// The ETA a path reads (`stats.eta_ratio`, also through its `.secs` or `.nanos`).
+pub fn eta_field(path: &str) -> Option<&str> {
+    let field = path.strip_suffix(".secs").or_else(|| path.strip_suffix(".nanos")).unwrap_or(path);
+    let name = field.strip_prefix("stats.eta_")?;
+    (!name.is_empty() && !name.contains('.')).then_some(field)
+}
+
+/// An ETA the app did not compute (`null`, or missing): it is not 0, so no comparison with a
+/// number holds on it (`stats.eta_ratio < 60`, with or without `.secs`) until it is known.
+fn unknown_eta(instance: &Value, path: &str) -> bool {
+    eta_field(path).is_some_and(|field| get_path(instance, field).is_none_or(Value::is_null))
+}
+
+/// The torrents have this field. The `.secs` of an ETA is there even when no torrent has the
+/// ETA yet (`null`).
+pub fn has_field(sample: &Value, path: &str) -> bool {
+    get_path(sample, path).is_some()
+        || eta_field(path).is_some_and(|field| get_path(sample, field).is_some())
+}
+
 impl Term {
+    /// A comparison with a number (`<`, `<=`, `>`, `>=`, `=`, `!=`, a range, a default value).
+    const fn is_numeric(&self) -> bool {
+        matches!(
+            self,
+            Self::Number { .. }
+                | Self::Range { .. }
+                | Self::Default { .. }
+                | Self::Text { bare_number: Some(_), .. }
+        )
+    }
+
     /// The value the term reads, when it reads one from the instance.
     fn path(&self) -> Option<&str> {
         match self {
@@ -631,7 +662,11 @@ impl Term {
         cache: &mut RandomCache,
         used: &mut Vec<String>,
     ) -> Option<bool> {
-        if self.path().is_some_and(|path| unknown_peer_count(ctx.instance, path)) {
+        let unknown = |path: &str| {
+            unknown_peer_count(ctx.instance, path)
+                || (self.is_numeric() && unknown_eta(ctx.instance, path))
+        };
+        if self.path().is_some_and(unknown) {
             return None;
         }
         Some(self.eval_known(ctx, cache, used))
@@ -854,6 +889,66 @@ mod tests {
         // The form with .secs stays valid
         assert!(check_with("stats.seeding_time.secs > 3600", &times));
         assert!(!check_with("stats.session_time.secs > 3600", &times));
+    }
+
+    fn etas() -> Value {
+        json!({
+            "eta_ratio": { "secs": 30, "nanos": 0 },
+            "eta_uploaded": { "secs": 7200, "nanos": 0 },
+            "eta_seed_time": null,
+            "eta_download_completion": null,
+        })
+    }
+
+    #[test]
+    fn an_eta_compares_in_seconds_with_secs() {
+        assert!(check_with("stats.eta_ratio.secs < 60", &etas()));
+        assert!(!check_with("stats.eta_ratio.secs > 60", &etas()));
+        assert!(check_with("stats.eta_uploaded.secs >= 7200", &etas()));
+        assert!(check_with("stats.eta_ratio.secs = 30", &etas()));
+    }
+
+    #[test]
+    fn an_eta_compares_in_seconds_without_secs() {
+        assert!(check_with("stats.eta_ratio < 60", &etas()));
+        assert!(!check_with("stats.eta_ratio > 60", &etas()));
+        assert!(check_with("stats.eta_uploaded = 7200", &etas()));
+        assert!(check_with("stats.eta_uploaded: 3600 - 3601", &etas()));
+    }
+
+    #[test]
+    fn a_null_or_missing_eta_meets_no_comparison() {
+        // Before the fix, null read as 0: "< 60" held for a torrent with no ETA at all
+        for field in ["eta_download_completion", "eta_seed_time"] {
+            for form in [field.to_string(), format!("{field}.secs")] {
+                for condition in [
+                    format!("stats.{form} < 60"),
+                    format!("stats.{form} <= 60"),
+                    format!("stats.{form} > 0"),
+                    format!("stats.{form} >= 0"),
+                    format!("stats.{form} = 0"),
+                    format!("stats.{form}: 0 - 10"),
+                    format!("NOT stats.{form} < 60"),
+                ] {
+                    assert!(!check_with(&condition, &etas()), "{condition}");
+                }
+            }
+        }
+        // Missing (older servers): the same
+        assert!(!check_with("stats.eta_ratio < 60", &json!({})));
+        // The other conditions still work, and so does a test of the null itself
+        assert!(check_with("stats.eta_seed_time < 60 OR tags = P", &etas()));
+        assert!(check_with("stats.eta_seed_time = null", &etas()));
+    }
+
+    #[test]
+    fn the_eta_of_the_seed_time_is_read_like_the_others() {
+        let stats = json!({ "eta_seed_time": { "secs": 900, "nanos": 0 } });
+        assert!(check_with("stats.eta_seed_time < 1000", &stats));
+        assert!(check_with("stats.eta_seed_time.secs < 1000", &stats));
+        assert!(!check_with("stats.eta_seed_time.secs < 600", &stats));
+        assert_eq!(eta_field("stats.eta_seed_time.secs"), Some("stats.eta_seed_time"));
+        assert_eq!(eta_field("stats.seeding_time.secs"), None);
     }
 
     #[test]

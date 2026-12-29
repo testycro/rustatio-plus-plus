@@ -110,7 +110,7 @@ impl Engine {
             }
         }
         for key in &rule.instance_keys {
-            if get_path(sample, key).is_none() {
+            if !crate::rules::has_field(sample, key) {
                 self.report_missing_key(&format!("Instance key '{key}' not found"));
                 return false;
             }

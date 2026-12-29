@@ -666,3 +666,30 @@ async fn a_missing_key_is_logged_once() {
     let text = std::fs::read_to_string(&log_file).unwrap();
     assert_eq!(text.matches("'default_config.nope' not found").count(), 1, "{text}");
 }
+
+#[tokio::test]
+async fn a_rule_on_the_secs_of_an_eta_acts_only_on_the_torrents_that_have_one() {
+    let with_eta = |id: &str, eta: Value| {
+        let mut torrent = instance(id, id, "Running", "http://x/1", 1.0);
+        torrent["stats"]["eta_ratio"] = eta;
+        torrent
+    };
+    // No torrent computed its ETA yet: the rule is kept, and does nothing
+    let s = setup(
+        "stats.eta_ratio.secs < 60 | pause |\n",
+        json!([with_eta("a", Value::Null), with_eta("b", Value::Null)]),
+    );
+    s.engine.process_rules().await;
+    assert_eq!(writes(&s.fake), Vec::<Call>::new());
+
+    // One has an ETA under a minute: only that one is paused (the null one is not "0 s")
+    let s = setup(
+        "stats.eta_ratio.secs < 60 | pause |\n",
+        json!([with_eta("a", Value::Null), with_eta("b", json!({ "secs": 30, "nanos": 0 }))]),
+    );
+    s.engine.process_rules().await;
+    let calls = writes(&s.fake);
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    assert_eq!(calls[0].1, "grid/pause");
+    assert_eq!(calls[0].2.as_ref().map(|body| body["ids"].clone()), Some(json!(["b"])));
+}

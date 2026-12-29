@@ -558,3 +558,22 @@ fn the_times_of_the_torrents_are_known_fields() {
         assert!(!unknown, "{field}");
     }
 }
+
+#[test]
+fn an_eta_is_a_known_field_with_or_without_secs() {
+    let fields = |rule: &str, sample: Option<&Value>| {
+        let input = Input { rules: rule, watch_rules: "", defaults: &defaults(), sample };
+        check(&input).findings.iter().filter(|f| f.code == "unknown_field").count()
+    };
+    // A torrent whose ETAs are not computed yet (null)
+    let sample = json!({ "stats": { "eta_ratio": null, "eta_seed_time": null } });
+    for field in ["eta_ratio", "eta_seed_time"] {
+        for form in [field.to_string(), format!("{field}.secs")] {
+            let rule = format!("stats.{form} < 60 | pause |\n");
+            assert_eq!(fields(&rule, None), 0, "{form} without a torrent");
+            // Before the fix, the .secs of a null ETA was reported unknown
+            assert_eq!(fields(&rule, Some(&sample)), 0, "{form} with a torrent");
+        }
+    }
+    assert_eq!(fields("stats.eta_nope.secs < 60 | pause |\n", Some(&sample)), 1);
+}

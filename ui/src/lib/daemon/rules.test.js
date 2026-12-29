@@ -106,3 +106,10 @@ test('every stats field of the editor is a field the daemon knows', async () => 
   }
   for (const field of stats) assert.ok(known.has(field.split('.')[1]), field);
 });
+
+test('the editor offers the four ETAs in seconds', () => {
+  for (const name of ['ratio', 'uploaded', 'seed_time', 'download_completion']) {
+    assert.ok(FIELDS.includes(`stats.eta_${name}.secs`), name);
+    assert.ok(!FIELDS.includes(`stats.eta_${name}`), name);
+  }
+});
