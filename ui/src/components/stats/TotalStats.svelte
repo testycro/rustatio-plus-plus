@@ -106,7 +106,7 @@
       {t('Seed time')}
     </span>
     <span class="text-sm font-semibold tabular-nums text-foreground">
-      {formatDuration(stats.elapsed_time?.secs || 0)}
+      {formatDuration(stats.seeding_time?.secs || 0)}
     </span>
   </div>
 

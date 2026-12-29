@@ -531,7 +531,7 @@
             {t('Elapsed')}
           </div>
           <div class="text-sm font-semibold tabular-nums text-foreground">
-            {formatDuration(stats.session_time?.secs || 0)}
+            {formatDuration(stats.elapsed_time?.secs || 0)}
           </div>
         </div>
       </div>
