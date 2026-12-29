@@ -1,6 +1,6 @@
 use crate::archive::{archive_torrent_file, is_inside, validate_archive_dir};
 use crate::paths::relative_watch_path;
-use crate::scan::{is_torrent_file, scan_torrent_paths};
+use crate::scan::{has_torrent_extension, is_torrent_file, scan_torrent_paths};
 use crate::types::{EngineConfig, WatchStatus, WatchedFile, WatchedFileStatus};
 use async_trait::async_trait;
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
@@ -48,6 +48,9 @@ pub trait WatchEngine: Send + Sync {
     ) -> Result<(), String>;
     /// The private flag read in the file of an instance, unknown for those saved by older versions
     async fn learn_private(&self, _info_hash: &[u8; 20], _private: Option<bool>) {}
+    /// The trackers read again in the file of an instance, when the file is reloaded: the instance
+    /// takes them, and keeps everything else (totals, settings, tags, state).
+    async fn reload_trackers(&self, _info_hash: &[u8; 20], _torrent: &TorrentInfo) {}
     async fn default_config(&self) -> Option<rustatio_core::FakerConfig>;
     fn next_instance_id(&self) -> String;
 }
@@ -289,23 +292,26 @@ impl<E: WatchEngine + 'static> WatchService<E> {
         files
     }
 
-    pub async fn reload_file(&self, filename: &str) -> Result<(), String> {
-        let (canonical_file, relative) = resolve_watch_file(&self.config.watch_dir, filename)?;
-        let detach = HashDetachCtx {
-            engine: &self.engine,
-            loaded_hashes: &self.loaded_hashes,
-            path_to_hash: &self.path_to_hash,
-        };
+    /// Reads a file of the folder again. The instance of its torrent is kept, totals, settings,
+    /// tags and state included: it only takes the trackers of the file. When the file now holds
+    /// another torrent, the instance of the previous one is replaced by a new one.
+    async fn reload_path(&self, path: &Path, relative: &Path) -> Result<(), String> {
+        let data = read_torrent_file(path)?;
+        let torrent = TorrentSummary::from_bytes(&data)
+            .map_err(|e| format!("Failed to parse torrent: {e}"))?;
+        let info_hash = torrent.info_hash;
 
-        let info_hash = {
-            let path_to_hash = self.path_to_hash.read().await;
-            path_to_hash.get(&relative).copied()
-        };
-
-        if let Some(hash) = info_hash {
-            detach.detach(Some(&relative), &hash, false).await;
+        let previous = self.path_to_hash.read().await.get(relative).copied();
+        if let Some(previous) = previous.filter(|previous| *previous != info_hash) {
+            let detach = HashDetachCtx {
+                engine: &self.engine,
+                loaded_hashes: &self.loaded_hashes,
+                path_to_hash: &self.path_to_hash,
+            };
+            detach.detach(Some(&relative.to_path_buf()), &previous, false).await;
         }
 
+        let known = self.loaded_hashes.read().await.contains(&info_hash);
         let context = WatchContext {
             auto_start: &self.auto_start,
             engine: &self.engine,
@@ -313,9 +319,16 @@ impl<E: WatchEngine + 'static> WatchService<E> {
             path_to_hash: &self.path_to_hash,
             watch_dir: &self.config.watch_dir,
         };
+        process_torrent_file(path, &context).await?;
+        if known {
+            self.engine.reload_trackers(&info_hash, &torrent.to_info()).await;
+        }
+        Ok(())
+    }
 
-        process_torrent_file(&canonical_file, &context).await?;
-
+    pub async fn reload_file(&self, filename: &str) -> Result<(), String> {
+        let (canonical_file, relative) = resolve_watch_file(&self.config.watch_dir, filename)?;
+        self.reload_path(&canonical_file, &relative).await?;
         tracing::info!("Reloaded torrent file: {}", filename);
         Ok(())
     }
@@ -328,41 +341,15 @@ impl<E: WatchEngine + 'static> WatchService<E> {
         let entries = scan_torrent_paths(&self.config.watch_dir, self.config.max_depth)
             .map_err(|e| format!("Failed to read watch directory: {e}"))?;
 
-        let context = WatchContext {
-            auto_start: &self.auto_start,
-            engine: &self.engine,
-            loaded_hashes: &self.loaded_hashes,
-            path_to_hash: &self.path_to_hash,
-            watch_dir: &self.config.watch_dir,
-        };
-        let detach = HashDetachCtx {
-            engine: &self.engine,
-            loaded_hashes: &self.loaded_hashes,
-            path_to_hash: &self.path_to_hash,
-        };
-
         let mut count = 0;
         for path in entries {
-            let Ok(data) = std::fs::read(&path) else {
+            let canonical = path.canonicalize().unwrap_or_else(|_| path.clone());
+            let Ok(relative) = relative_watch_path(&self.config.watch_dir, &canonical) else {
                 continue;
             };
-
-            let Ok(torrent) = TorrentSummary::from_bytes(&data) else {
-                continue;
-            };
-
-            let info_hash = torrent.info_hash;
-            let already_loaded = self.loaded_hashes.read().await.contains(&info_hash);
-
-            if already_loaded {
-                let relative = relative_watch_path(&self.config.watch_dir, &path).ok();
-                detach.detach(relative.as_ref(), &info_hash, false).await;
-            }
-
-            if let Err(e) = process_torrent_file(&path, &context).await {
-                tracing::warn!("Failed to process {:?}: {}", path, e);
-            } else {
-                count += 1;
+            match self.reload_path(&path, &relative).await {
+                Ok(()) => count += 1,
+                Err(e) => tracing::warn!("Failed to process {:?}: {}", path, e),
             }
         }
 
@@ -607,6 +594,14 @@ async fn process_torrent_file<E: WatchEngine>(
             if known == Some(info_hash) {
                 return Ok(());
             }
+            // Or moved within the folder: its old place is forgotten once settled
+            let mapping = context.path_to_hash.read().await;
+            let copies = mapping.iter().filter(|(path, hash)| {
+                **hash == info_hash && context.watch_dir.join(path).is_file()
+            });
+            if copies.count() <= 1 {
+                return Ok(());
+            }
         }
 
         tracing::warn!(
@@ -683,12 +678,45 @@ impl<E: WatchEngine> WatchRunner<E> {
             path_to_hash: &self.path_to_hash,
             watch_dir: &self.watch_dir,
         };
-        for path in ready {
+        // A file moved within the folder is found at its new place before its old place is
+        // forgotten: its instance stays
+        let (present, gone): (Vec<PathBuf>, Vec<PathBuf>) =
+            ready.into_iter().partition(|path| path.exists());
+        for path in present {
             pending.remove(&path);
             if let Err(e) = process_torrent_file(&path, &context).await {
                 tracing::warn!("Failed to process {:?}: {}", path, e);
             }
         }
+        for path in gone {
+            pending.remove(&path);
+            self.forget_moved_out(&path).await;
+        }
+    }
+
+    /// A file that left the folder through a rename (moved elsewhere) is handled like a deleted
+    /// one: its instance is removed, unless another file of the folder holds the same torrent.
+    async fn forget_moved_out(&self, path: &Path) {
+        let Ok(relative) = relative_watch_path(&self.watch_dir, path) else {
+            return;
+        };
+        let info_hash = {
+            let mut mapping = self.path_to_hash.write().await;
+            let Some(info_hash) = mapping.remove(&relative) else {
+                return;
+            };
+            if mapping.values().any(|hash| *hash == info_hash) {
+                return;
+            }
+            info_hash
+        };
+        tracing::info!("Torrent file moved out of the watch folder: {:?}", relative);
+        let detach = HashDetachCtx {
+            engine: &self.engine,
+            loaded_hashes: &self.loaded_hashes,
+            path_to_hash: &self.path_to_hash,
+        };
+        detach.detach(None, &info_hash, true).await;
     }
 
     /// Loads the files already in the folder. Returns false when the service was stopped
@@ -772,7 +800,10 @@ impl<E: WatchEngine> WatchRunner<E> {
                     if matches!(event.kind, EventKind::Create(_) | EventKind::Modify(_)) {
                         for path in event.paths {
                             let max_depth = self.max_depth.load(Ordering::Relaxed);
-                            if is_torrent_file(&path)
+                            // A file renamed away no longer exists: it is forgotten when settled
+                            let torrent = is_torrent_file(&path)
+                                || (!path.exists() && has_torrent_extension(&path));
+                            if torrent
                                 && crate::paths::is_within_depth(&self.watch_dir, &path, max_depth, false)
                             {
                                 pending.insert(path, Instant::now() + SETTLE_DELAY);

@@ -2,7 +2,11 @@ use crate::paths::is_within_depth;
 use std::path::{Path, PathBuf};
 
 pub fn is_torrent_file(path: &Path) -> bool {
-    path.is_file() && path.extension().is_some_and(|ext| ext == "torrent")
+    path.is_file() && has_torrent_extension(path)
+}
+
+pub fn has_torrent_extension(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| ext == "torrent")
 }
 
 pub fn scan_torrent_paths(

@@ -225,6 +225,22 @@ impl WatchEngine for ServerWatchEngine {
         }
     }
 
+    async fn reload_trackers(&self, info_hash: &[u8; 20], torrent: &TorrentInfo) {
+        let Some(id) = self.find_instance_by_info_hash(info_hash).await else {
+            return;
+        };
+        let edit = |current: &TorrentInfo| {
+            let same = current.announce == torrent.announce
+                && current.announce_list == torrent.announce_list;
+            Ok((!same).then(|| TorrentInfo {
+                announce: torrent.announce.clone(),
+                announce_list: torrent.announce_list.clone(),
+                ..current.clone()
+            }))
+        };
+        self.state.edit_trackers(&[id], false, edit).await;
+    }
+
     async fn default_config(&self) -> Option<rustatio_core::FakerConfig> {
         Some(self.state.get_effective_default_config().await)
     }

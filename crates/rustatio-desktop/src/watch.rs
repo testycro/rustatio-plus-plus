@@ -165,6 +165,23 @@ impl WatchEngine for DesktopWatchEngine {
         }
     }
 
+    async fn reload_trackers(&self, info_hash: &[u8; 20], torrent: &TorrentInfo) {
+        let Some(id) = self.find_instance_by_info_hash(info_hash).await.and_then(|id| id.parse().ok())
+        else {
+            return;
+        };
+        let edit = |current: &TorrentInfo| {
+            let same = current.announce == torrent.announce
+                && current.announce_list == torrent.announce_list;
+            Ok((!same).then(|| TorrentInfo {
+                announce: torrent.announce.clone(),
+                announce_list: torrent.announce_list.clone(),
+                ..current.clone()
+            }))
+        };
+        let _ = self.state.edit_trackers(vec![id], false, edit).await;
+    }
+
     async fn default_config(&self) -> Option<FakerConfig> {
         // The default preset is resolved now (default client, its version and its port)
         let preset = self.state.default_preset_settings.read().await.clone();

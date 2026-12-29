@@ -9,6 +9,8 @@ struct MockEngine {
     gate: Option<Arc<tokio::sync::Notify>>,
     fail_create: bool,
     creations: Arc<std::sync::atomic::AtomicUsize>,
+    deleted: Arc<RwLock<Vec<[u8; 20]>>>,
+    reloaded: Arc<RwLock<Vec<[u8; 20]>>>,
 }
 
 impl MockEngine {
@@ -19,6 +21,8 @@ impl MockEngine {
             gate: None,
             fail_create: false,
             creations: Arc::default(),
+            deleted: Arc::default(),
+            reloaded: Arc::default(),
         }
     }
 
@@ -49,8 +53,14 @@ impl WatchEngine for MockEngine {
         Ok(())
     }
 
-    async fn delete_instance_by_info_hash(&self, _info_hash: &[u8; 20]) -> Result<(), String> {
+    async fn delete_instance_by_info_hash(&self, info_hash: &[u8; 20]) -> Result<(), String> {
+        self.deleted.write().await.push(*info_hash);
+        self.instances.write().await.retain(|inst| inst.info_hash != *info_hash);
         Ok(())
+    }
+
+    async fn reload_trackers(&self, info_hash: &[u8; 20], _torrent: &TorrentInfo) {
+        self.reloaded.write().await.push(*info_hash);
     }
 
     async fn find_instance_by_info_hash(&self, info_hash: &[u8; 20]) -> Option<String> {
@@ -495,5 +505,94 @@ async fn one_file_seen_twice_makes_one_instance() -> Result<(), Box<dyn std::err
     first?;
     second?;
     assert_eq!(creations.load(Ordering::Relaxed), 1, "one instance");
+    Ok(())
+}
+
+fn instance_of(id: &str, info_hash: [u8; 20]) -> InstanceState {
+    InstanceState { info_hash, ..watch_instance(id, "running") }
+}
+
+#[tokio::test]
+async fn a_reload_keeps_the_instance_and_takes_the_trackers(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let engine = MockEngine::default();
+    let (_temp, _file, service) = service_with_file(engine.clone())?;
+    let hash = TorrentSummary::from_bytes(&torrent_bytes("sample"))?.info_hash;
+
+    service.reload_file("sample.torrent").await?;
+    assert_eq!(engine.creations.load(Ordering::Relaxed), 1);
+    engine.instances.write().await.push(instance_of("1", hash));
+
+    // Before the fix, each reload deleted the instance and made a new one
+    service.reload_file("sample.torrent").await?;
+    assert_eq!(service.reload_all().await?, 1);
+    assert_eq!(engine.creations.load(Ordering::Relaxed), 1, "the instance is kept");
+    assert!(engine.deleted.read().await.is_empty());
+    assert_eq!(*engine.reloaded.read().await, [hash, hash], "its trackers are read again");
+    assert_eq!(engine.instances.read().await.len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_file_holding_another_torrent_replaces_its_instance(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let engine = MockEngine::default();
+    let (_temp, file, service) = service_with_file(engine.clone())?;
+    let hash = TorrentSummary::from_bytes(&torrent_bytes("sample"))?.info_hash;
+    service.reload_file("sample.torrent").await?;
+    engine.instances.write().await.push(instance_of("1", hash));
+
+    std::fs::write(&file, torrent_bytes("other"))?;
+    service.reload_file("sample.torrent").await?;
+    let other = TorrentSummary::from_bytes(&torrent_bytes("other"))?.info_hash;
+    assert_eq!(*engine.deleted.read().await, [hash], "the previous instance goes");
+    assert_eq!(engine.creations.load(Ordering::Relaxed), 2, "a new one is made");
+    assert!(engine.reloaded.read().await.is_empty());
+    let tracked: Vec<_> = service.path_to_hash.read().await.values().copied().collect();
+    assert_eq!(tracked, [other]);
+    assert_eq!(*service.loaded_hashes.read().await, HashSet::from([other]));
+    Ok(())
+}
+
+/// Waits up to 5 s for `done`.
+async fn eventually(mut done: impl AsyncFnMut() -> bool) -> bool {
+    for _ in 0..50 {
+        if done().await {
+            return true;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    false
+}
+
+#[tokio::test]
+async fn a_file_moved_out_of_the_folder_removes_its_instance(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let engine = MockEngine::default();
+    let (temp, file, mut service) = service_with_file(engine.clone())?;
+    let hash = TorrentSummary::from_bytes(&torrent_bytes("sample"))?.info_hash;
+    service.start().await?;
+    service.wait_indexed().await;
+    engine.instances.write().await.push(instance_of("1", hash));
+
+    // Renamed within the folder: the same instance, found at the new place
+    let renamed = file.with_file_name("renamed.torrent");
+    std::fs::rename(&file, &renamed)?;
+    assert!(
+        eventually(async || {
+            service.path_to_hash.read().await.keys().eq([&PathBuf::from("renamed.torrent")])
+        })
+        .await,
+        "the new place is tracked, the old one forgotten"
+    );
+    assert!(engine.deleted.read().await.is_empty(), "the instance stays");
+
+    // Moved out: like a deleted file
+    std::fs::rename(&renamed, temp.path().join("outside.torrent"))?;
+    assert!(eventually(async || !engine.deleted.read().await.is_empty()).await);
+    assert_eq!(*engine.deleted.read().await, [hash]);
+    assert!(service.path_to_hash.read().await.is_empty());
+    assert!(service.loaded_hashes.read().await.is_empty());
+    service.stop().await;
     Ok(())
 }
