@@ -452,12 +452,26 @@ pub fn get_path<'v>(data: &'v Value, path: &str) -> Option<&'v Value> {
     path.split('.').try_fold(data, |current, part| current.as_object()?.get(part))
 }
 
-/// The number of a value, like `float()`.
+/// The seconds of a time sent by the app (`{"secs": 3600, "nanos": 0}`), such as
+/// `stats.seeding_time`, `stats.elapsed_time` or `stats.session_time`.
+fn duration_secs(value: &Value) -> Option<f64> {
+    let fields = value.as_object()?;
+    if fields.len() != 2 {
+        return None;
+    }
+    let secs = fields.get("secs")?.as_u64()?;
+    let nanos = fields.get("nanos")?.as_u64()?;
+    Some(secs as f64 + nanos as f64 / 1e9)
+}
+
+/// The number of a value, like `float()`. A time counts in seconds: `stats.seeding_time > 3600`
+/// (its `.secs` stays valid).
 fn to_float(value: &Value) -> Option<f64> {
     match value {
         Value::Number(number) => number.as_f64(),
         Value::Bool(flag) => Some(f64::from(u8::from(*flag))),
         Value::String(text) => text.trim().parse().ok(),
+        Value::Object(_) => duration_secs(value),
         _ => None,
     }
 }
@@ -577,6 +591,9 @@ fn compare_default(instance: Option<&Value>, default: Option<&Value>, op: Cmp) -
 fn text_matches(value: Option<&Value>, text: &str, bare_number: Option<f64>) -> bool {
     if let (Some(Value::Number(number)), Some(expected)) = (value, bare_number) {
         return number.as_f64() == Some(expected);
+    }
+    if let (Some(secs), Some(expected)) = (value.and_then(duration_secs), bare_number) {
+        return (secs - expected).abs() < f64::EPSILON;
     }
     value.map_or_else(String::new, to_text) == text
 }
@@ -819,6 +836,24 @@ mod tests {
             "seeders_known": false, "leechers_known": true });
         assert!(check_with("stats.leechers > 0", &only_leechers));
         assert!(!check_with("stats.seeders <= 2", &only_leechers));
+    }
+
+    #[test]
+    fn the_times_compare_in_seconds() {
+        let times = json!({
+            "seeding_time": { "secs": 7200, "nanos": 0 },
+            "elapsed_time": { "secs": 9000, "nanos": 500_000_000 },
+            "session_time": { "secs": 60, "nanos": 0 },
+        });
+        // Before the fix, a time was never above or below a number
+        assert!(check_with("stats.seeding_time > 3600", &times));
+        assert!(!check_with("stats.seeding_time < 3600", &times));
+        assert!(check_with("stats.elapsed_time >= 9000", &times));
+        assert!(check_with("stats.session_time = 60", &times));
+        assert!(check_with("stats.seeding_time: 3600 - 3601", &times));
+        // The form with .secs stays valid
+        assert!(check_with("stats.seeding_time.secs > 3600", &times));
+        assert!(!check_with("stats.session_time.secs > 3600", &times));
     }
 
     #[test]

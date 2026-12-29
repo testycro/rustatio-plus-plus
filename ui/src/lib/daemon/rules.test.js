@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  FIELDS,
   parseRules,
   serializeRules,
   createRule,
@@ -88,4 +89,20 @@ test('formatTimeLeft', () => {
   assert.equal(formatTimeLeft(0, 'exp'), 'exp');
   assert.equal(formatTimeLeft(125), '2m 5s');
   assert.equal(formatTimeLeft(3725), '1h 2m 5s');
+});
+
+test('every stats field of the editor is a field the daemon knows', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(
+    new URL('../../../../crates/rustatio-daemon/src/rule_check.rs', import.meta.url),
+    'utf8'
+  );
+  const list = source.match(/const STATS_FIELDS: &str = "([^"]*)"/)[1];
+  const known = new Set(list.replace(/\\\n/g, ' ').split(/\s+/).filter(Boolean));
+  const stats = FIELDS.filter(field => field.startsWith('stats.'));
+  // Before the fix: no time of the torrent, and a "stats.stats.announce_count"
+  for (const field of ['stats.seeding_time', 'stats.elapsed_time', 'stats.session_time']) {
+    assert.ok(stats.includes(field), field);
+  }
+  for (const field of stats) assert.ok(known.has(field.split('.')[1]), field);
 });

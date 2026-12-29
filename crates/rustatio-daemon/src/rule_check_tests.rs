@@ -548,3 +548,13 @@ fn too_many_situations_are_sampled() {
     let found: Vec<_> = report.findings.iter().map(|f| (f.code, f.rules.clone())).collect();
     assert_eq!(found, [("conflict", vec![4, 25])]);
 }
+
+#[test]
+fn the_times_of_the_torrents_are_known_fields() {
+    // Before the fix, stats.seeding_time was reported unknown
+    for field in ["seeding_time", "elapsed_time", "session_time", "seeding_time.secs"] {
+        let rule = format!("stats.{field} > 3600 | pause |\n");
+        let unknown = codes(&rule).into_iter().any(|(code, _)| code == "unknown_field");
+        assert!(!unknown, "{field}");
+    }
+}
