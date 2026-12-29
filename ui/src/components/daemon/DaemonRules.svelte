@@ -1,4 +1,5 @@
 <script>
+  import { onTabKeydown } from '$lib/core/tabs.js';
   import { onMount } from 'svelte';
   import Dropdown from '$lib/components/ui/Dropdown.svelte';
   import { ArrowRight, Plus, Trash2, X } from '@lucide/svelte';
@@ -173,7 +174,9 @@
         <button
           type="button"
           role="tab"
+          data-tab={name}
           aria-selected={mode === name}
+          tabindex={mode === name ? 0 : -1}
           class={cn(
             'h-7 px-3 text-xs transition-colors cursor-pointer',
             mode === name
@@ -181,6 +184,7 @@
               : 'text-muted-foreground hover:bg-muted hover:text-foreground'
           )}
           onclick={() => setMode(name)}
+          onkeydown={event => onTabKeydown(event, MODES, mode, setMode)}
         >
           {t(`mode_${name}`)}
         </button>

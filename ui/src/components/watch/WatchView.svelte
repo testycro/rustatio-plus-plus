@@ -1078,6 +1078,8 @@
             <div class="flex flex-wrap gap-1">
               {#each statusTabs as tab (tab.key)}
                 <button
+                  type="button"
+                  aria-pressed={statusFilter === tab.key}
                   onclick={() => (statusFilter = tab.key)}
                   class={cn(
                     'h-6 border px-2 text-[0.625rem] transition-colors cursor-pointer',

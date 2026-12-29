@@ -8,6 +8,7 @@
   import { Settings, X } from '@lucide/svelte';
   import ClientsManager from '../config/ClientsManager.svelte';
   import { quickClicks } from '$lib/core/quickClicks.js';
+  import { onTabKeydown } from '$lib/core/tabs.js';
   import { createProxySettings } from '$lib/settings/proxySettings.svelte.js';
   import { createPresetManager } from '$lib/settings/presetManager.svelte.js';
   import GeneralTab from '../settings/GeneralTab.svelte';
@@ -47,6 +48,17 @@
   });
 
   const presets = createPresetManager();
+
+  const tabs = $derived(
+    [
+      { key: 'general', label: t('General') },
+      proxySupported && { key: 'connection', label: t('Connection') },
+      clientsSupported && { key: 'clients', label: t('Clients') },
+      { key: 'presets', label: t('Presets') },
+      { key: 'tips', label: t('Detection tips') },
+    ].filter(Boolean)
+  );
+  const tabKeys = $derived(tabs.map(tab => tab.key));
 
   $effect(() => {
     if (isOpen) {
@@ -101,60 +113,40 @@
     </div>
 
     <!-- Tabs -->
-    <div class="flex flex-shrink-0 border-b border-border">
-      <button
-        class="flex-1 cursor-pointer px-3 py-1.5 text-[0.6875rem] font-medium transition-colors {activeTab ===
-        'general'
-          ? 'border-b-2 border-primary bg-primary/5 text-primary'
-          : 'text-muted-foreground hover:text-foreground'}"
-        onclick={() => (activeTab = 'general')}
-      >
-        {t('General')}
-      </button>
-      {#if proxySupported}
+    <div
+      class="flex flex-shrink-0 border-b border-border"
+      role="tablist"
+      aria-label={t('Settings')}
+    >
+      {#each tabs as tab (tab.key)}
         <button
+          type="button"
+          role="tab"
+          id="settings-tab-{tab.key}"
+          data-tab={tab.key}
+          aria-selected={activeTab === tab.key}
+          aria-controls="settings-panel"
+          tabindex={activeTab === tab.key ? 0 : -1}
           class="flex-1 cursor-pointer px-3 py-1.5 text-[0.6875rem] font-medium transition-colors {activeTab ===
-          'connection'
+          tab.key
             ? 'border-b-2 border-primary bg-primary/5 text-primary'
             : 'text-muted-foreground hover:text-foreground'}"
-          onclick={() => (activeTab = 'connection')}
+          onclick={() => (activeTab = tab.key)}
+          onkeydown={event => onTabKeydown(event, tabKeys, activeTab, key => (activeTab = key))}
         >
-          {t('Connection')}
+          {tab.label}
         </button>
-      {/if}
-      {#if clientsSupported}
-        <button
-          class="flex-1 cursor-pointer px-3 py-1.5 text-[0.6875rem] font-medium transition-colors {activeTab ===
-          'clients'
-            ? 'border-b-2 border-primary bg-primary/5 text-primary'
-            : 'text-muted-foreground hover:text-foreground'}"
-          onclick={() => (activeTab = 'clients')}
-        >
-          {t('Clients')}
-        </button>
-      {/if}
-      <button
-        class="flex-1 cursor-pointer px-3 py-1.5 text-[0.6875rem] font-medium transition-colors {activeTab ===
-        'presets'
-          ? 'border-b-2 border-primary bg-primary/5 text-primary'
-          : 'text-muted-foreground hover:text-foreground'}"
-        onclick={() => (activeTab = 'presets')}
-      >
-        {t('Presets')}
-      </button>
-      <button
-        class="flex-1 cursor-pointer px-3 py-1.5 text-[0.6875rem] font-medium transition-colors {activeTab ===
-        'tips'
-          ? 'border-b-2 border-primary bg-primary/5 text-primary'
-          : 'text-muted-foreground hover:text-foreground'}"
-        onclick={() => (activeTab = 'tips')}
-      >
-        {t('Detection tips')}
-      </button>
+      {/each}
     </div>
 
     <!-- Content -->
-    <div class="flex-1 overflow-y-auto p-3">
+    <div
+      class="flex-1 overflow-y-auto p-3"
+      id="settings-panel"
+      role="tabpanel"
+      tabindex="0"
+      aria-labelledby="settings-tab-{activeTab}"
+    >
       {#if activeTab === 'general'}
         <GeneralTab {peerSharingUnlocked} />
       {:else if activeTab === 'connection'}

@@ -1,6 +1,7 @@
 <script>
   import { t } from '$lib/i18n/index.js';
   import { cn } from '$lib/core/utils.js';
+  import { onTabKeydown } from '$lib/core/tabs.js';
   import Button from '$lib/components/ui/button.svelte';
   import Input from '$lib/components/ui/input.svelte';
   import Label from '$lib/components/ui/label.svelte';
@@ -40,6 +41,11 @@
 
   // Import mode: 'files' or 'folder'
   let importMode = $state('files');
+  const importModes = [
+    { key: 'files', label: t('Files'), icon: Upload },
+    { key: 'folder', label: t('Folder'), icon: FolderOpen },
+  ];
+  const IMPORT_MODE_KEYS = importModes.map(mode => mode.key);
 
   // Folder source: 'local' (upload from browser) or 'server' (browse server filesystem)
   let folderSource = $state('local');
@@ -537,31 +543,29 @@
     <!-- Body -->
     <div class="p-4 space-y-4">
       <!-- Import Mode Tabs -->
-      <div class="flex gap-1 bg-muted/50 rounded-lg p-1">
-        <button
-          class={cn(
-            'flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors border-0 cursor-pointer',
-            importMode === 'files'
-              ? 'bg-background text-foreground shadow-sm'
-              : 'text-muted-foreground hover:text-foreground bg-transparent'
-          )}
-          onclick={() => (importMode = 'files')}
-        >
-          <Upload size={14} />
-          {t('Files')}
-        </button>
-        <button
-          class={cn(
-            'flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors border-0 cursor-pointer',
-            importMode === 'folder'
-              ? 'bg-background text-foreground shadow-sm'
-              : 'text-muted-foreground hover:text-foreground bg-transparent'
-          )}
-          onclick={() => (importMode = 'folder')}
-        >
-          <FolderOpen size={14} />
-          {t('Folder')}
-        </button>
+      <div class="flex gap-1 bg-muted/50 rounded-lg p-1" role="tablist" aria-label={t('Import')}>
+        {#each importModes as tab (tab.key)}
+          {@const Icon = tab.icon}
+          <button
+            type="button"
+            role="tab"
+            data-tab={tab.key}
+            aria-selected={importMode === tab.key}
+            tabindex={importMode === tab.key ? 0 : -1}
+            class={cn(
+              'flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors border-0 cursor-pointer',
+              importMode === tab.key
+                ? 'bg-background text-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground bg-transparent'
+            )}
+            onclick={() => (importMode = tab.key)}
+            onkeydown={event =>
+              onTabKeydown(event, IMPORT_MODE_KEYS, importMode, key => (importMode = key))}
+          >
+            <Icon size={14} />
+            {tab.label}
+          </button>
+        {/each}
       </div>
 
       <!-- File Upload Area -->

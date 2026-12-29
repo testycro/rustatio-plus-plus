@@ -216,11 +216,17 @@ export function createDemoDaemon({ now = () => Date.now(), latencyMs = 0 } = {})
       watcherRunning = Boolean(env.LOGS_WATCHER);
       return reply({ success: true });
     }
-    return reply({ success: false, error: 'Action inconnue ou état incorrect' });
+    return reply({ success: false, error: 'Invalid action or state', code: 'invalid_action' });
   }
 
   function manageWatcher(action) {
-    if (!running) return reply({ success: false, error: 'Le daemon principal est arrêté' });
+    if (!running) {
+      return reply({
+        success: false,
+        error: 'The main daemon is stopped',
+        code: 'daemon_stopped',
+      });
+    }
     if (action === 'start' || action === 'restart') {
       watcherRunning = true;
       addLog('🚀 Log Watcher started');
@@ -231,14 +237,20 @@ export function createDemoDaemon({ now = () => Date.now(), latencyMs = 0 } = {})
       addLog('🏁 Log Watcher stopped');
       return reply({ success: true });
     }
-    return reply({ success: false, error: 'Action inconnue' });
+    return reply({ success: false, error: 'Not found' }, 404);
   }
 
   function updateEnv(payload) {
     const forbidden = Object.keys(payload).filter(key => READONLY_KEYS.includes(key));
     if (forbidden.length > 0) {
+      const keys = forbidden.join(', ');
       return reply(
-        { status: 'forbidden', message: `Modification interdite pour : ${forbidden.join(', ')}` },
+        {
+          status: 'forbidden',
+          message: `These settings cannot be changed: ${keys}`,
+          code: 'readonly_keys',
+          vars: { keys },
+        },
         403
       );
     }
@@ -253,7 +265,9 @@ export function createDemoDaemon({ now = () => Date.now(), latencyMs = 0 } = {})
           return reply(
             {
               status: 'forbidden',
-              message: `Valeur refusée pour RUST_DAEMON_LOG. Autorisé : ${allowedLevels}`,
+              message: `Invalid value for RUST_DAEMON_LOG. Allowed: ${allowedLevels}`,
+              code: 'invalid_log_level',
+              vars: { levels: allowedLevels },
             },
             403
           );
@@ -264,7 +278,11 @@ export function createDemoDaemon({ now = () => Date.now(), latencyMs = 0 } = {})
       }
     }
     env = next;
-    return reply({ status: 'success', message: 'Variables mises à jour temporairement' });
+    return reply({
+      status: 'success',
+      message: 'Settings changed until the next start',
+      code: 'env_updated',
+    });
   }
 
   async function handle(path, { method = 'GET', body } = {}) {
@@ -306,13 +324,13 @@ export function createDemoDaemon({ now = () => Date.now(), latencyMs = 0 } = {})
       const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
       const time = `${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}`;
       const filename = `rustatio_daemon_${day}_${time}.log`;
-      logs = [logLine(now(), `--- Logs archivés (démo) : ${filename} ---`)];
+      logs = [logLine(now(), `--- Logs archived (demo): ${filename} ---`)];
       return reply({ success: true, filename });
     }
 
     if (route === '/admin/restart' && verb === 'POST') {
       addLog('🚀 Script restarted (demo: nothing was actually restarted)');
-      return reply({ success: true, message: 'Redémarrage du processus...' });
+      return reply({ success: true, message: 'Restarting the process...' });
     }
 
     if (route === '/watcher/status' && verb === 'GET') {
@@ -326,7 +344,9 @@ export function createDemoDaemon({ now = () => Date.now(), latencyMs = 0 } = {})
       return reply({ state: running ? watcherState() : {} });
     }
     if (route === '/watcher/clear_resume' && verb === 'POST') {
-      if (!payload.tag) return reply({ success: false, error: 'Tag manquant' }, 400);
+      if (!payload.tag) {
+        return reply({ success: false, error: 'Missing tag', code: 'missing_tag' }, 400);
+      }
       cleared.add(String(payload.tag));
       addLog(`♻️ Strikes cleared and torrent resumed: ${payload.tag}`);
       return reply({ success: true });
@@ -336,7 +356,7 @@ export function createDemoDaemon({ now = () => Date.now(), latencyMs = 0 } = {})
     }
     if (route === '/watcher/rules' && verb === 'POST') {
       if (typeof payload.content !== 'string') {
-        return reply({ success: false, error: 'JSON invalide' }, 400);
+        return reply({ success: false, error: 'Invalid JSON', code: 'invalid_json' }, 400);
       }
       watchRulesText = payload.content;
       addLog('💾 Watcher rules saved (demo)');
@@ -353,7 +373,8 @@ export function createDemoDaemon({ now = () => Date.now(), latencyMs = 0 } = {})
       env = { ...DEFAULT_ENV };
       return reply({
         status: 'success',
-        message: "Configuration réinitialisée aux valeurs d'origine",
+        message: 'Settings reset to their original values',
+        code: 'env_reset',
       });
     }
 

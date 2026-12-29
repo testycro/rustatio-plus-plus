@@ -159,3 +159,28 @@ test('unknown routes answer 404 and restart is acknowledged', async () => {
 test('log timestamps use the daemon format', () => {
   assert.equal(formatLogTime(new Date(2026, 0, 5, 9, 3, 7)), '05-01-2026 09:03:07');
 });
+
+test('the demo answers like the daemon: in English, with the code the app translates', async () => {
+  const { translateReply } = await import('./replies.js');
+  const fr = (await import('./locales/fr.js')).default;
+  const t = (key, vars) =>
+    Object.entries(vars ?? {}).reduce(
+      (text, [name, value]) => text.replaceAll(`{${name}}`, value),
+      fr[key] ?? key
+    );
+  const { call } = makeDaemon();
+
+  const refused = (await call('/env', { method: 'POST', body: { LOGFILE: '/x' } })).data;
+  assert.equal(refused.message, 'These settings cannot be changed: LOGFILE');
+  assert.equal(
+    translateReply(refused, t).message,
+    'Ces réglages ne peuvent pas être modifiés : LOGFILE'
+  );
+
+  await call('/daemon/stop', { method: 'POST' });
+  const stopped = (await call('/watcher/start', { method: 'POST' })).data;
+  assert.equal(translateReply(stopped, t).error, 'Le daemon principal est arrêté');
+
+  const missing = (await call('/watcher/clear_resume', { method: 'POST', body: {} })).data;
+  assert.equal(translateReply(missing, t).error, 'Tag manquant');
+});
