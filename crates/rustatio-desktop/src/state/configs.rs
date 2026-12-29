@@ -5,6 +5,12 @@ use super::{
     TrackerEditResponse,
 };
 
+/// The initial upload ("already uploaded") is a starting point: it can be chosen until something
+/// is sent. `uploaded` is what the instance has sent so far, `previous` the initial upload it had.
+pub const fn nothing_sent(uploaded: u64, previous: u64) -> bool {
+    uploaded == 0 || uploaded == previous
+}
+
 impl AppState {
     /// Applies `edit` to the torrent of each instance, and to its torrent file of the watch folder
     /// with `update_files`. An instance with nothing to change is in no list of the answer.
@@ -70,6 +76,16 @@ impl AppState {
         current.completion_percent = instance.faker.with_stats(|stats| stats.torrent_completion);
         let config = current.with_changes(changes).map_err(|e| format!("Invalid config: {e}"))?;
 
+        // As on the server: the initial upload is taken until something is sent
+        let uploaded = instance.faker.with_stats(|stats| stats.uploaded);
+        if changes.get("initial_uploaded").is_some()
+            && nothing_sent(uploaded, instance.config.initial_uploaded)
+            && uploaded != config.initial_uploaded
+        {
+            instance.faker.set_initial_uploaded(config.initial_uploaded).await;
+            instance.cumulative_uploaded = config.initial_uploaded;
+        }
+
         let mut faker_config = config.clone();
         faker_config.initial_uploaded = instance.cumulative_uploaded;
         faker_config.initial_downloaded = instance.cumulative_downloaded;
@@ -103,22 +119,40 @@ impl AppState {
             }
 
             let old_config = instance.config.clone();
+            let old_uploaded = (stats.uploaded, instance.cumulative_uploaded);
+            let mut faker_config = config.clone();
+            faker_config.initial_uploaded = instance.cumulative_uploaded;
+            faker_config.initial_downloaded = instance.cumulative_downloaded;
             instance
                 .faker
-                .update_config(config.clone(), Some(self.http_client().await))
+                .update_config(faker_config, Some(self.http_client().await))
                 .await
                 .map_err(|e| format!("Failed to update faker config: {e}"))?;
+            if nothing_sent(stats.uploaded, old_config.initial_uploaded)
+                && stats.uploaded != config.initial_uploaded
+            {
+                instance.faker.set_initial_uploaded(config.initial_uploaded).await;
+                instance.cumulative_uploaded = config.initial_uploaded;
+            }
             instance.config = config.clone();
-            old_config
+            (old_config, old_uploaded)
         };
+        let (old_config, (old_uploaded, old_cumulative)) = old_config;
 
         if let Err(err) = self.save_state().await {
             let mut fakers = self.fakers.write().await;
             if let Some(instance) = fakers.get_mut(&instance_id) {
                 instance.config = old_config.clone();
+                if instance.cumulative_uploaded != old_cumulative {
+                    instance.faker.set_initial_uploaded(old_uploaded).await;
+                    instance.cumulative_uploaded = old_cumulative;
+                }
+                let mut faker_config = old_config;
+                faker_config.initial_uploaded = instance.cumulative_uploaded;
+                faker_config.initial_downloaded = instance.cumulative_downloaded;
                 instance
                     .faker
-                    .update_config(old_config, Some(self.http_client().await))
+                    .update_config(faker_config, Some(self.http_client().await))
                     .await
                     .map_err(|e| {
                         format!("{err}; rollback failed while restoring previous config: {e}")

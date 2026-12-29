@@ -166,7 +166,8 @@ impl WatchEngine for DesktopWatchEngine {
     }
 
     async fn reload_trackers(&self, info_hash: &[u8; 20], torrent: &TorrentInfo) {
-        let Some(id) = self.find_instance_by_info_hash(info_hash).await.and_then(|id| id.parse().ok())
+        let Some(id) =
+            self.find_instance_by_info_hash(info_hash).await.and_then(|id| id.parse().ok())
         else {
             return;
         };

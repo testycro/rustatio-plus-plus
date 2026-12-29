@@ -458,3 +458,102 @@ async fn set_proxy_settings_rejects_invalid_url() {
     assert!(state.set_proxy_settings(invalid).await.is_err());
     assert_eq!(state.proxy_settings().await, ProxySettings::default());
 }
+
+fn uploaded_of(state_faker: &RatioFakerHandle) -> u64 {
+    state_faker.with_stats(|stats| stats.uploaded)
+}
+
+#[tokio::test]
+async fn the_initial_upload_is_taken_until_something_is_sent() {
+    let state = app_state();
+    insert_instance(&state, 5, FakerConfig::default()).await;
+    let mb = 1024 * 1024;
+
+    // Chosen before the first start (bulk edit, form, daemon): the instance takes it
+    let changes = serde_json::json!({ "initial_uploaded": 100 * mb });
+    assert!(state.change_config(5, &changes).await.is_ok());
+    let faker = state.fakers.read().await.get(&5).map(|i| Arc::clone(&i.faker));
+    let faker = faker.unwrap_or_else(|| unreachable!());
+    assert_eq!(uploaded_of(&faker), 100 * mb);
+    assert_eq!(state.fakers.read().await[&5].cumulative_uploaded, 100 * mb);
+
+    // Something sent: the totals are kept
+    faker.set_initial_uploaded(150 * mb).await;
+    state.fakers.write().await.get_mut(&5).unwrap_or_else(|| unreachable!()).cumulative_uploaded =
+        150 * mb;
+    let changes = serde_json::json!({ "initial_uploaded": 300 * mb });
+    assert!(state.change_config(5, &changes).await.is_ok());
+    assert_eq!(uploaded_of(&faker), 150 * mb);
+    assert_eq!(state.fakers.read().await[&5].cumulative_uploaded, 150 * mb);
+
+    // The start keeps the value asked for only while nothing is sent
+    assert!(super::nothing_sent(0, 0));
+    assert!(super::nothing_sent(100, 100));
+    assert!(!super::nothing_sent(150, 100));
+}
+
+#[tokio::test]
+async fn the_form_sets_the_initial_upload_of_a_new_instance() {
+    let _guard = state_path_test_lock().lock().await;
+    let temp = tempfile::tempdir().unwrap_or_else(|_| unreachable!());
+    persistence::set_test_state_file_path(Some(temp.path().join("desktop-state.json")));
+
+    let state = app_state();
+    insert_instance(&state, 5, FakerConfig::default()).await;
+    let config = FakerConfig { initial_uploaded: 42, ..FakerConfig::default() };
+    assert!(state.apply_instance_config(5, config).await.is_ok());
+    let fakers = state.fakers.read().await;
+    assert_eq!((fakers[&5].cumulative_uploaded, uploaded_of(&fakers[&5].faker)), (42, 42));
+    drop(fakers);
+
+    persistence::set_test_state_file_path(None);
+}
+
+// The engine takes its ids with `block_in_place`
+#[tokio::test(flavor = "multi_thread")]
+async fn deleting_several_instances_frees_their_watch_folder_files() {
+    let _guard = state_path_test_lock().lock().await;
+    let temp = tempfile::tempdir().unwrap_or_else(|_| unreachable!());
+    let state_file = temp.path().join("desktop-state.json");
+    persistence::set_test_state_file_path(Some(state_file.clone()));
+    let folder = temp.path().join("watch");
+    std::fs::create_dir_all(&folder).unwrap_or_else(|_| unreachable!());
+    std::fs::write(
+        folder.join("sample.torrent"),
+        "d8:announce11:http://x/an4:infod6:lengthi1024e4:name6:sample\
+         12:piece lengthi1024e6:pieces20:aaaaaaaaaaaaaaaaaaaaee",
+    )
+    .unwrap_or_else(|_| unreachable!());
+
+    let state = app_state();
+    let engine =
+        crate::watch::DesktopWatchEngine::new(state.clone(), Arc::clone(&state.default_config));
+    let config = rustatio_watch::EngineConfig {
+        watch_dir: folder,
+        auto_start: false,
+        enabled: true,
+        max_depth: 1,
+    };
+    let mut watch = rustatio_watch::WatchService::new(config, Arc::new(engine));
+    assert!(watch.start().await.is_ok());
+    watch.wait_indexed().await;
+    *state.watch.write().await = Some(watch);
+    let ids: Vec<u32> = state.fakers.read().await.keys().copied().collect();
+    assert_eq!(ids.len(), 1);
+
+    let (removed, missing) = state.remove_instances(&[ids[0], 999]).await;
+    assert_eq!((removed, missing), (ids.clone(), vec![999]));
+    assert!(state.fakers.read().await.is_empty());
+    assert!(persistence::load_state().instances.is_empty(), "saved at once");
+
+    // Before the fix, the file stayed "loaded" without an instance, and a copy was ignored
+    let watch = state.watch.read().await;
+    let watch = watch.as_ref().unwrap_or_else(|| unreachable!());
+    let files = watch.list_files().await;
+    assert_eq!(files[0].status, rustatio_watch::WatchedFileStatus::Pending);
+    assert!(watch.reload_file("sample.torrent").await.is_ok());
+    assert_eq!(state.fakers.read().await.len(), 1);
+    drop(state_file);
+
+    persistence::set_test_state_file_path(None);
+}

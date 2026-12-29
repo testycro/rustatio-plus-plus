@@ -603,37 +603,15 @@ pub async fn grid_delete(
         ids_to_delete.push(id);
     }
 
-    let removed: Vec<_> = {
-        let mut fakers = state.fakers.write().await;
-        ids_to_delete.iter().map(|id| (*id, fakers.remove(id))).collect()
-    };
-
-    let mut join_set = JoinSet::new();
-    for (id, instance_opt) in removed {
-        match instance_opt {
-            Some(instance) => {
-                join_set.spawn(async move {
-                    let _ = instance.faker.stop().await;
-                    id
-                });
-            }
-            None => {
-                failed.push(GridActionError { id, error: format!("Instance {id} not found") });
-            }
-        }
+    let (removed, missing) = state.remove_instances(&ids_to_delete).await;
+    for id in removed {
+        log_and_emit!(&app, id, info, "Deleted via grid action");
+        succeeded.push(id);
+    }
+    for id in missing {
+        failed.push(GridActionError { id, error: format!("Instance {id} not found") });
     }
 
-    while let Some(result) = join_set.join_next().await {
-        match result {
-            Ok(id) => {
-                log_and_emit!(&app, id, info, "Deleted via grid action");
-                succeeded.push(id);
-            }
-            Err(e) => log::error!("Grid delete join error: {e}"),
-        }
-    }
-
-    state.refresh_peer_listener_port().await;
     Ok(GridDeleteResponse { succeeded, failed, archived })
 }
 

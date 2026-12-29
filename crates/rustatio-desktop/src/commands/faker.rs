@@ -66,7 +66,15 @@ pub async fn start_faker(
             let fakers = state.fakers.read().await;
             if let Some(existing) = fakers.get(&instance_id) {
                 if existing.torrent.info_hash == torrent_info_hash {
-                    config_with_cumulative.initial_uploaded = existing.cumulative_uploaded;
+                    // The initial upload asked for is taken until something is sent, as on the
+                    // server: the instance was created with nothing sent when its torrent was
+                    // loaded, and the value of the form was lost at the first start
+                    if !crate::state::nothing_sent(
+                        existing.cumulative_uploaded,
+                        existing.config.initial_uploaded,
+                    ) {
+                        config_with_cumulative.initial_uploaded = existing.cumulative_uploaded;
+                    }
                     config_with_cumulative.initial_downloaded = existing.cumulative_downloaded;
                     // The time seeded by the earlier sessions of this torrent goes on
                     config_with_cumulative.initial_seeding_secs = config_with_cumulative

@@ -16,6 +16,8 @@ use crate::persistence;
 use crate::persistence::{DaemonSettings, PersistedInstance, PersistedState, WatchSettings};
 
 mod configs;
+mod removal;
+pub use configs::nothing_sent;
 mod network;
 mod saving;
 #[cfg(test)]
