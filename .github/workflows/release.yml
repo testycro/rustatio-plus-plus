@@ -616,8 +616,15 @@ jobs:
         env:
           VERSION: ${{ needs.prepare-release.outputs.version }}
         run: |
-          sed -i.bak "s/^version = \".*\"/version = \"$VERSION\"/" crates/rustatio-desktop/Cargo.toml
-          rm crates/rustatio-desktop/Cargo.toml.bak || true
+          # The desktop crate inherits its version from the workspace manifest
+          sed -i.bak "s/^version = \".*\"/version = \"$VERSION\"/" Cargo.toml
+          rm Cargo.toml.bak
+          # sed succeeds even when nothing matches: check the version cargo will compile
+          if ! cargo metadata --no-deps --format-version 1 |
+            jq -e --arg v "$VERSION" 'any(.packages[]; .name == "rustatio" and .version == $v)' >/dev/null; then
+            echo "The desktop crate is not at version $VERSION" >&2
+            exit 1
+          fi
 
       - name: Update version in tauri.conf.json
         shell: bash
