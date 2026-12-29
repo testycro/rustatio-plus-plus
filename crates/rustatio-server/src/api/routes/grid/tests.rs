@@ -97,10 +97,44 @@ async fn grid_delete_keeps_the_torrent_files_by_default() {
     let ids: Vec<String> = app.list_instances().await.into_iter().map(|i| i.id).collect();
 
     let request = GridDeleteRequest { ids, archive_dir: None, delete_files: false };
-    let response = grid_delete(State(state), Json(request)).await;
+    let response = grid_delete(State(state.clone()), Json(request)).await;
     assert_eq!(response.status(), StatusCode::OK);
     assert!(app.list_instances().await.is_empty());
     assert!(file.exists());
+
+    // The folder forgets the torrent with its instance: the file waits to be loaded again, and
+    // a reload (or a copy) makes a new instance at once
+    let files = state.watch.read().await.list_files().await;
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].status, crate::services::watch::WatchedFileStatus::Pending);
+    state.watch.read().await.reload_file("sample.torrent").await.expect("reload");
+    assert_eq!(app.list_instances().await.len(), 1);
+}
+
+async fn answer_of(response: axum::response::Response) -> serde_json::Value {
+    let body = axum::body::to_bytes(response.into_body(), 1 << 20).await.expect("body");
+    serde_json::from_slice(&body).expect("json")
+}
+
+#[tokio::test]
+async fn grid_start_and_stop_report_the_unknown_instances() {
+    let (_temp, app, state, _file) = watched_sample().await;
+    let id = app.list_instances().await[0].id.clone();
+    let ids = vec![id.clone(), "nope".to_string()];
+
+    for start in [true, false] {
+        let request = Json(super::GridIdsRequest { ids: ids.clone() });
+        let response = if start {
+            super::grid_start(State(state.clone()), request).await
+        } else {
+            super::grid_stop(State(state.clone()), request).await
+        };
+        let answer = answer_of(response).await;
+        assert_eq!(answer["data"]["succeeded"], serde_json::json!([id]), "{answer}");
+        let failed = &answer["data"]["failed"];
+        assert_eq!(failed[0]["id"], "nope", "{answer}");
+        assert_eq!(failed[0]["error"], "Instance nope not found");
+    }
 }
 
 #[tokio::test]

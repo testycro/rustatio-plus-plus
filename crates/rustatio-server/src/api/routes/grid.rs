@@ -420,11 +420,28 @@ pub async fn grid_import_folder(
     ApiSuccess::response(GridImportResponse { imported, duplicates, errors })
 }
 
+/// The instances that exist, and an error for each of the others: a start or a stop runs in the
+/// background, but an unknown instance is reported at once.
+async fn known_ids(state: &ServerState, ids: Vec<String>) -> (Vec<String>, Vec<GridActionError>) {
+    let mut known = Vec::with_capacity(ids.len());
+    let mut failed = Vec::new();
+    for id in ids {
+        if state.app.instance_exists(&id).await {
+            known.push(id);
+        } else {
+            let error = format!("Instance {id} not found");
+            failed.push(GridActionError { id, error });
+        }
+    }
+    (known, failed)
+}
+
 pub async fn grid_start(
     State(state): State<ServerState>,
     Json(request): Json<GridIdsRequest>,
 ) -> Response {
-    let ids = request.ids;
+    let (ids, failed) = known_ids(&state, request.ids).await;
+    let succeeded = ids.clone();
     tokio::spawn(async move {
         for (id, result) in start_all(&state, &ids).await {
             if let Err(e) = result {
@@ -432,14 +449,15 @@ pub async fn grid_start(
             }
         }
     });
-    ApiSuccess::response(GridActionResponse { succeeded: Vec::new(), failed: Vec::new() })
+    ApiSuccess::response(GridActionResponse { succeeded, failed })
 }
 
 pub async fn grid_stop(
     State(state): State<ServerState>,
     Json(request): Json<GridIdsRequest>,
 ) -> Response {
-    let ids = request.ids;
+    let (ids, failed) = known_ids(&state, request.ids).await;
+    let succeeded = ids.clone();
     tokio::spawn(async move {
         // All at once (paced per tracker): one after the other, the last torrents kept running
         // until every previous tracker had answered or timed out
@@ -453,7 +471,7 @@ pub async fn grid_stop(
         });
         futures::future::join_all(stops).await;
     });
-    ApiSuccess::response(GridActionResponse { succeeded: Vec::new(), failed: Vec::new() })
+    ApiSuccess::response(GridActionResponse { succeeded, failed })
 }
 
 pub async fn grid_pause(
@@ -489,14 +507,19 @@ pub async fn grid_delete(
     let mut ids_to_delete = Vec::with_capacity(request.ids.len());
     let mut archived = Vec::new();
     let mut archive_failed = Vec::new();
+    // The torrents of the watch folder: the folder forgets them with their instance, as with a
+    // single delete (it showed them loaded, and ignored a new copy until the next start)
+    let mut watched = Vec::new();
 
     for id in request.ids {
+        let watch_hash = match state.app.get_instance_info_for_delete(&id).await {
+            Some((InstanceSource::WatchFolder, info_hash)) => Some(info_hash),
+            _ => None,
+        };
         // The torrent file first: an instance whose file could not be archived or deleted is
         // kept, so nothing is lost
         if archive_dir.is_some() || request.delete_files {
-            if let Some((InstanceSource::WatchFolder, info_hash)) =
-                state.app.get_instance_info_for_delete(&id).await
-            {
+            if let Some(info_hash) = watch_hash {
                 let watch = state.watch.read().await;
                 let result = match archive_dir {
                     Some(dir) => watch
@@ -520,10 +543,20 @@ pub async fn grid_delete(
                 }
             }
         }
+        if let Some(info_hash) = watch_hash {
+            watched.push((id.clone(), info_hash));
+        }
         ids_to_delete.push(id);
     }
 
     let (succeeded, failed) = state.app.delete_instances(&ids_to_delete, true).await;
+    let forgotten = watched.iter().filter(|(id, _)| succeeded.contains(id));
+    if forgotten.clone().next().is_some() {
+        let watch = state.watch.write().await;
+        for (_, info_hash) in forgotten {
+            watch.remove_info_hash(info_hash).await;
+        }
+    }
     let mut failed: Vec<GridActionError> =
         failed.into_iter().map(|(id, error)| GridActionError { id, error }).collect();
     failed.extend(archive_failed);
