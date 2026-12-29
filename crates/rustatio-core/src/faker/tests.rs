@@ -1285,15 +1285,15 @@ async fn the_limits_follow_the_totals_and_the_session_starts_again() {
     assert_eq!(faker.stats.average_upload_rate, 1024.0);
     assert_eq!(faker.stats.eta_uploaded, Some(Duration::from_secs(512)));
 
-    // The session goes on after a restart of the application
+    // A restart of the application starts a new session: the totals and the limits stay
     let saved = faker.stats_snapshot();
     faker.restore_runtime(saved);
-    assert_eq!(faker.session_base, Duration::from_hours(10));
-    // Without the time of the session (earlier version), as before
-    let mut saved = faker.stats_snapshot();
-    saved.session_time = Duration::ZERO;
-    faker.restore_runtime(saved);
-    assert_eq!(faker.session_base, Duration::ZERO);
+    assert_eq!(faker.session_base, Duration::from_secs(36_512));
+    assert_eq!(faker.stats.session_time, Duration::ZERO);
+    assert_eq!(faker.stats.session_uploaded, 0);
+    assert_eq!(faker.stats.average_upload_rate, 0.0);
+    assert_eq!(faker.stats.upload_progress, 95.0);
+    assert_eq!(faker.stats.elapsed_time, Duration::from_secs(36_512));
 }
 
 #[test]
@@ -1831,7 +1831,8 @@ async fn the_totals_of_a_stop_include_what_was_not_published_yet() {
     assert_eq!(handle.stats_snapshot().uploaded, 0, "not published");
 
     let totals = handle.stop_with_totals().await.unwrap();
-    assert_eq!(totals.uploaded, 7000);
+    // With what was sent since that update (the stop counts it)
+    assert!(totals.uploaded >= 7000, "{}", totals.uploaded);
     assert_eq!(totals.state, FakerState::Stopped);
 }
 
@@ -2029,4 +2030,157 @@ fn the_seed_time_limit_counts_only_the_time_with_the_whole_torrent() {
     assert_eq!(faker.stats.seeding_time, Duration::from_secs(70));
     assert!(outcome.stop, "the limit is reached on the seed time");
     assert!(RatioFaker::limit_reached(&faker.config, &faker.stats));
+}
+
+// === Times of the session and totals: start, stop, pause, restart ===
+
+/// A complete torrent sending 10 KB/s, running since `ago`, with an update `ago - 10 s` later.
+fn seeding_since(ago: Duration) -> RatioFaker {
+    let started = Instant::now().checked_sub(ago).unwrap();
+    let config =
+        FakerConfig { completion_percent: 100.0, upload_rate: 10.0, ..FakerConfig::default() };
+    let mut faker = running_faker(config, started);
+    let _ = faker.tick((started + ago).checked_sub(Duration::from_secs(10)).unwrap());
+    faker
+}
+
+fn secs(duration: Duration) -> f64 {
+    duration.as_secs_f64()
+}
+
+fn near(value: f64, expected: f64) -> bool {
+    (value - expected).abs() < 1.0
+}
+
+#[test]
+fn a_stop_counts_its_last_seconds_and_keeps_the_session_until_the_next_start() {
+    let mut faker = seeding_since(Duration::from_secs(20));
+    assert!(near(secs(faker.stats.elapsed_time), 10.0));
+
+    // The 10 s since the last update are counted (they were lost before)
+    let plan = faker.begin_stop();
+    assert!(plan.is_some());
+    faker.apply_stop_result(Ok(announce_ok()));
+    let stopped = faker.stats_snapshot();
+    assert!(near(secs(stopped.elapsed_time), 20.0), "{:?}", stopped.elapsed_time);
+    assert!(near(secs(stopped.seeding_time), 20.0));
+    assert!(near(stopped.uploaded as f64 / 10240.0, 20.0));
+    // The session is kept after a stop
+    assert!(near(secs(stopped.session_time), 20.0));
+    assert_eq!(stopped.session_uploaded, stopped.uploaded);
+
+    // Stopped: nothing is added
+    faker.last_update -= Duration::from_secs(30);
+    faker.settle();
+    assert_eq!(faker.stats.elapsed_time, stopped.elapsed_time);
+    assert_eq!(faker.stats.uploaded, stopped.uploaded);
+
+    // Start again: a new session, the totals go on
+    assert!(faker.begin_start().is_some());
+    assert_eq!(faker.stats.session_time, Duration::ZERO);
+    assert_eq!(faker.stats.session_uploaded, 0);
+    assert_eq!(faker.stats.elapsed_time, stopped.elapsed_time);
+    assert_eq!(faker.stats.seeding_time, stopped.seeding_time);
+    assert_eq!(faker.stats.uploaded, stopped.uploaded);
+}
+
+#[test]
+fn a_pause_counts_its_last_seconds_and_a_resume_resets_nothing() {
+    let mut faker = seeding_since(Duration::from_secs(20));
+    faker.pause().unwrap();
+    let paused = faker.stats_snapshot();
+    assert!(near(secs(paused.elapsed_time), 20.0), "{:?}", paused.elapsed_time);
+    assert!(near(secs(paused.session_time), 20.0));
+
+    // 30 s of pause: not counted, and nothing is added while paused
+    faker.last_update -= Duration::from_secs(30);
+    faker.start_time -= Duration::from_secs(30);
+    faker.settle();
+    assert_eq!(faker.stats.elapsed_time, paused.elapsed_time);
+
+    faker.resume().unwrap();
+    let _ = faker.tick(Instant::now() + Duration::from_secs(5));
+    assert!(near(secs(faker.stats.elapsed_time), 25.0), "{:?}", faker.stats.elapsed_time);
+    assert!(near(secs(faker.stats.seeding_time), 25.0));
+    assert!(near(secs(faker.stats.session_time), 25.0), "the session goes on");
+    assert!(faker.stats.session_uploaded >= paused.session_uploaded);
+}
+
+#[test]
+fn a_restart_starts_a_new_session_whatever_the_state() {
+    for state in [FakerState::Running, FakerState::Paused, FakerState::Stopped] {
+        let mut faker = seeding_since(Duration::from_secs(20));
+        faker.settle();
+        let mut saved = faker.stats_snapshot();
+        saved.state = state;
+        assert!(saved.session_uploaded > 0);
+
+        let mut restored = sample_faker(92, FakerConfig::default());
+        restored.restore_runtime(saved.clone());
+        let stats = &restored.stats;
+        assert_eq!(stats.session_time, Duration::ZERO, "{state:?}");
+        assert_eq!(stats.session_uploaded, 0, "{state:?}");
+        assert_eq!(stats.session_ratio, 0.0, "{state:?}");
+        assert_eq!(stats.average_upload_rate, 0.0, "{state:?}");
+        assert_eq!(restored.session_base, saved.elapsed_time, "the climb starts again");
+        assert_eq!(stats.uploaded, saved.uploaded, "{state:?}");
+        assert_eq!(stats.elapsed_time, saved.elapsed_time, "{state:?}");
+        assert_eq!(stats.seeding_time, saved.seeding_time, "{state:?}");
+    }
+}
+
+#[test]
+fn a_pause_restored_then_resumed_starts_its_session_from_zero() {
+    // Restored by the desktop app: created from the saved totals, then paused
+    let config = FakerConfig {
+        completion_percent: 100.0,
+        initial_elapsed_secs: 1000,
+        initial_seeding_secs: 800,
+        ..FakerConfig::default()
+    };
+    let torrent = Arc::new(TorrentInfo { total_size: 1 << 30, ..TorrentInfo::default() });
+    let mut faker = RatioFaker::new(torrent, config, None).unwrap();
+    faker.pause().unwrap();
+    assert_eq!(faker.stats.elapsed_time, Duration::from_secs(1000), "nothing added");
+
+    faker.resume().unwrap();
+    let _ = faker.tick(Instant::now() + Duration::from_secs(5));
+    // Before the fix, the session took the whole saved time (1005 s)
+    assert!(near(secs(faker.stats.session_time), 5.0), "{:?}", faker.stats.session_time);
+    assert!(near(secs(faker.stats.elapsed_time), 1005.0));
+    assert!(near(secs(faker.stats.seeding_time), 805.0));
+}
+
+#[test]
+fn the_recovery_after_a_tracker_error_keeps_the_session() {
+    let mut faker = seeding_since(Duration::from_secs(20));
+    faker.config.tracker_error_action = TrackerErrorAction::Stop;
+    faker.settle();
+    let before = faker.stats_snapshot();
+    faker.apply_tracker_error(&http_error());
+    assert_eq!(faker.stats.state, FakerState::Stopped);
+
+    faker.recover_tracker().unwrap();
+    assert_eq!(faker.stats.session_uploaded, before.session_uploaded);
+    assert_eq!(faker.stats.session_time, before.session_time);
+    assert_eq!(faker.stats.elapsed_time, before.elapsed_time);
+    let _ = faker.tick(Instant::now() + Duration::from_secs(5));
+    assert!(near(secs(faker.stats.session_time), secs(before.session_time) + 5.0));
+}
+
+#[test]
+fn the_progress_is_known_before_any_start() {
+    let gb = 1u64 << 30;
+    let config = FakerConfig {
+        completion_percent: 100.0,
+        initial_uploaded: 5 * gb,
+        initial_seeding_secs: 1800,
+        stop_at_uploaded: Some(10 * gb),
+        stop_at_seed_time: Some(3600),
+        ..FakerConfig::default()
+    };
+    let faker = running_faker(config, Instant::now());
+    assert_eq!(faker.stats.upload_progress, 50.0);
+    assert_eq!(faker.stats.seed_time_progress, 50.0);
+    assert_eq!(faker.stats.eta_seed_time, Some(Duration::from_mins(30)));
 }

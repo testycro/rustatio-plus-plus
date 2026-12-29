@@ -158,8 +158,28 @@ impl RatioFaker {
         }
 
         self.epoch += 1;
+        // The same session goes on: the automatic recovery is not a start. The time stopped by
+        // the error does not count.
+        let session = (
+            self.stats.session_uploaded,
+            self.stats.session_downloaded,
+            self.stats.session_ratio,
+            self.stats.session_time,
+            self.stats.average_upload_rate,
+            self.stats.average_download_rate,
+        );
         self.reset_session_state_for_start(false);
-        self.begin_session(Instant::now());
+        (
+            self.stats.session_uploaded,
+            self.stats.session_downloaded,
+            self.stats.session_ratio,
+            self.stats.session_time,
+            self.stats.average_upload_rate,
+            self.stats.average_download_rate,
+        ) = session;
+        self.rebase_timers_from_elapsed(Instant::now());
+        // The session was counted until the error: it goes on from there
+        self.session_base = self.stats.elapsed_time.saturating_sub(self.stats.session_time);
         Ok(())
     }
 

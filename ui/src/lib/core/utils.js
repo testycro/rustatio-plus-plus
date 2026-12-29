@@ -1,3 +1,4 @@
+import { keptBytes } from './sessionTotals.js';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
@@ -114,8 +115,9 @@ export function serializeSessionInstances(instances) {
     completion_percent: parseFloat(inst.completionPercent),
     initial_uploaded: parseInt(inst.initialUploaded) * 1024 * 1024,
     initial_downloaded: parseInt(inst.initialDownloaded) * 1024 * 1024,
-    cumulative_uploaded: parseInt(inst.cumulativeUploaded) * 1024 * 1024,
-    cumulative_downloaded: parseInt(inst.cumulativeDownloaded) * 1024 * 1024,
+    // To the byte when known: in megabytes, half a megabyte could be lost at each reload
+    cumulative_uploaded: keptBytes(inst.cumulativeUploadedBytes, inst.cumulativeUploaded),
+    cumulative_downloaded: keptBytes(inst.cumulativeDownloadedBytes, inst.cumulativeDownloaded),
     cumulative_seed_time: Math.max(0, Math.floor(Number(inst.cumulativeSeedTime) || 0)),
     cumulative_seeding_time: Math.max(0, Math.floor(Number(inst.cumulativeSeedingTime) || 0)),
     randomize_rates: inst.randomizeRates,

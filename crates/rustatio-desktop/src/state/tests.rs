@@ -557,3 +557,68 @@ async fn deleting_several_instances_frees_their_watch_folder_files() {
 
     persistence::set_test_state_file_path(None);
 }
+
+#[test]
+fn a_save_without_seeding_time_takes_the_run_time_of_a_complete_torrent() {
+    let instance = |completion: f64, seeding: Option<u64>| {
+        let config = FakerConfig {
+            completion_percent: completion,
+            initial_elapsed_secs: 7_200,
+            initial_seeding_secs: seeding.unwrap_or(0),
+            ..FakerConfig::default()
+        };
+        let mut config = serde_json::to_value(config).unwrap_or_default();
+        if seeding.is_none() {
+            config.as_object_mut().map(|fields| fields.remove("initial_seeding_secs"));
+        }
+        let file = serde_json::json!({
+            "instances": { "1": {
+                "id": 1, "torrent": torrent().summary(), "config": config,
+                "cumulative_uploaded": 0, "cumulative_downloaded": 0, "state": "Stopped",
+                "created_at": 1, "updated_at": 1,
+            } },
+            "next_instance_id": 2,
+            "version": 1,
+        });
+        let state = persistence::parse_state(&file.to_string()).unwrap_or_else(|e| panic!("{e}"));
+        state.instances[&1].config.initial_seeding_secs
+    };
+    assert_eq!(instance(100.0, None), 7_200, "complete: all of its time");
+    assert_eq!(instance(40.0, None), 0, "still downloading: none of it");
+    assert_eq!(instance(100.0, Some(0)), 0, "a saved 0 stays 0");
+    assert_eq!(instance(100.0, Some(60)), 60);
+}
+
+#[tokio::test]
+async fn the_final_save_counts_the_last_seconds_of_a_running_torrent() {
+    let state = app_state();
+    insert_instance(&state, 5, FakerConfig { upload_rate: 100.0, ..FakerConfig::default() }).await;
+    let faker = state.fakers.read().await.get(&5).map(|i| Arc::clone(&i.faker));
+    let faker = faker.unwrap_or_else(|| unreachable!());
+    let mut running = faker.stats_snapshot();
+    running.state = rustatio_core::FakerState::Running;
+    faker.restore_snapshot(running).await;
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+
+    state.settle_all().await;
+    // Before the fix, what was sent since the last update was not saved
+    assert!(faker.stats_snapshot().elapsed_time >= std::time::Duration::from_secs(1));
+    assert!(faker.stats_snapshot().uploaded > 0);
+}
+
+#[test]
+fn a_reimported_torrent_goes_on_from_its_current_totals() {
+    // Settings of the form: 50 MB already sent, created at 0 %
+    let mut config = FakerConfig { initial_uploaded: 50 << 20, ..FakerConfig::default() };
+    let mut stats = rustatio_core::RatioFaker::stats_from_config(&config);
+    stats.uploaded = 900 << 20;
+    stats.downloaded = 300 << 20;
+    stats.elapsed_time = std::time::Duration::from_secs(5_000);
+    stats.seeding_time = std::time::Duration::from_secs(4_000);
+    stats.torrent_completion = 100.0;
+
+    crate::commands::instances::continue_from(&mut config, &stats);
+    assert_eq!((config.initial_uploaded, config.initial_downloaded), (900 << 20, 300 << 20));
+    assert_eq!((config.initial_elapsed_secs, config.initial_seeding_secs), (5_000, 4_000));
+    assert_eq!(config.completion_percent, 100.0);
+}

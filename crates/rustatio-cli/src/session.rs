@@ -55,6 +55,11 @@ pub struct Session {
     /// Total time spent faking (seconds)
     pub total_seed_time_secs: u64,
 
+    /// Total time run with the whole torrent (seconds). Absent from the sessions of older
+    /// versions: see [`Session::seeding_secs`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_seeding_secs: Option<u64>,
+
     /// When the session was created
     pub created_at: DateTime<Utc>,
 
@@ -146,6 +151,7 @@ impl Session {
             port: 6881,
             completion_percent: 0.0,
             total_seed_time_secs: 0,
+            total_seeding_secs: None,
             created_at: now,
             updated_at: now,
             stop_at_ratio: None,
@@ -160,6 +166,16 @@ impl Session {
         self.downloaded = downloaded;
         self.total_seed_time_secs += elapsed_secs;
         self.updated_at = Utc::now();
+    }
+
+    /// The time seeded: for a session of an older version, all its time when the torrent was
+    /// complete, none otherwise (see [`rustatio_core::saved_seeding_secs`]).
+    pub fn seeding_secs(&self) -> u64 {
+        rustatio_core::saved_seeding_secs(
+            self.total_seeding_secs,
+            self.total_seed_time_secs,
+            self.completion_percent >= 100.0,
+        )
     }
 
     /// Current ratio: uploaded / what the torrent has (complete at the start + downloaded since),

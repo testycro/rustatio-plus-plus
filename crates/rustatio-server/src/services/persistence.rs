@@ -175,6 +175,38 @@ pub struct Persistence {
     write_lock: tokio::sync::Mutex<()>,
 }
 
+/// Reads a state file. Saves of older versions have no seeding time: it is added by
+/// [`rustatio_core::saved_seeding_secs`] before the instances are read.
+pub fn parse_state(contents: &str) -> serde_json::Result<PersistedState> {
+    let mut value: serde_json::Value = serde_json::from_str(contents)?;
+    if let Some(instances) = value.get_mut("instances").and_then(serde_json::Value::as_object_mut) {
+        for instance in instances.values_mut() {
+            let completion = |fields: &serde_json::Value, key: &str| {
+                fields.get(key).and_then(serde_json::Value::as_f64).unwrap_or(0.0)
+            };
+            if let Some(runtime) = instance.get_mut("runtime") {
+                let complete = runtime.get("left").and_then(serde_json::Value::as_u64) == Some(0);
+                rustatio_core::add_missing_seeding_secs(
+                    runtime,
+                    "seeding_secs",
+                    "elapsed_secs",
+                    complete,
+                );
+            }
+            if let Some(config) = instance.get_mut("config") {
+                let complete = completion(config, "completion_percent") >= 100.0;
+                rustatio_core::add_missing_seeding_secs(
+                    config,
+                    "initial_seeding_secs",
+                    "initial_elapsed_secs",
+                    complete,
+                );
+            }
+        }
+    }
+    serde_json::from_value(value)
+}
+
 impl Persistence {
     pub fn new(data_dir: &str) -> Self {
         Self {
@@ -199,7 +231,7 @@ impl Persistence {
                     return PersistedState::new();
                 }
 
-                match serde_json::from_str(&contents) {
+                match parse_state(&contents) {
                     Ok(state) => {
                         tracing::info!("Loaded saved state from {}", self.state_file);
                         state

@@ -206,6 +206,25 @@ pub fn set_test_state_file_path(path: Option<PathBuf>) {
     }
 }
 
+/// Reads a state file. Saves of older versions have no seeding time: it is added by
+/// [`rustatio_core::saved_seeding_secs`] before the instances are read.
+pub fn parse_state(contents: &str) -> serde_json::Result<PersistedState> {
+    let mut value: serde_json::Value = serde_json::from_str(contents)?;
+    if let Some(instances) = value.get_mut("instances").and_then(serde_json::Value::as_object_mut) {
+        for config in instances.values_mut().filter_map(|instance| instance.get_mut("config")) {
+            let completion =
+                config.get("completion_percent").and_then(serde_json::Value::as_f64).unwrap_or(0.0);
+            rustatio_core::add_missing_seeding_secs(
+                config,
+                "initial_seeding_secs",
+                "initial_elapsed_secs",
+                completion >= 100.0,
+            );
+        }
+    }
+    serde_json::from_value(value)
+}
+
 pub fn load_state() -> PersistedState {
     let path = state_file_path();
 
@@ -215,7 +234,7 @@ pub fn load_state() -> PersistedState {
     }
 
     match std::fs::read_to_string(&path) {
-        Ok(contents) => match serde_json::from_str(&contents) {
+        Ok(contents) => match parse_state(&contents) {
             Ok(state) => {
                 let state: PersistedState = state;
                 log::info!(

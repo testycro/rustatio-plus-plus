@@ -163,10 +163,22 @@ pub async fn run_tui_mode(config: RunnerConfig) -> Result<()> {
         }
     });
 
+    // Ctrl-C arrives as a key in raw mode; SIGTERM ends the run the same way as [q]
+    let terminated = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let terminated_flag = Arc::clone(&terminated);
+    tokio::spawn(async move {
+        crate::runner::shutdown_signal().await;
+        terminated_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+    });
+
     // Main loop
     let mut stats_ticker = interval(Duration::from_millis(500));
+    let mut last_save = std::time::Instant::now();
 
     loop {
+        if terminated.load(std::sync::atomic::Ordering::SeqCst) {
+            app.should_quit = true;
+        }
         // Check for keyboard commands (non-blocking)
         while let Ok(cmd) = key_rx.try_recv() {
             match cmd {
@@ -263,6 +275,14 @@ pub async fn run_tui_mode(config: RunnerConfig) -> Result<()> {
             break;
         }
 
+        // Saved regularly: a crash or a kill loses at most the last interval
+        if config.save_session && last_save.elapsed() >= crate::runner::SESSION_SAVE_INTERVAL {
+            last_save = std::time::Instant::now();
+            if let Err(e) = crate::runner::save_progress(&config, &stats) {
+                app.set_status(format!("Failed to save session: {e}"));
+            }
+        }
+
         app.update_stats(stats);
         terminal.draw(|f| ui(f, &app))?;
     }
@@ -273,6 +293,8 @@ pub async fn run_tui_mode(config: RunnerConfig) -> Result<()> {
         terminal.draw(|f| ui(f, &app))?;
         let _ = faker.stop().await;
     }
+    // The totals after the stop, which counts the time since the last update
+    app.update_stats(faker.get_stats());
 
     // Cleanup
     drop(terminal);
@@ -295,7 +317,8 @@ pub async fn run_tui_mode(config: RunnerConfig) -> Result<()> {
         println!("  Uploaded:   {}", format_bytes(stats.uploaded));
         println!("  Downloaded: {}", format_bytes(stats.downloaded));
         println!("  Ratio:      {:.3}", stats.ratio);
-        println!("  Session:    {}", format_duration(stats.elapsed_time.as_secs()));
+        println!("  Session:    {}", format_duration(stats.session_time.as_secs()));
+        println!("  Seed time:  {}", format_duration(stats.seeding_time.as_secs()));
     }
 
     Ok(())

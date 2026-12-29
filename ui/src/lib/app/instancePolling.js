@@ -88,6 +88,8 @@ export function createInstancePolling({ isWindowVisible }) {
       statusIcon: null,
       cumulativeUploaded,
       cumulativeDownloaded,
+      cumulativeUploadedBytes: stats.uploaded,
+      cumulativeDownloadedBytes: stats.downloaded,
       cumulativeSeedTime,
       cumulativeSeedingTime,
     });

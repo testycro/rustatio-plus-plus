@@ -213,11 +213,13 @@ pub async fn load_instance_torrent(
             let instance = entry.get_mut();
             let mut config = instance.config.clone();
             if instance.torrent.info_hash == torrent_arc.info_hash {
+                // The same torrent again: it goes on from where it is, not from the values of
+                // its settings (the initial upload of the form, the completion at its creation)
+                instance.faker.settle().await;
                 let stats = instance.faker.stats_snapshot();
-                config.initial_elapsed_secs =
-                    config.initial_elapsed_secs.max(stats.elapsed_time.as_secs());
-                config.initial_seeding_secs =
-                    config.initial_seeding_secs.max(stats.seeding_time.as_secs());
+                continue_from(&mut config, &stats);
+                instance.cumulative_uploaded = stats.uploaded;
+                instance.cumulative_downloaded = stats.downloaded;
             }
             let faker =
                 RatioFaker::new(Arc::clone(&torrent_arc), config, Some(state.http_client().await))
@@ -229,6 +231,15 @@ pub async fn load_instance_torrent(
         }
     }
     Ok(response_torrent)
+}
+
+/// The settings of a faker that goes on with the totals, times and completion of `stats`.
+pub const fn continue_from(config: &mut FakerConfig, stats: &rustatio_core::FakerStats) {
+    config.initial_uploaded = stats.uploaded;
+    config.initial_downloaded = stats.downloaded;
+    config.initial_elapsed_secs = stats.elapsed_time.as_secs();
+    config.initial_seeding_secs = stats.seeding_time.as_secs();
+    config.completion_percent = stats.torrent_completion;
 }
 
 #[tauri::command]

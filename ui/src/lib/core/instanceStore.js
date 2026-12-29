@@ -1,3 +1,4 @@
+import { growingTotals, savedSeedingTime, wholeNumber } from './sessionTotals.js';
 import { t } from '../i18n/index.js';
 import { writable, get } from 'svelte/store';
 import { api } from '$lib/api';
@@ -76,6 +77,9 @@ function createDefaultInstance(id, defaults = {}) {
     cumulativeUploaded: defaults.cumulativeUploaded !== undefined ? defaults.cumulativeUploaded : 0,
     cumulativeDownloaded:
       defaults.cumulativeDownloaded !== undefined ? defaults.cumulativeDownloaded : 0,
+    // The same, to the byte: the browser-only build gives them back after a reload of the page
+    cumulativeUploadedBytes: defaults.cumulativeUploadedBytes ?? 0,
+    cumulativeDownloadedBytes: defaults.cumulativeDownloadedBytes ?? 0,
     cumulativeSeedTime: defaults.cumulativeSeedTime !== undefined ? defaults.cumulativeSeedTime : 0,
     cumulativeSeedingTime: defaults.cumulativeSeedingTime ?? 0,
 
@@ -266,8 +270,10 @@ function loadSessionFromStorage(config = null) {
         initialDownloaded: bytesToMB(inst.initial_downloaded),
         cumulativeUploaded: bytesToMB(inst.cumulative_uploaded),
         cumulativeDownloaded: bytesToMB(inst.cumulative_downloaded),
+        cumulativeUploadedBytes: wholeNumber(inst.cumulative_uploaded),
+        cumulativeDownloadedBytes: wholeNumber(inst.cumulative_downloaded),
         cumulativeSeedTime: inst.cumulative_seed_time ?? 0,
-        cumulativeSeedingTime: inst.cumulative_seeding_time ?? 0,
+        cumulativeSeedingTime: savedSeedingTime(inst),
         randomizeRates: inst.randomize_rates,
         randomRangePercent: inst.random_range_percent,
         updateIntervalSeconds: inst.update_interval_seconds,
@@ -350,6 +356,8 @@ function buildInstanceDefaultsFromServer(serverInst) {
     initialDownloaded: bytesToMB(config.initial_downloaded),
     cumulativeUploaded: bytesToMB(serverInst.stats.uploaded),
     cumulativeDownloaded: bytesToMB(serverInst.stats.downloaded),
+    cumulativeUploadedBytes: wholeNumber(serverInst.stats.uploaded),
+    cumulativeDownloadedBytes: wholeNumber(serverInst.stats.downloaded),
     cumulativeSeedTime: Math.max(
       getStatsSeedSeconds(serverInst.stats) ?? 0,
       Math.floor(Number(config.initial_elapsed_secs) || 0)
@@ -744,6 +752,8 @@ export const instanceActions = {
       if (seeding !== null && seeding > (currentInst.cumulativeSeedingTime || 0)) {
         updates = { ...updates, cumulativeSeedingTime: seeding };
       }
+      // The totals too, to the byte: a reload of the page during a run keeps them
+      updates = { ...updates, ...growingTotals(currentInst, updates.stats) };
     }
 
     // Check if updates are actually different
@@ -1231,6 +1241,8 @@ export const instanceActions = {
         'source',
         'cumulativeUploaded',
         'cumulativeDownloaded',
+        'cumulativeUploadedBytes',
+        'cumulativeDownloadedBytes',
         'cumulativeSeedTime',
         'cumulativeSeedingTime',
       ]) {

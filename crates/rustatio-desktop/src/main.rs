@@ -563,6 +563,8 @@ fn main() {
         if matches!(event, RunEvent::Exit) {
             log::info!("Application exiting, saving final state...");
             let state = app_handle.state::<AppState>();
+            // The seconds since the last update of the running torrents count too
+            tauri::async_runtime::block_on(state.settle_all());
             save_state_sync(state.inner());
             daemon::shutdown(app_handle);
             // Last: the state is already saved, whatever happens to the application meanwhile

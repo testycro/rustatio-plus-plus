@@ -91,23 +91,18 @@ async fn main() -> Result<()> {
             let torrent_info = runner::load_torrent(&torrent)?;
             let info_hash = torrent_info.info_hash_hex();
 
-            // Try to load existing session if --resume is set
-            let existing_session = if resume { Session::load_for_hash(&info_hash) } else { None };
-
-            // Determine initial values: session > CLI args > config defaults
-            let (effective_uploaded, effective_downloaded) = existing_session.as_ref().map_or(
-                (initial_uploaded, initial_downloaded),
-                |session| {
-                    if !json {
-                        eprintln!(
-                            "Resuming session: {} uploaded, ratio {:.3}",
-                            format_bytes(session.uploaded),
-                            session.ratio()
-                        );
-                    }
-                    (session.uploaded, session.downloaded)
-                },
-            );
+            // The saved session of this torrent: its totals and times go on, with or without
+            // --resume (a start used to overwrite them). --resume also takes its completion.
+            let saved_session = Session::load_for_hash(&info_hash);
+            let existing_session = saved_session.as_ref().filter(|_| resume);
+            if let (Some(session), false) = (saved_session.as_ref(), json) {
+                eprintln!(
+                    "Continuing session: {} uploaded, ratio {:.3}",
+                    format_bytes(session.uploaded),
+                    session.ratio()
+                );
+            }
+            let totals = start_totals(initial_uploaded, initial_downloaded, saved_session.as_ref());
 
             // The config file only fills what the command line leaves out: a value given
             // explicitly wins, even when it equals the built-in default
@@ -126,12 +121,11 @@ async fn main() -> Result<()> {
                 port: effective_port,
                 // A resumed session goes on where it was (a seeded torrent is not downloaded
                 // again), unless the command line says otherwise
-                completion: start_completion(completion, existing_session.as_ref()),
-                initial_uploaded: effective_uploaded,
-                initial_downloaded: effective_downloaded,
-                initial_elapsed_secs: existing_session
-                    .as_ref()
-                    .map_or(0, |session| session.total_seed_time_secs),
+                completion: start_completion(completion, existing_session),
+                initial_uploaded: totals.uploaded,
+                initial_downloaded: totals.downloaded,
+                initial_elapsed_secs: totals.elapsed_secs,
+                initial_seeding_secs: totals.seeding_secs,
                 stop_ratio,
                 stop_uploaded,
                 stop_downloaded,
@@ -231,6 +225,7 @@ async fn main() -> Result<()> {
                 initial_uploaded: session.uploaded,
                 initial_downloaded: session.downloaded,
                 initial_elapsed_secs: session.total_seed_time_secs,
+                initial_seeding_secs: session.seeding_secs(),
                 stop_ratio: stop_ratio.or(session.stop_at_ratio),
                 stop_uploaded: stop_uploaded.or(session.stop_at_uploaded_gb),
                 stop_downloaded: None,
@@ -502,6 +497,30 @@ async fn main() -> Result<()> {
 
 /// Pick up the clients defined in the default config file (`[[clients]]`), if it exists.
 /// Loading the config registers them; nothing is created or written.
+/// Totals and times a `start` begins with.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct StartTotals {
+    uploaded: u64,
+    downloaded: u64,
+    elapsed_secs: u64,
+    seeding_secs: u64,
+}
+
+/// The totals of the saved session of the torrent, with the ones given on the command line
+/// first.
+fn start_totals(
+    uploaded: Option<u64>,
+    downloaded: Option<u64>,
+    session: Option<&Session>,
+) -> StartTotals {
+    StartTotals {
+        uploaded: uploaded.or_else(|| session.map(|s| s.uploaded)).unwrap_or(0),
+        downloaded: downloaded.or_else(|| session.map(|s| s.downloaded)).unwrap_or(0),
+        elapsed_secs: session.map_or(0, |s| s.total_seed_time_secs),
+        seeding_secs: session.map_or(0, Session::seeding_secs),
+    }
+}
+
 /// The completion a `start` begins with: the one given, the one of the session it resumes, or 0.
 fn start_completion(given: Option<f64>, session: Option<&Session>) -> f64 {
     given.or_else(|| session.map(|session| session.completion_percent)).unwrap_or(0.0)
@@ -621,8 +640,55 @@ fn shorten(text: &str, max: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{shorten, start_completion};
+    use super::{shorten, start_completion, start_totals, StartTotals};
     use crate::session::{Session, SessionInit};
+
+    fn saved_session() -> Session {
+        let mut session = Session::new(SessionInit {
+            info_hash: "ab".into(),
+            torrent_name: "t".into(),
+            torrent_path: "/t.torrent".into(),
+            torrent_size: 1024,
+            client: "qbittorrent".into(),
+            client_version: None,
+        });
+        session.uploaded = 9_000;
+        session.downloaded = 1_024;
+        session.total_seed_time_secs = 7_200;
+        session.total_seeding_secs = Some(3_600);
+        session
+    }
+
+    #[test]
+    fn a_start_goes_on_from_the_totals_of_the_saved_session() {
+        let session = saved_session();
+        // Before the fix, a start without --resume began again from 0 and overwrote them
+        let totals = start_totals(None, None, Some(&session));
+        let expected = StartTotals {
+            uploaded: 9_000,
+            downloaded: 1_024,
+            elapsed_secs: 7_200,
+            seeding_secs: 3_600,
+        };
+        assert_eq!(totals, expected);
+        // A value given on the command line wins
+        let totals = start_totals(Some(5), None, Some(&session));
+        assert_eq!((totals.uploaded, totals.downloaded), (5, 1_024));
+        assert_eq!(start_totals(None, None, None), StartTotals::default());
+    }
+
+    #[test]
+    fn a_session_of_an_older_version_seeded_all_its_time_when_complete() {
+        let mut session = saved_session();
+        session.total_seeding_secs = None;
+        session.completion_percent = 100.0;
+        assert_eq!(session.seeding_secs(), 7_200);
+        session.completion_percent = 30.0;
+        assert_eq!(session.seeding_secs(), 0);
+        session.total_seeding_secs = Some(0);
+        session.completion_percent = 100.0;
+        assert_eq!(session.seeding_secs(), 0, "a saved 0 stays 0");
+    }
 
     #[test]
     fn a_resumed_start_goes_on_from_the_completion_of_its_session() {

@@ -54,12 +54,13 @@ impl SharedFaker {
         result
     }
 
+    /// The totals are read after the stop, which counts the time and transfers since the last
+    /// update.
     async fn stop(&self) -> Result<FakerStats, FakerError> {
         let mut faker = self.faker.lock().await;
-        let final_stats = faker.get_stats();
         let result = faker.stop().await;
         self.publish(&faker);
-        result.map(|()| final_stats)
+        result.map(|()| faker.get_stats())
     }
 
     async fn pause(&self) -> Result<(), FakerError> {

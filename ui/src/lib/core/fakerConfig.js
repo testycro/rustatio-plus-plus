@@ -1,3 +1,4 @@
+import { keptBytes } from './sessionTotals.js';
 import { preferredVersion } from '../clients/clientCatalog.js';
 export function getCalculatedInitialDownloaded(instance) {
   const torrentSize = instance?.torrent?.total_size || 0;
@@ -63,10 +64,10 @@ const MB = 1024 * 1024;
  * of the page they are given back when the instance starts again.
  */
 export function keptTotals(instance) {
-  const uploaded = parseInt(instance?.cumulativeUploaded ?? 0) || 0;
-  const downloaded = parseInt(instance?.cumulativeDownloaded ?? 0) || 0;
+  const uploaded = keptBytes(instance?.cumulativeUploadedBytes, instance?.cumulativeUploaded);
+  const downloaded = keptBytes(instance?.cumulativeDownloadedBytes, instance?.cumulativeDownloaded);
   if (uploaded <= 0 && downloaded <= 0) return null;
-  return { uploaded: uploaded * MB, downloaded: downloaded * MB };
+  return { uploaded, downloaded };
 }
 
 export function buildFakerConfig(instance, clientVersions = {}, opts = {}) {

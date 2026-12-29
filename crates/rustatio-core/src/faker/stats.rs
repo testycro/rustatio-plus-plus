@@ -152,3 +152,34 @@ impl FakerStats {
         .clamp(0.0, 100.0)
     }
 }
+
+/// The seeding time of a save made before it was kept (decided rule): a torrent that was complete
+/// then seeded all its run time, one still downloading did not. A saved value, even 0, is kept.
+pub const fn saved_seeding_secs(saved: Option<u64>, elapsed_secs: u64, complete: bool) -> u64 {
+    match saved {
+        Some(secs) => secs,
+        None if complete => elapsed_secs,
+        None => 0,
+    }
+}
+
+/// Adds the missing seeding time to a saved object of an older version.
+///
+/// The value follows [`saved_seeding_secs`]: `elapsed_key` holds its run time. Nothing changes
+/// when `seeding_key` is there or `fields` is not an object.
+pub fn add_missing_seeding_secs(
+    fields: &mut serde_json::Value,
+    seeding_key: &str,
+    elapsed_key: &str,
+    complete: bool,
+) {
+    let Some(fields) = fields.as_object_mut() else {
+        return;
+    };
+    if fields.contains_key(seeding_key) {
+        return;
+    }
+    let elapsed = fields.get(elapsed_key).and_then(serde_json::Value::as_u64).unwrap_or(0);
+    let secs = saved_seeding_secs(None, elapsed, complete);
+    fields.insert(seeding_key.to_string(), secs.into());
+}

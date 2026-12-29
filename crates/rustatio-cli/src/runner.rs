@@ -26,6 +26,7 @@ pub struct RunnerConfig {
     pub initial_uploaded: u64,
     pub initial_downloaded: u64,
     pub initial_elapsed_secs: u64,
+    pub initial_seeding_secs: u64,
     pub stop_ratio: Option<f64>,
     pub stop_uploaded: Option<f64>,
     pub stop_downloaded: Option<f64>,
@@ -104,8 +105,34 @@ impl RunnerConfig {
         session.stop_at_uploaded_gb = self.stop_uploaded;
         session.options = self.run_options();
         session.update(stats.uploaded, stats.downloaded, stats.elapsed_time.as_secs());
+        session.total_seeding_secs = Some(stats.seeding_time.as_secs());
         session
     }
+}
+
+/// How often a running session is saved: a crash or a kill loses at most this much.
+pub const SESSION_SAVE_INTERVAL: Duration = Duration::from_secs(30);
+
+/// Resolves on Ctrl-C, or on SIGTERM (`kill`, `docker stop`, a service manager): both end the run
+/// as cleanly, with the stop announce and the save of the session.
+pub async fn shutdown_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        if let Ok(mut terminate) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = terminate.recv() => {}
+            }
+            return;
+        }
+    }
+    let _ = tokio::signal::ctrl_c().await;
+}
+
+/// Saves the session of the run as it is now.
+pub fn save_progress(config: &RunnerConfig, stats: &rustatio_core::FakerStats) -> Result<()> {
+    config.session_with(stats).save_session()
 }
 
 /// Internal command for controlling the runner
@@ -167,10 +194,9 @@ pub async fn run_json_mode(config: RunnerConfig) -> Result<()> {
     // Setup Ctrl+C handler
     let cmd_tx_ctrlc = cmd_tx.clone();
     tokio::spawn(async move {
-        if tokio::signal::ctrl_c().await.is_ok() {
-            shutdown_clone.store(true, Ordering::SeqCst);
-            let _ = cmd_tx_ctrlc.send(RunnerCommand::Shutdown).await;
-        }
+        shutdown_signal().await;
+        shutdown_clone.store(true, Ordering::SeqCst);
+        let _ = cmd_tx_ctrlc.send(RunnerCommand::Shutdown).await;
     });
 
     // Setup stdin reader for commands
@@ -197,10 +223,17 @@ pub async fn run_json_mode(config: RunnerConfig) -> Result<()> {
 
     // Main loop
     let mut stats_ticker = interval(Duration::from_secs(config.stats_interval));
+    let mut save_ticker = interval(SESSION_SAVE_INTERVAL);
+    save_ticker.tick().await;
     let mut stop_reason = StopReason::UserInterrupt;
 
     loop {
         tokio::select! {
+            _ = save_ticker.tick(), if config.save_session => {
+                if let Err(e) = save_progress(&config, faker.stats()) {
+                    OutputEvent::error(format!("Failed to save session: {e}")).emit();
+                }
+            }
             _ = stats_ticker.tick() => {
                 if shutdown.load(Ordering::SeqCst) {
                     break;
@@ -277,12 +310,12 @@ pub async fn run_json_mode(config: RunnerConfig) -> Result<()> {
         }
     }
 
-    // Stop faker gracefully
-    let final_stats = faker.get_stats();
-
+    // Stop faker gracefully. The totals are read after the stop, which counts the time and
+    // transfers since the last update.
     if let Err(e) = faker.stop().await {
         OutputEvent::error(format!("Stop error: {e}")).emit();
     }
+    let final_stats = faker.get_stats();
 
     // Save session if enabled
     if config.save_session {
@@ -324,8 +357,7 @@ pub fn create_faker_config(config: &RunnerConfig) -> FakerConfig {
         initial_uploaded: config.initial_uploaded,
         initial_downloaded: config.initial_downloaded,
         initial_elapsed_secs: config.initial_elapsed_secs,
-        // Not shown by the command line
-        initial_seeding_secs: 0,
+        initial_seeding_secs: config.initial_seeding_secs,
         completion_percent: config.completion,
         num_want: 50,
         randomize_rates: !config.no_randomize,
@@ -423,6 +455,7 @@ mod tests {
             initial_uploaded: 0,
             initial_downloaded: 0,
             initial_elapsed_secs: 0,
+            initial_seeding_secs: 0,
             stop_ratio: Some(2.0),
             stop_uploaded: None,
             stop_downloaded: Some(1.5),
@@ -502,5 +535,18 @@ mod tests {
         stats.seeding_time = std::time::Duration::from_hours(12);
         let reason = super::determine_stop_reason(&config, &stats);
         assert!(matches!(reason, crate::json::StopReason::TargetSeedTime), "{reason:?}");
+    }
+
+    #[test]
+    fn the_session_keeps_the_seeding_time() {
+        let config = config();
+        let mut stats =
+            rustatio_core::RatioFaker::stats_from_config(&super::create_faker_config(&config));
+        stats.elapsed_time = std::time::Duration::from_secs(901);
+        stats.seeding_time = std::time::Duration::from_secs(601);
+        let session = config.session_with(&stats);
+        assert_eq!(session.total_seed_time_secs, 901);
+        assert_eq!(session.total_seeding_secs, Some(601));
+        assert_eq!(session.seeding_secs(), 601);
     }
 }

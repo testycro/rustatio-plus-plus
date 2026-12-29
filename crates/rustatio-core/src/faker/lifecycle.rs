@@ -89,7 +89,7 @@ impl RatioFaker {
         let torrent_downloaded = (torrent.total_size as f64 * completion) as u64;
         let left = torrent.total_size.saturating_sub(torrent_downloaded);
 
-        let stats = FakerStats {
+        let mut stats = FakerStats {
             // Cumulative stats from previous sessions
             uploaded: config.initial_uploaded,
             downloaded: config.initial_downloaded,
@@ -159,6 +159,10 @@ impl RatioFaker {
             post_stop_action: config.post_stop_action,
         };
 
+        // The limits are on the totals: their progress is known before any start (a torrent
+        // restored stopped or paused shows it at once)
+        Self::update_progress_and_eta_with_size(&mut stats, &config, torrent.total_size);
+
         let elapsed_offset = Duration::from_secs(config.initial_elapsed_secs);
 
         Ok(Self {
@@ -172,7 +176,9 @@ impl RatioFaker {
             start_time: Instant::now(),
             elapsed_offset,
             last_update: Instant::now(),
-            session_base: Duration::ZERO,
+            // The session starts now: what came before belongs to the totals (a torrent restored
+            // in pause, then resumed, starts its session from 0)
+            session_base: elapsed_offset,
             announce_interval: DEFAULT_ANNOUNCE_INTERVAL,
             last_scrape: Instant::now(),
             scrape_retry_at: None,
@@ -216,15 +222,20 @@ impl RatioFaker {
         Some(self.build_announce_plan(TrackerEvent::Started))
     }
 
+    /// The values of the session (since the last start or restart of the application).
+    pub(super) const fn clear_session(stats: &mut FakerStats) {
+        stats.session_uploaded = 0;
+        stats.session_downloaded = 0;
+        stats.session_ratio = 0.0;
+        stats.session_time = Duration::ZERO;
+        stats.average_upload_rate = 0.0;
+        stats.average_download_rate = 0.0;
+    }
+
     pub(super) fn reset_session_state_for_start(&mut self, clear_tracker_retry: bool) {
-        self.stats.session_uploaded = 0;
-        self.stats.session_downloaded = 0;
-        self.stats.session_ratio = 0.0;
-        self.stats.session_time = Duration::ZERO;
+        Self::clear_session(&mut self.stats);
         self.stats.current_upload_rate = 0.0;
         self.stats.current_download_rate = 0.0;
-        self.stats.average_upload_rate = 0.0;
-        self.stats.average_download_rate = 0.0;
         self.stats.upload_progress = 0.0;
         self.stats.download_progress = 0.0;
         self.stats.ratio_progress = 0.0;
@@ -291,14 +302,17 @@ impl RatioFaker {
             stats.state = FakerState::Stopped;
         }
 
-        // Saved by a version that did not keep the time of the session
-        if stats.session_time.is_zero() && stats.session_uploaded + stats.session_downloaded > 0 {
-            stats.session_time = stats.elapsed_time;
-        }
-
-        self.session_base = stats.elapsed_time.saturating_sub(stats.session_time);
+        // A restart of the application starts a new session, whatever the state of the torrent:
+        // the session, its averages and the climb of progressive rates start again from 0
+        Self::clear_session(&mut stats);
+        self.session_base = stats.elapsed_time;
         self.stats = stats;
         self.refresh_ratio();
+        Self::update_progress_and_eta_with_size(
+            &mut self.stats,
+            &self.config,
+            self.torrent.total_size,
+        );
         self.seed_tracker_retry_if_needed();
         self.rebase_timers_from_elapsed(now);
         self.tracker_id = None;
@@ -358,6 +372,19 @@ impl RatioFaker {
         }
     }
 
+    /// Counts the time and the transfers since the last update: before a pause, a stop or the end
+    /// of the application, up to 5 s of them were lost. Nothing is added to a session that does
+    /// not run (paused, stopped, starting).
+    pub fn settle(&mut self) {
+        self.settle_at(Instant::now());
+    }
+
+    pub(super) fn settle_at(&mut self, now: Instant) {
+        if matches!(self.stats.state, FakerState::Running | FakerState::Idle) {
+            let _ = self.tick(now);
+        }
+    }
+
     /// Stop the ratio faking session
     pub async fn stop(&mut self) -> Result<()> {
         if let Some(plan) = self.begin_stop() {
@@ -383,6 +410,7 @@ impl RatioFaker {
 
         log_info!("Stopping ratio faker");
 
+        self.settle();
         self.epoch += 1;
         // Not only the retry: the error alone arms it again after a restart, and the torrent
         // would start by itself
@@ -483,6 +511,7 @@ impl RatioFaker {
     /// Pause the faker
     pub fn pause(&mut self) -> Result<()> {
         log_info!("Pausing ratio faker");
+        self.settle();
         self.epoch += 1;
         self.stats.state = FakerState::Paused;
         self.stats.is_idling = false;

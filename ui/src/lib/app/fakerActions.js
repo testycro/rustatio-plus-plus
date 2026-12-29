@@ -286,6 +286,8 @@ export function createFakerActions({ polling, getClientVersions, isServerMode, s
       if (finalStats) {
         updates.cumulativeUploaded = Math.round(finalStats.uploaded / (1024 * 1024));
         updates.cumulativeDownloaded = Math.round(finalStats.downloaded / (1024 * 1024));
+        updates.cumulativeUploadedBytes = finalStats.uploaded;
+        updates.cumulativeDownloadedBytes = finalStats.downloaded;
         const finalSeedSecs = getStatsSeedSeconds(finalStats);
         if (finalSeedSecs !== null) {
           updates.cumulativeSeedTime = Math.max(

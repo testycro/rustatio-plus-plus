@@ -150,6 +150,16 @@ impl AppState {
         persistence::save_state(&self.build_persisted_state_blocking())
     }
 
+    /// Counts the time and transfers of the running torrents since their last update (see
+    /// [`rustatio_core::RatioFaker::settle`]), before the final save.
+    pub async fn settle_all(&self) {
+        let fakers: Vec<_> =
+            self.fakers.read().await.values().map(|instance| Arc::clone(&instance.faker)).collect();
+        for faker in fakers {
+            faker.settle().await;
+        }
+    }
+
     /// Tells the trackers that the active torrents stop, as a client does when it is closed.
     /// All at once (paced per tracker), for at most `limit`.
     pub async fn stop_all(&self, limit: Duration) {

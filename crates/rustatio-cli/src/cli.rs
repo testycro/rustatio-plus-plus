@@ -52,13 +52,13 @@ pub enum Commands {
         #[arg(long, value_name = "PERCENT")]
         completion: Option<f64>,
 
-        /// Initial uploaded bytes (for continuing sessions)
-        #[arg(long, default_value = "0", value_name = "BYTES")]
-        initial_uploaded: u64,
+        /// Initial uploaded bytes [default: the total of the saved session of this torrent, or 0]
+        #[arg(long, value_name = "BYTES")]
+        initial_uploaded: Option<u64>,
 
-        /// Initial downloaded bytes (for continuing sessions)
-        #[arg(long, default_value = "0", value_name = "BYTES")]
-        initial_downloaded: u64,
+        /// Initial downloaded bytes [default: the total of the saved session of this torrent, or 0]
+        #[arg(long, value_name = "BYTES")]
+        initial_downloaded: Option<u64>,
 
         /// Stop when session ratio reaches this value
         #[arg(long, value_name = "RATIO")]

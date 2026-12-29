@@ -96,8 +96,15 @@ impl AppState {
                 Some(self.http_client().await),
             ) {
                 Ok(faker) => {
+                    // Without the values of its last run (saved by an older version), the
+                    // faker goes on from its saved totals, times and completion: the config of
+                    // the instance alone holds none of them
                     let restored_stats = runtime.map_or_else(
-                        || Self::default_runtime_stats(&persisted.config),
+                        || {
+                            let mut stats = faker.stats_snapshot();
+                            stats.state = persisted.state;
+                            stats
+                        },
                         |value| {
                             Self::stats_from_runtime(
                                 value,
@@ -331,10 +338,6 @@ impl AppState {
         self.refresh_peer_listener_port().await;
 
         active.into_iter().map(|(id, _, state)| (id, state)).collect()
-    }
-
-    pub(super) const fn default_runtime_stats(config: &FakerConfig) -> FakerStats {
-        rustatio_core::RatioFaker::stats_from_config(config)
     }
 
     pub(super) fn runtime_from_stats(stats: &FakerStats) -> PersistedRuntime {

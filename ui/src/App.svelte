@@ -992,6 +992,8 @@
                     ) {
                       updates.cumulativeUploaded = 0;
                       updates.cumulativeDownloaded = 0;
+                      updates.cumulativeUploadedBytes = 0;
+                      updates.cumulativeDownloadedBytes = 0;
                     }
                     instanceActions.updateInstance($activeInstance.id, updates);
                     // Sync config to server (debounced) so it persists across page refreshes

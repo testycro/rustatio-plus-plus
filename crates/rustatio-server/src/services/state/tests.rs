@@ -291,10 +291,11 @@ async fn save_and_load_restores_paused_runtime_state() {
     assert!(matches!(stats.state, FakerState::Paused));
     assert_eq!(stats.uploaded, 7_000);
     assert_eq!(stats.downloaded, 3_000);
-    assert_eq!(stats.session_uploaded, 2_000);
-    assert_eq!(stats.session_downloaded, 500);
+    // A restart starts a new session: the totals stay
+    assert_eq!(stats.session_uploaded, 0);
+    assert_eq!(stats.session_downloaded, 0);
+    assert_eq!(stats.session_time, Duration::ZERO);
     assert_eq!(stats.elapsed_time.as_secs(), 7200);
-    assert_eq!(stats.seed_time_progress, 50.0);
 }
 
 #[tokio::test]
@@ -1007,4 +1008,98 @@ fn the_saved_runtime_keeps_the_seeding_time() {
     let old: crate::services::persistence::PersistedRuntime =
         serde_json::from_value(json).unwrap_or_else(|_| unreachable!());
     assert_eq!(old.seeding_secs, 0);
+}
+
+/// A state file holding `instance` (JSON) under the id "old".
+async fn restored_from(instance: serde_json::Value) -> (tempfile::TempDir, AppState) {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let state = serde_json::json!({ "instances": { "old": instance }, "version": 1 });
+    std::fs::write(temp.path().join("state.json"), state.to_string()).expect("state file");
+    let restored = AppState::new(&temp.path().to_string_lossy());
+    assert_eq!(restored.load_saved_state().await, Ok(1));
+    (temp, restored)
+}
+
+fn saved_instance(state: &str) -> serde_json::Value {
+    let config = FakerConfig {
+        completion_percent: 100.0,
+        initial_elapsed_secs: 3_600,
+        initial_seeding_secs: 3_000,
+        stop_at_seed_time: Some(6_000),
+        ..FakerConfig::default()
+    };
+    serde_json::json!({
+        "id": "old",
+        "torrent": torrent().summary(),
+        "config": config,
+        "cumulative_uploaded": 5_000_000,
+        "cumulative_downloaded": 1_024,
+        "state": state,
+        "created_at": 1,
+        "updated_at": 1,
+    })
+}
+
+#[tokio::test]
+async fn an_instance_saved_without_its_last_run_keeps_its_totals() {
+    let (_temp, restored) = restored_from(saved_instance("Stopped")).await;
+    let stats = &restored.list_instances().await[0].stats;
+    // Before the fix: 0 sent, nothing left to download and no seed time
+    assert_eq!(stats.uploaded, 5_000_000);
+    assert_eq!(stats.downloaded, 1_024);
+    assert_eq!(stats.elapsed_time.as_secs(), 3_600);
+    assert_eq!(stats.seeding_time.as_secs(), 3_000);
+    assert_eq!(stats.left, 0);
+    assert_eq!(stats.seed_time_progress, 50.0, "shown before any start");
+}
+
+#[tokio::test]
+async fn a_restart_starts_a_new_session_running_paused_or_stopped() {
+    for state in ["Running", "Paused", "Stopped"] {
+        let mut instance = saved_instance(state);
+        let mut stats = rustatio_core::RatioFaker::stats_from_config(&FakerConfig::default());
+        stats.uploaded = 5_000_000;
+        stats.session_uploaded = 2_000_000;
+        stats.session_time = Duration::from_secs(600);
+        stats.average_upload_rate = 50.0;
+        stats.elapsed_time = Duration::from_secs(3_600);
+        stats.seeding_time = Duration::from_mins(50);
+        instance["runtime"] =
+            serde_json::to_value(AppState::runtime_from_stats(&stats)).expect("json");
+
+        let (_temp, restored) = restored_from(instance).await;
+        let stats = restored.list_instances().await[0].stats.clone();
+        assert_eq!(stats.session_uploaded, 0, "{state}");
+        assert_eq!(stats.session_time, Duration::ZERO, "{state}");
+        assert_eq!(stats.average_upload_rate, 0.0, "{state}");
+        assert_eq!(stats.uploaded, 5_000_000, "{state}");
+        assert_eq!(stats.seeding_time.as_secs(), 3_000, "{state}");
+    }
+}
+
+#[test]
+fn a_save_without_seeding_time_takes_the_run_time_of_a_complete_torrent() {
+    let runtime = |left: u64, seeding: Option<u64>| {
+        let mut stats = rustatio_core::RatioFaker::stats_from_config(&FakerConfig::default());
+        stats.left = left;
+        stats.elapsed_time = Duration::from_secs(7_200);
+        stats.seeding_time = Duration::from_secs(seeding.unwrap_or(0));
+        let mut runtime = serde_json::to_value(AppState::runtime_from_stats(&stats)).expect("json");
+        if seeding.is_none() {
+            runtime.as_object_mut().map(|fields| fields.remove("seeding_secs"));
+        }
+        let mut instance = saved_instance("Stopped");
+        instance["runtime"] = runtime;
+        instance["config"].as_object_mut().map(|fields| fields.remove("initial_seeding_secs"));
+        let file = serde_json::json!({ "instances": { "old": instance }, "version": 1 });
+        let state = crate::services::persistence::parse_state(&file.to_string()).expect("state");
+        let instance = &state.instances["old"];
+        (instance.runtime.as_ref().map(|rt| rt.seeding_secs), instance.config.initial_seeding_secs)
+    };
+    // Complete: all its time was seeding (the config is complete too)
+    assert_eq!(runtime(0, None), (Some(7_200), 3_600));
+    // Still downloading: none of it
+    assert_eq!(runtime(10, None), (Some(0), 3_600));
+    // A saved 0 stays 0
+    assert_eq!(runtime(0, Some(0)), (Some(0), 3_600));
 }

@@ -166,6 +166,13 @@ impl RatioFakerHandle {
         self.publish(&guard);
     }
 
+    /// See [`RatioFaker::settle`]: before the state is saved at the end of the application.
+    pub async fn settle(&self) {
+        let mut guard = self.inner.lock().await;
+        guard.settle();
+        self.publish(&guard);
+    }
+
     pub async fn pause(&self) -> Result<()> {
         let mut guard = self.inner.lock().await;
         let result = guard.pause();
