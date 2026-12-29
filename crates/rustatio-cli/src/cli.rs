@@ -48,9 +48,9 @@ pub enum Commands {
         #[arg(short, long)]
         port: Option<u16>,
 
-        /// Initial completion percentage (0-100)
-        #[arg(long, default_value = "0.0", value_name = "PERCENT")]
-        completion: f64,
+        /// Initial completion percentage (0-100) [default: from the session with --resume, or 0]
+        #[arg(long, value_name = "PERCENT")]
+        completion: Option<f64>,
 
         /// Initial uploaded bytes (for continuing sessions)
         #[arg(long, default_value = "0", value_name = "BYTES")]

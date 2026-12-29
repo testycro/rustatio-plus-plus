@@ -152,16 +152,10 @@ pub async fn run_json_mode(config: RunnerConfig) -> Result<()> {
     })
     .emit();
 
-    // Emit initial announce event
+    // Emit initial announce event, then one for each announce
     let stats = faker.get_stats();
-    OutputEvent::Announce(AnnounceEvent {
-        announce_type: AnnounceType::Started,
-        seeders: stats.seeders,
-        leechers: stats.leechers,
-        interval: 1800, // Default, will be updated
-        timestamp: Utc::now(),
-    })
-    .emit();
+    OutputEvent::Announce(announce_event(&stats, AnnounceType::Started)).emit();
+    let mut announces = stats.announce_count;
 
     // Setup channels
     let (cmd_tx, mut cmd_rx) = mpsc::channel::<RunnerCommand>(32);
@@ -225,6 +219,11 @@ pub async fn run_json_mode(config: RunnerConfig) -> Result<()> {
                 if matches!(stats.state, FakerState::Stopped) {
                     stop_reason = determine_stop_reason(&config, stats);
                     break;
+                }
+
+                if stats.announce_count > announces {
+                    announces = stats.announce_count;
+                    OutputEvent::Announce(announce_event(stats, AnnounceType::Periodic)).emit();
                 }
 
                 // Emit stats event
@@ -353,9 +352,29 @@ pub fn create_faker_config(config: &RunnerConfig) -> FakerConfig {
     }
 }
 
+/// The ratio to reach: the one drawn when the target is randomized, the one asked for otherwise.
+pub fn target_ratio(config: &RunnerConfig, stats: &rustatio_core::FakerStats) -> Option<f64> {
+    config.stop_ratio.map(|asked| stats.effective_stop_at_ratio.unwrap_or(asked))
+}
+
+/// The event of the last announce, with the interval the tracker asked for.
+fn announce_event(stats: &rustatio_core::FakerStats, kind: AnnounceType) -> AnnounceEvent {
+    let interval = match (stats.last_announce, stats.next_announce) {
+        (Some(last), Some(next)) => next.saturating_duration_since(last).as_secs_f64().round(),
+        _ => 0.0,
+    };
+    AnnounceEvent {
+        announce_type: kind,
+        seeders: stats.seeders,
+        leechers: stats.leechers,
+        interval: interval as u64,
+        timestamp: Utc::now(),
+    }
+}
+
 /// Determine why the faker stopped based on config and final stats
 fn determine_stop_reason(config: &RunnerConfig, stats: &rustatio_core::FakerStats) -> StopReason {
-    if let Some(target_ratio) = config.stop_ratio {
+    if let Some(target_ratio) = target_ratio(config, stats) {
         if stats.ratio >= target_ratio - 0.001 {
             return StopReason::TargetRatio;
         }
@@ -441,5 +460,30 @@ mod tests {
         assert_ne!(resumed.run_options(), original.run_options());
         resumed.apply_run_options(&session.options);
         assert_eq!(resumed.run_options(), original.run_options());
+    }
+
+    #[test]
+    fn the_drawn_ratio_is_the_one_reached() {
+        let config = config();
+        let mut stats =
+            rustatio_core::RatioFaker::stats_from_config(&super::create_faker_config(&config));
+        stats.effective_stop_at_ratio = Some(1.9);
+        stats.ratio = 1.9;
+        // Before the fix, the base target (2.0) was compared: the stop was a "user interrupt"
+        let reason = super::determine_stop_reason(&config, &stats);
+        assert!(matches!(reason, crate::json::StopReason::TargetRatio), "{reason:?}");
+        assert_eq!(super::target_ratio(&config, &stats), Some(1.9));
+    }
+
+    #[test]
+    fn an_announce_event_has_the_interval_of_the_tracker() {
+        let config = config();
+        let mut stats =
+            rustatio_core::RatioFaker::stats_from_config(&super::create_faker_config(&config));
+        let now = std::time::Instant::now();
+        stats.last_announce = Some(now);
+        stats.next_announce = Some(now + std::time::Duration::from_secs(1234));
+        let event = super::announce_event(&stats, crate::json::AnnounceType::Periodic);
+        assert_eq!(event.interval, 1234);
     }
 }

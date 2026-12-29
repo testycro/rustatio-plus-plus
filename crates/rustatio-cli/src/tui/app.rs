@@ -71,6 +71,10 @@ impl App {
     }
 
     pub fn update_stats(&mut self, stats: FakerStats) {
+        // With a randomized target, the ratio drawn is the one to reach
+        if let (Some(_), Some(drawn)) = (self.target_ratio, stats.effective_stop_at_ratio) {
+            self.target_ratio = Some(drawn);
+        }
         self.stats = Some(stats);
     }
 

@@ -124,7 +124,9 @@ async fn main() -> Result<()> {
                 upload_rate: effective_upload_rate,
                 download_rate: effective_download_rate,
                 port: effective_port,
-                completion,
+                // A resumed session goes on where it was (a seeded torrent is not downloaded
+                // again), unless the command line says otherwise
+                completion: start_completion(completion, existing_session.as_ref()),
                 initial_uploaded: effective_uploaded,
                 initial_downloaded: effective_downloaded,
                 initial_elapsed_secs: existing_session
@@ -500,6 +502,11 @@ async fn main() -> Result<()> {
 
 /// Pick up the clients defined in the default config file (`[[clients]]`), if it exists.
 /// Loading the config registers them; nothing is created or written.
+/// The completion a `start` begins with: the one given, the one of the session it resumes, or 0.
+fn start_completion(given: Option<f64>, session: Option<&Session>) -> f64 {
+    given.or_else(|| session.map(|session| session.completion_percent)).unwrap_or(0.0)
+}
+
 fn load_client_definitions() {
     let config_path = rustatio_core::AppConfig::default_path();
     if config_path.exists() {
@@ -614,7 +621,25 @@ fn shorten(text: &str, max: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::shorten;
+    use super::{shorten, start_completion};
+    use crate::session::{Session, SessionInit};
+
+    #[test]
+    fn a_resumed_start_goes_on_from_the_completion_of_its_session() {
+        let mut session = Session::new(SessionInit {
+            info_hash: "ab".into(),
+            torrent_name: "t".into(),
+            torrent_path: "/t.torrent".into(),
+            torrent_size: 1024,
+            client: "qbittorrent".into(),
+            client_version: None,
+        });
+        session.completion_percent = 100.0;
+        // Before the fix, a seeded torrent started again from 0 %
+        assert!((start_completion(None, Some(&session)) - 100.0).abs() < f64::EPSILON);
+        assert!((start_completion(Some(40.0), Some(&session)) - 40.0).abs() < f64::EPSILON);
+        assert!(start_completion(None, None).abs() < f64::EPSILON);
+    }
 
     #[test]
     fn a_long_name_is_cut_between_two_characters() {
