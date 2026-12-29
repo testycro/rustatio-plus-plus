@@ -85,3 +85,31 @@ test('matchesConfig: the completion of a running instance is its own', () => {
   assert.equal(matchesConfig(instance, back), true);
   assert.equal(matchesConfig({ ...instance, isRunning: false }, back), false);
 });
+
+test('the browser-only build gives back the totals kept by the page', () => {
+  const MB = 1024 * 1024;
+  const instance = {
+    initialUploaded: 10,
+    cumulativeUploaded: 300,
+    cumulativeDownloaded: 40,
+    completionPercent: 100,
+    torrent: { total_size: 50 * MB },
+  };
+  const options = { useCalculatedInitialDownloaded: true };
+
+  // After a reload of the page the module has nothing: the totals come from the page
+  const kept = buildFakerConfig(instance, {}, { ...options, keptTotals: true });
+  assert.equal(kept.initial_uploaded, 300 * MB);
+  assert.equal(kept.initial_downloaded, 40 * MB);
+
+  // Nothing sent yet: the initial upload of the form
+  const fresh = { ...instance, cumulativeUploaded: 0, cumulativeDownloaded: 0 };
+  const first = buildFakerConfig(fresh, {}, { ...options, keptTotals: true });
+  assert.equal(first.initial_uploaded, 10 * MB);
+  assert.equal(first.initial_downloaded, 50 * MB);
+
+  // The other builds keep their totals themselves
+  const other = buildFakerConfig(instance, {}, options);
+  assert.equal(other.initial_uploaded, 10 * MB);
+  assert.equal(other.initial_downloaded, 50 * MB);
+});

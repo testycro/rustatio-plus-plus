@@ -147,6 +147,11 @@ async fn apply_config(id: u32, config: FakerConfig) -> Result<(), JsValue> {
     Ok(())
 }
 
+/// The initial upload is a starting point: it can be chosen until something is sent.
+const fn nothing_sent(uploaded: u64, previous: u64) -> bool {
+    uploaded == 0 || uploaded == previous
+}
+
 fn now_millis() -> u64 {
     js_sys::Date::now() as u64
 }
@@ -296,9 +301,25 @@ pub async fn start_faker(
                             existing.cumulative_downloaded,
                             elapsed_secs
                         );
-                        (
+                        // Until something is sent (an instance loaded again after a page
+                        // reload, or never started), the totals kept by the page and the
+                        // initial upload of the form are taken
+                        let uploaded = if nothing_sent(
                             existing.cumulative_uploaded,
-                            existing.cumulative_downloaded,
+                            existing.config.initial_uploaded,
+                        ) {
+                            config.initial_uploaded
+                        } else {
+                            existing.cumulative_uploaded
+                        };
+                        let downloaded = if existing.cumulative_downloaded == 0 {
+                            config.initial_downloaded
+                        } else {
+                            existing.cumulative_downloaded
+                        };
+                        (
+                            uploaded,
+                            downloaded,
                             elapsed_secs,
                             seeding_secs,
                             existing.tags.clone(),
@@ -313,10 +334,11 @@ pub async fn start_faker(
                         (0u64, 0u64, 0u64, 0u64, Vec::new(), now_millis())
                     }
                 } else {
-                    // No instance in memory (e.g. after a page reload): use the saved seed time
+                    // No instance in memory (e.g. after a page reload): the totals and the seed
+                    // time kept by the page
                     (
-                        0u64,
-                        0u64,
+                        config.initial_uploaded,
+                        config.initial_downloaded,
                         config.initial_elapsed_secs,
                         config.initial_seeding_secs,
                         Vec::new(),

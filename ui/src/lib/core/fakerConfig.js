@@ -55,11 +55,28 @@ export function matchesConfig(instance, config) {
   );
 }
 
+const MB = 1024 * 1024;
+
+/**
+ * Totals kept by the page for an instance that already sent or received something, in bytes;
+ * null when there are none. The browser-only build has no backend to keep them: after a reload
+ * of the page they are given back when the instance starts again.
+ */
+export function keptTotals(instance) {
+  const uploaded = parseInt(instance?.cumulativeUploaded ?? 0) || 0;
+  const downloaded = parseInt(instance?.cumulativeDownloaded ?? 0) || 0;
+  if (uploaded <= 0 && downloaded <= 0) return null;
+  return { uploaded: uploaded * MB, downloaded: downloaded * MB };
+}
+
 export function buildFakerConfig(instance, clientVersions = {}, opts = {}) {
   const completionPercent = parseFloat(instance.completionPercent ?? 0);
-  const initialDownloaded = opts.useCalculatedInitialDownloaded
-    ? getCalculatedInitialDownloaded(instance)
-    : parseInt(instance.initialDownloaded ?? 0) * 1024 * 1024;
+  const kept = opts.keptTotals ? keptTotals(instance) : null;
+  const initialDownloaded = kept
+    ? kept.downloaded
+    : opts.useCalculatedInitialDownloaded
+      ? getCalculatedInitialDownloaded(instance)
+      : parseInt(instance.initialDownloaded ?? 0) * MB;
 
   return {
     upload_rate: parseFloat(instance.uploadRate ?? 50),
@@ -74,7 +91,7 @@ export function buildFakerConfig(instance, clientVersions = {}, opts = {}) {
         clientVersions[instance.selectedClient || 'qbittorrent']
       ) ||
       '',
-    initial_uploaded: parseInt(instance.initialUploaded ?? 0) * 1024 * 1024,
+    initial_uploaded: kept ? kept.uploaded : parseInt(instance.initialUploaded ?? 0) * MB,
     initial_downloaded: initialDownloaded,
     initial_elapsed_secs: Math.max(0, Math.floor(Number(instance.cumulativeSeedTime) || 0)),
     initial_seeding_secs: Math.max(0, Math.floor(Number(instance.cumulativeSeedingTime) || 0)),

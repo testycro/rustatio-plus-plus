@@ -206,6 +206,8 @@ export function createFakerActions({ polling, getClientVersions, isServerMode, s
       const fakerConfig = buildFakerConfig(active, getClientVersions(), {
         isServerMode: isServerMode(),
         useCalculatedInitialDownloaded: true,
+        // Browser-only build: the totals live in the page, the module forgets them on a reload
+        keptTotals: getRunMode() === 'wasm',
       });
 
       await api.startFaker(id, active.torrent, fakerConfig);
