@@ -1895,3 +1895,25 @@ fn a_restored_session_keeps_its_seeding_time() {
 
     assert_eq!(faker.stats.seeding_time, Duration::from_hours(2) + Duration::from_secs(30));
 }
+
+#[tokio::test]
+async fn a_paused_torrent_keeps_its_extra_trackers() {
+    let mut faker = sample_faker(82, FakerConfig::default());
+    let mut torrent = (*faker.torrent).clone();
+    torrent.private = Some(false);
+    torrent.announce_list = Some(vec![vec![
+        "https://tracker.test/announce".into(),
+        "https://other.test/announce".into(),
+    ]]);
+    faker.torrent = Arc::new(torrent);
+    let handle = RatioFakerHandle::new(faker);
+    let extra = vec!["https://other.test/announce".to_string()];
+    for (state, expected) in [
+        (FakerState::Running, extra.clone()),
+        (FakerState::Paused, extra),
+        (FakerState::Stopped, Vec::new()),
+    ] {
+        handle.inner.lock().await.stats.state = state;
+        assert_eq!(handle.extra_trackers().await, expected, "{state:?}");
+    }
+}

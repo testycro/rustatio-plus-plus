@@ -5,6 +5,7 @@
 use crate::peer_listener::PeerLookup;
 use crate::peer_sharing::PeerSharing;
 use crate::protocol::{AnnounceResponse, TrackerEvent};
+use crate::FakerState;
 use crate::{log_debug, log_info, RatioFakerHandle};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -32,6 +33,8 @@ struct Extra {
     /// The tracker knows this session
     started: bool,
     busy: bool,
+    /// Paused torrent: no announce until it runs again
+    paused: bool,
 }
 
 struct Done {
@@ -58,6 +61,15 @@ impl Extras {
 
     /// Follows the torrents that run and their lists of trackers
     fn follow(&mut self, wanted: HashMap<Key, Arc<RatioFakerHandle>>, now: Instant) {
+        self.follow_with(wanted, now, |faker| faker.state() == FakerState::Paused);
+    }
+
+    fn follow_with(
+        &mut self,
+        wanted: HashMap<Key, Arc<RatioFakerHandle>>,
+        now: Instant,
+        is_paused: impl Fn(&RatioFakerHandle) -> bool,
+    ) {
         let gone: Vec<Key> = self
             .trackers
             .iter()
@@ -75,21 +87,26 @@ impl Extras {
             }
         }
         for (key, faker) in wanted {
+            let paused = is_paused(&faker);
             let wait = Duration::from_millis(rand::random::<u64>() % START_SPREAD_MS);
-            self.trackers.entry(key).or_insert_with(|| Extra {
-                faker,
-                next: now + wait,
-                failures: 0,
-                started: false,
-                busy: false,
-            });
+            self.trackers
+                .entry(key)
+                .or_insert_with(|| Extra {
+                    faker,
+                    next: now + wait,
+                    failures: 0,
+                    started: false,
+                    busy: false,
+                    paused,
+                })
+                .paused = paused;
         }
     }
 
     fn announce_due(&mut self, now: Instant) {
         let mut due = Vec::new();
         for (key, extra) in &mut self.trackers {
-            if !extra.busy && now >= extra.next {
+            if !extra.busy && !extra.paused && now >= extra.next {
                 extra.busy = true;
                 let event = if extra.started { TrackerEvent::None } else { TrackerEvent::Started };
                 due.push((key.clone(), Arc::clone(&extra.faker), event));
@@ -191,4 +208,49 @@ pub async fn run(
         while extras.running.join_next().await.is_some() {}
     })
     .await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{FakerConfig, RatioFaker, TorrentInfo};
+
+    fn handle() -> Arc<RatioFakerHandle> {
+        let torrent = TorrentInfo {
+            info_hash: [7; 20],
+            announce: "http://127.0.0.1:9/announce".into(),
+            total_size: 1024,
+            piece_length: 256,
+            num_pieces: 4,
+            ..Default::default()
+        };
+        let faker = RatioFaker::new(Arc::new(torrent), FakerConfig::default(), None).unwrap();
+        Arc::new(RatioFakerHandle::new(faker))
+    }
+
+    #[tokio::test]
+    async fn a_paused_torrent_keeps_its_extra_trackers_without_announcing() {
+        let faker = handle();
+        let key: Key = ([7; 20], "http://127.0.0.1:9/extra".into());
+        let wanted = || HashMap::from([(key.clone(), Arc::clone(&faker))]);
+        let mut extras = Extras::default();
+        let now = Instant::now();
+        let later = now + Duration::from_hours(3);
+
+        extras.follow_with(wanted(), now, |_| true);
+        extras.trackers.get_mut(&key).unwrap().started = true;
+        extras.announce_due(later);
+        assert!(extras.running.is_empty(), "no announce while paused");
+
+        // Still paused at the next look: the tracker is kept, nothing tells it the session ended
+        extras.follow_with(wanted(), later, |_| true);
+        assert!(extras.trackers.contains_key(&key));
+        assert!(extras.running.is_empty(), "no stopped while paused");
+
+        // Running again: the announces start again
+        extras.follow_with(wanted(), later, |_| false);
+        extras.announce_due(later);
+        assert_eq!(extras.running.len(), 1);
+        assert!(extras.trackers[&key].busy);
+    }
 }

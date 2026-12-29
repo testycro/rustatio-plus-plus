@@ -440,10 +440,12 @@ impl RatioFakerHandle {
         guard.extra_peers.retain(|(url, _)| tracker_urls.contains(url));
     }
 
-    /// Trackers to announce to in addition to the first one: none while the torrent does not run
+    /// Trackers to announce to in addition to the first one: none while the torrent does not run.
+    /// A paused torrent keeps them, as it keeps its session with the first one: it does not
+    /// announce, and it does not tell them it stopped either.
     pub async fn extra_trackers(&self) -> Vec<String> {
         let guard = self.inner.lock().await;
-        if matches!(guard.stats.state, FakerState::Running | FakerState::Idle) {
+        if matches!(guard.stats.state, FakerState::Running | FakerState::Idle | FakerState::Paused) {
             guard.torrent.extra_trackers()
         } else {
             Vec::new()
