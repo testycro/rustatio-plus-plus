@@ -269,7 +269,7 @@ impl AppState {
             proxy_settings,
             peer_sharing,
             custom_presets,
-            version: 1,
+            version: rustatio_core::SEEDING_SAVE_VERSION,
         };
 
         let updated_at = now_timestamp();

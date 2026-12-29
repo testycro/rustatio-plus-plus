@@ -30,7 +30,12 @@ test('a save without seeding time: the whole time of a complete torrent, 0 other
   const old = { cumulative_seed_time: 7200, completion_percent: 100 };
   assert.equal(savedSeedingTime(old), 7200);
   assert.equal(savedSeedingTime({ ...old, completion_percent: 60 }), 0);
-  // A saved 0 stays 0
-  assert.equal(savedSeedingTime({ ...old, cumulative_seeding_time: 0 }), 0);
-  assert.equal(savedSeedingTime({ ...old, cumulative_seeding_time: 30 }), 30);
+  // Counted from 0 by the version that introduced it: repaired
+  assert.equal(savedSeedingTime({ ...old, cumulative_seeding_time: 30 }), 7200);
+  // A current save is kept, a 0 included
+  const current = { ...old, seeding_version: 2 };
+  assert.equal(savedSeedingTime({ ...current, cumulative_seeding_time: 30 }), 30);
+  assert.equal(savedSeedingTime(current), 0);
+  const [saved] = serializeSessionInstances([{ cumulativeSeedingTime: 30 }]);
+  assert.equal(saved.seeding_version, 2);
 });

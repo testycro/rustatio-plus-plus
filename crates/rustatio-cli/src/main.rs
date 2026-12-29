@@ -680,6 +680,7 @@ mod tests {
     #[test]
     fn a_session_of_an_older_version_seeded_all_its_time_when_complete() {
         let mut session = saved_session();
+        session.version = 1;
         session.total_seeding_secs = None;
         session.completion_percent = 100.0;
         assert_eq!(session.seeding_secs(), 7_200);
@@ -687,7 +688,9 @@ mod tests {
         assert_eq!(session.seeding_secs(), 0);
         session.total_seeding_secs = Some(0);
         session.completion_percent = 100.0;
-        assert_eq!(session.seeding_secs(), 0, "a saved 0 stays 0");
+        assert_eq!(session.seeding_secs(), 7_200, "counted from 0: repaired");
+        session.version = Session::VERSION;
+        assert_eq!(session.seeding_secs(), 0, "a current session is kept");
     }
 
     #[test]

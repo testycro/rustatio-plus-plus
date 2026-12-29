@@ -153,33 +153,56 @@ impl FakerStats {
     }
 }
 
-/// The seeding time of a save made before it was kept (decided rule): a torrent that was complete
-/// then seeded all its run time, one still downloading did not. A saved value, even 0, is kept.
-pub const fn saved_seeding_secs(saved: Option<u64>, elapsed_secs: u64, complete: bool) -> u64 {
-    match saved {
+/// Format of the saves (state files and CLI sessions) whose seeding time can be trusted.
+///
+/// Before it, the seeding time was either missing or counted from 0 by the version that
+/// introduced it, whatever the time already run.
+pub const SEEDING_SAVE_VERSION: u32 = 2;
+
+/// The seeding time of a save of format `version`.
+///
+/// Before [`SEEDING_SAVE_VERSION`] (decided rule): a torrent that is complete seeded all its run
+/// time, one still downloading keeps what was counted. A current save is kept as it is.
+pub const fn saved_seeding_secs(
+    version: u32,
+    saved: Option<u64>,
+    elapsed_secs: u64,
+    complete: bool,
+) -> u64 {
+    let saved = match saved {
         Some(secs) => secs,
-        None if complete => elapsed_secs,
         None => 0,
+    };
+    if version < SEEDING_SAVE_VERSION && complete && elapsed_secs > saved {
+        elapsed_secs
+    } else {
+        saved
     }
 }
 
-/// Adds the missing seeding time to a saved object of an older version.
+/// Repairs the seeding time of a saved object of a save of format `version`.
 ///
 /// The value follows [`saved_seeding_secs`]: `elapsed_key` holds its run time. Nothing changes
-/// when `seeding_key` is there or `fields` is not an object.
-pub fn add_missing_seeding_secs(
+/// in a current save or when `fields` is not an object.
+pub fn repair_seeding_secs(
+    version: u32,
     fields: &mut serde_json::Value,
     seeding_key: &str,
     elapsed_key: &str,
     complete: bool,
 ) {
+    if version >= SEEDING_SAVE_VERSION {
+        return;
+    }
     let Some(fields) = fields.as_object_mut() else {
         return;
     };
-    if fields.contains_key(seeding_key) {
-        return;
-    }
-    let elapsed = fields.get(elapsed_key).and_then(serde_json::Value::as_u64).unwrap_or(0);
-    let secs = saved_seeding_secs(None, elapsed, complete);
+    let number = |key: &str| fields.get(key).and_then(serde_json::Value::as_u64);
+    let secs = saved_seeding_secs(
+        version,
+        number(seeding_key),
+        number(elapsed_key).unwrap_or(0),
+        complete,
+    );
     fields.insert(seeding_key.to_string(), secs.into());
 }

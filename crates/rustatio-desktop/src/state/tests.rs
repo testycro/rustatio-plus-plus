@@ -560,7 +560,7 @@ async fn deleting_several_instances_frees_their_watch_folder_files() {
 
 #[test]
 fn a_save_without_seeding_time_takes_the_run_time_of_a_complete_torrent() {
-    let instance = |completion: f64, seeding: Option<u64>| {
+    let instance = |version: u32, completion: f64, seeding: Option<u64>| {
         let config = FakerConfig {
             completion_percent: completion,
             initial_elapsed_secs: 7_200,
@@ -578,15 +578,15 @@ fn a_save_without_seeding_time_takes_the_run_time_of_a_complete_torrent() {
                 "created_at": 1, "updated_at": 1,
             } },
             "next_instance_id": 2,
-            "version": 1,
+            "version": version,
         });
         let state = persistence::parse_state(&file.to_string()).unwrap_or_else(|e| panic!("{e}"));
         state.instances[&1].config.initial_seeding_secs
     };
-    assert_eq!(instance(100.0, None), 7_200, "complete: all of its time");
-    assert_eq!(instance(40.0, None), 0, "still downloading: none of it");
-    assert_eq!(instance(100.0, Some(0)), 0, "a saved 0 stays 0");
-    assert_eq!(instance(100.0, Some(60)), 60);
+    assert_eq!(instance(1, 100.0, None), 7_200, "complete: all of its time");
+    assert_eq!(instance(1, 40.0, None), 0, "still downloading: none of it");
+    assert_eq!(instance(1, 100.0, Some(60)), 7_200, "counted from 0: repaired");
+    assert_eq!(instance(2, 100.0, Some(60)), 60, "a current save is kept");
 }
 
 #[tokio::test]

@@ -131,7 +131,7 @@ pub struct SessionInit {
 
 impl Session {
     /// Current session format version
-    pub const VERSION: u32 = 1;
+    pub const VERSION: u32 = rustatio_core::SEEDING_SAVE_VERSION;
 
     /// Create a new session
     pub fn new(init: SessionInit) -> Self {
@@ -168,10 +168,11 @@ impl Session {
         self.updated_at = Utc::now();
     }
 
-    /// The time seeded: for a session of an older version, all its time when the torrent was
-    /// complete, none otherwise (see [`rustatio_core::saved_seeding_secs`]).
+    /// The time seeded: for a session of an older version, at least all its time when the torrent
+    /// was complete (see [`rustatio_core::saved_seeding_secs`]).
     pub fn seeding_secs(&self) -> u64 {
         rustatio_core::saved_seeding_secs(
+            self.version,
             self.total_seeding_secs,
             self.total_seed_time_secs,
             self.completion_percent >= 100.0,
@@ -207,6 +208,12 @@ impl Session {
                     session.torrent_size = torrent.total_size;
                 }
             }
+        }
+
+        // Once: the repaired time is then saved as a current session
+        if session.version < Self::VERSION {
+            session.total_seeding_secs = Some(session.seeding_secs());
+            session.version = Self::VERSION;
         }
 
         Ok(session)

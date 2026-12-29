@@ -1013,7 +1013,7 @@ fn the_saved_runtime_keeps_the_seeding_time() {
 /// A state file holding `instance` (JSON) under the id "old".
 async fn restored_from(instance: serde_json::Value) -> (tempfile::TempDir, AppState) {
     let temp = tempfile::tempdir().expect("tempdir");
-    let state = serde_json::json!({ "instances": { "old": instance }, "version": 1 });
+    let state = serde_json::json!({ "instances": { "old": instance }, "version": 2 });
     std::fs::write(temp.path().join("state.json"), state.to_string()).expect("state file");
     let restored = AppState::new(&temp.path().to_string_lossy());
     assert_eq!(restored.load_saved_state().await, Ok(1));
@@ -1079,7 +1079,7 @@ async fn a_restart_starts_a_new_session_running_paused_or_stopped() {
 
 #[test]
 fn a_save_without_seeding_time_takes_the_run_time_of_a_complete_torrent() {
-    let runtime = |left: u64, seeding: Option<u64>| {
+    let runtime = |version: u32, left: u64, seeding: Option<u64>| {
         let mut stats = rustatio_core::RatioFaker::stats_from_config(&FakerConfig::default());
         stats.left = left;
         stats.elapsed_time = Duration::from_secs(7_200);
@@ -1091,15 +1091,17 @@ fn a_save_without_seeding_time_takes_the_run_time_of_a_complete_torrent() {
         let mut instance = saved_instance("Stopped");
         instance["runtime"] = runtime;
         instance["config"].as_object_mut().map(|fields| fields.remove("initial_seeding_secs"));
-        let file = serde_json::json!({ "instances": { "old": instance }, "version": 1 });
+        let file = serde_json::json!({ "instances": { "old": instance }, "version": version });
         let state = crate::services::persistence::parse_state(&file.to_string()).expect("state");
         let instance = &state.instances["old"];
         (instance.runtime.as_ref().map(|rt| rt.seeding_secs), instance.config.initial_seeding_secs)
     };
     // Complete: all its time was seeding (the config is complete too)
-    assert_eq!(runtime(0, None), (Some(7_200), 3_600));
+    assert_eq!(runtime(1, 0, None), (Some(7_200), 3_600));
     // Still downloading: none of it
-    assert_eq!(runtime(10, None), (Some(0), 3_600));
-    // A saved 0 stays 0
-    assert_eq!(runtime(0, Some(0)), (Some(0), 3_600));
+    assert_eq!(runtime(1, 10, None), (Some(0), 3_600));
+    // Counted from 0 by the version that introduced it: repaired
+    assert_eq!(runtime(1, 0, Some(60)), (Some(7_200), 3_600));
+    // A current save is kept
+    assert_eq!(runtime(2, 0, Some(60)).0, Some(60));
 }

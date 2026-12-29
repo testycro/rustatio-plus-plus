@@ -1,4 +1,4 @@
-import { keptBytes } from './sessionTotals.js';
+import { keptBytes, SEEDING_SAVE_VERSION } from './sessionTotals.js';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
@@ -120,6 +120,7 @@ export function serializeSessionInstances(instances) {
     cumulative_downloaded: keptBytes(inst.cumulativeDownloadedBytes, inst.cumulativeDownloaded),
     cumulative_seed_time: Math.max(0, Math.floor(Number(inst.cumulativeSeedTime) || 0)),
     cumulative_seeding_time: Math.max(0, Math.floor(Number(inst.cumulativeSeedingTime) || 0)),
+    seeding_version: SEEDING_SAVE_VERSION,
     randomize_rates: inst.randomizeRates,
     random_range_percent: parseFloat(inst.randomRangePercent),
     update_interval_seconds: parseInt(inst.updateIntervalSeconds),

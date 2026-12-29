@@ -233,6 +233,7 @@ test('serializeSessionInstances preserves backup snapshot shape for desktop/web 
       cumulative_downloaded: 52428800,
       cumulative_seed_time: 3600,
       cumulative_seeding_time: 1800,
+      seeding_version: 2,
       randomize_rates: true,
       random_range_percent: 10,
       update_interval_seconds: 7,

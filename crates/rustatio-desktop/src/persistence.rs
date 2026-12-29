@@ -78,7 +78,7 @@ impl PersistedState {
             proxy_settings: None,
             peer_sharing: PeerSharing::default(),
             daemon_settings: None,
-            version: 1,
+            version: rustatio_core::SEEDING_SAVE_VERSION,
         }
     }
 }
@@ -206,15 +206,21 @@ pub fn set_test_state_file_path(path: Option<PathBuf>) {
     }
 }
 
-/// Reads a state file. Saves of older versions have no seeding time: it is added by
-/// [`rustatio_core::saved_seeding_secs`] before the instances are read.
+/// Reads a state file. The seeding time of older saves is missing or started from 0: it is
+/// repaired by [`rustatio_core::saved_seeding_secs`] before the instances are read.
 pub fn parse_state(contents: &str) -> serde_json::Result<PersistedState> {
     let mut value: serde_json::Value = serde_json::from_str(contents)?;
+    let version = value
+        .get("version")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|version| u32::try_from(version).ok())
+        .unwrap_or(0);
     if let Some(instances) = value.get_mut("instances").and_then(serde_json::Value::as_object_mut) {
         for config in instances.values_mut().filter_map(|instance| instance.get_mut("config")) {
             let completion =
                 config.get("completion_percent").and_then(serde_json::Value::as_f64).unwrap_or(0.0);
-            rustatio_core::add_missing_seeding_secs(
+            rustatio_core::repair_seeding_secs(
+                version,
                 config,
                 "initial_seeding_secs",
                 "initial_elapsed_secs",

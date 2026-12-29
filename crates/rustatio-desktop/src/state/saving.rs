@@ -59,7 +59,7 @@ impl AppState {
             proxy_settings,
             peer_sharing,
             daemon_settings,
-            version: 1,
+            version: rustatio_core::SEEDING_SAVE_VERSION,
         }
     }
 
@@ -116,7 +116,7 @@ impl AppState {
             proxy_settings,
             peer_sharing,
             daemon_settings,
-            version: 1,
+            version: rustatio_core::SEEDING_SAVE_VERSION,
         }
     }
 
