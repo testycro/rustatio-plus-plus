@@ -1,10 +1,11 @@
 //! Creation of the engine, loading of its configuration and main loop.
 
 use super::{
-    default_config_of, get_path, global_rust_log_level, json, lock, parse_rules, parse_watch_rules,
-    Arc, AtomicBool, Backend, CancellationToken, ConfigManager, DaemonLog, Duration, Engine, Level,
-    Mutex, Params, Path, RandomCache, RuleProblem, RuleTimes, Value, WatcherState,
-    DEFAULT_ANNOUNCE, DEFAULT_WATCH_RULES, INITIAL_INTERVAL, RETIRED_WATCHER_KEYS,
+    builtin_defaults, default_config_of, get_path, global_rust_log_level, json, lock, parse_rules,
+    parse_watch_rules, Arc, AtomicBool, Backend, CancellationToken, ConfigManager, DaemonLog,
+    Duration, Engine, HashSet, Level, Mutex, Params, Path, RandomCache, RuleProblem, RuleTimes,
+    SystemTime, Value, WatcherState, DEFAULT_ANNOUNCE, DEFAULT_WATCH_RULES, INITIAL_INTERVAL,
+    RETIRED_WATCHER_KEYS,
 };
 
 impl Engine {
@@ -21,6 +22,8 @@ impl Engine {
             instances: Mutex::new(Vec::new()),
             watcher: Mutex::new(WatcherState::load(&state_file)),
             defaults: Mutex::new(json!({})),
+            defaults_stamp: Mutex::new(None),
+            reported_keys: Mutex::new(HashSet::new()),
             rules: Mutex::new(Arc::new(Vec::new())),
             watch_rules: Mutex::new(Arc::new(Vec::new())),
             random: Mutex::new(RandomCache::default()),
@@ -84,35 +87,62 @@ impl Engine {
         Params { announce_timeout, info_capable: global_rust_log_level(&rust_log) <= Level::Info }
     }
 
+    fn defaults_stamp(path: &Path) -> Option<SystemTime> {
+        std::fs::metadata(path).and_then(|meta| meta.modified()).ok()
+    }
+
+    /// Reads the default configuration of the app. Without one saved (a new install), the
+    /// built-in settings are used, as for the instances.
+    fn load_defaults(&self) {
+        let path = self.config.settings().defaults_file;
+        *lock(&self.defaults_stamp) = Self::defaults_stamp(&path);
+        lock(&self.reported_keys).clear();
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            *lock(&self.defaults) = builtin_defaults();
+            self.log.log(
+                &format!("Defaults file {} not found, built-in defaults used", path.display()),
+                "warning",
+            );
+            return;
+        };
+        match serde_json::from_str::<Value>(&text) {
+            Ok(data) => {
+                *lock(&self.defaults) = default_config_of(data);
+                self.log.log(&format!("Defaults loaded from {}", path.display()), "start");
+            }
+            Err(e) => {
+                *lock(&self.defaults) = builtin_defaults();
+                self.log.log(
+                    &format!(
+                        "Defaults file {} is not valid JSON, built-in defaults used (Error: {e})",
+                        path.display()
+                    ),
+                    "error",
+                );
+            }
+        }
+    }
+
+    /// Reads the default configuration again when its file changed since the last reading: a
+    /// default saved in the app is used at the next cycle, without a restart of the daemon.
+    pub(super) fn refresh_defaults(&self) {
+        let path = self.config.settings().defaults_file;
+        if Self::defaults_stamp(&path) != *lock(&self.defaults_stamp) {
+            self.load_defaults();
+        }
+    }
+
+    /// Logs a missing key once, until the defaults or the rules are read again.
+    pub(super) fn report_missing_key(&self, message: &str) {
+        if lock(&self.reported_keys).insert(message.to_string()) {
+            self.log.log(message, "f_error");
+        }
+    }
+
     /// Reads the default configuration of the app and the rules file.
     pub fn load_configs(&self) {
         let settings = self.config.settings();
-
-        match std::fs::read_to_string(&settings.defaults_file) {
-            Ok(text) => match serde_json::from_str::<Value>(&text) {
-                Ok(data) => {
-                    *lock(&self.defaults) = default_config_of(data);
-                    self.log.log(
-                        &format!("Defaults loaded from {}", settings.defaults_file.display()),
-                        "start",
-                    );
-                }
-                Err(e) => {
-                    *lock(&self.defaults) = json!({});
-                    self.log.log(
-                        &format!(
-                            "Defaults file {} is not valid JSON (Error: {e})",
-                            settings.defaults_file.display()
-                        ),
-                        "error",
-                    );
-                }
-            },
-            Err(_) => self.log.log(
-                &format!("Defaults file {} not found", settings.defaults_file.display()),
-                "error",
-            ),
-        }
+        self.load_defaults();
 
         match std::fs::read_to_string(&settings.rules_file) {
             Ok(text) => {

@@ -32,7 +32,7 @@ async fn admin(State(state): State<ServerState>, request: Request) -> Response {
     let Ok(bytes) = to_bytes(body, MAX_BODY_BYTES).await else {
         return ApiError::response(StatusCode::PAYLOAD_TOO_LARGE, "Request body too large.");
     };
-    // An unreadable body is passed as nothing: the daemon answers "JSON invalide"
+    // An unreadable body is passed as nothing: the daemon answers "Invalid JSON"
     let payload: Option<Value> = serde_json::from_slice(&bytes).ok();
 
     let path = parts.uri.path().strip_prefix(PREFIX).unwrap_or_default();

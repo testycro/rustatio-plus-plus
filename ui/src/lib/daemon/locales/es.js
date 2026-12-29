@@ -237,4 +237,15 @@ export default {
     '• strikes=3 : detecciones antes de la acción\n• window=1h : sin detección durante este tiempo, los strikes se olvidan\n• duration=1h : duración de la acción antes de deshacerla; 0 = definitivo\n• announce=130 : tiempo durante el cual log.announcing sigue siendo verdadero tras un anuncio\n• announce_on=announcing : palabras (líneas INFO) que abren un anuncio, separadas por /\n• reset_on=complete/successfully : palabras (líneas INFO) que borran los strikes de la regla\n"" desactiva las palabras clave. Duraciones: 3600, 90s, 30min, 2h, 1h30, 1d. Una opción ausente toma su valor por defecto.',
   help_w_view:
     'Lista: una tarjeta por regla. Workflow: pruebe sus combinaciones visualmente; cada camino desde el inicio hasta una acción es una regla y los ajustes están en el bloque de acción. Texto: el archivo tal cual. Guardar tras un cambio hecho en el workflow no conserva los comentarios (#).',
+  // Texts of the daemon admin API, by the code it sends with them
+  reply_daemon_stopped: 'El daemon principal está detenido',
+  reply_invalid_action: 'Acción no válida o estado incorrecto',
+  reply_missing_tag: 'Falta la etiqueta',
+  reply_invalid_json: 'JSON no válido',
+  reply_log_not_found: 'Archivo de registro no encontrado',
+  reply_env_reset: 'Ajustes restablecidos a sus valores originales',
+  reply_env_updated: 'Ajustes cambiados hasta el próximo inicio',
+  reply_readonly_keys: 'Estos ajustes no se pueden cambiar: {keys}',
+  reply_invalid_value: 'Valor no válido para {key}: {value}',
+  reply_invalid_log_level: 'Valor no válido para RUST_DAEMON_LOG. Permitidos: {levels}',
 };

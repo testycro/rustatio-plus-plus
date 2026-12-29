@@ -607,10 +607,25 @@ impl Term {
         }
     }
 
-    fn eval(&self, ctx: &EvalContext<'_>, cache: &mut RandomCache, used: &mut Vec<String>) -> bool {
+    /// `None` when the term reads a value that is not known yet (see [`unknown_peer_count`]).
+    fn eval(
+        &self,
+        ctx: &EvalContext<'_>,
+        cache: &mut RandomCache,
+        used: &mut Vec<String>,
+    ) -> Option<bool> {
         if self.path().is_some_and(|path| unknown_peer_count(ctx.instance, path)) {
-            return false;
+            return None;
         }
+        Some(self.eval_known(ctx, cache, used))
+    }
+
+    fn eval_known(
+        &self,
+        ctx: &EvalContext<'_>,
+        cache: &mut RandomCache,
+        used: &mut Vec<String>,
+    ) -> bool {
         match self {
             Self::Default { path, op, key } => {
                 compare_default(get_path(ctx.instance, path), get_path(ctx.defaults, key), *op)
@@ -652,10 +667,41 @@ impl Expr {
         cache: &mut RandomCache,
         used: &mut Vec<String>,
     ) -> bool {
+        self.eval_known(ctx, cache, used) == Some(true)
+    }
+
+    /// `None` while a value read by the condition is unknown: a condition on it neither holds
+    /// nor fails, `NOT` included, unless the rest decides (`false AND …`, `true OR …`).
+    fn eval_known(
+        &self,
+        ctx: &EvalContext<'_>,
+        cache: &mut RandomCache,
+        used: &mut Vec<String>,
+    ) -> Option<bool> {
         match self {
-            Self::Or(items) => items.iter().any(|item| item.eval(ctx, cache, used)),
-            Self::And(items) => items.iter().all(|item| item.eval(ctx, cache, used)),
-            Self::Not(inner) => !inner.eval(ctx, cache, used),
+            Self::Or(items) => {
+                let mut unknown = false;
+                for item in items {
+                    match item.eval_known(ctx, cache, used) {
+                        Some(true) => return Some(true),
+                        None => unknown = true,
+                        Some(false) => {}
+                    }
+                }
+                (!unknown).then_some(false)
+            }
+            Self::And(items) => {
+                let mut unknown = false;
+                for item in items {
+                    match item.eval_known(ctx, cache, used) {
+                        Some(false) => return Some(false),
+                        None => unknown = true,
+                        Some(true) => {}
+                    }
+                }
+                (!unknown).then_some(true)
+            }
+            Self::Not(inner) => inner.eval_known(ctx, cache, used).map(|value| !value),
             Self::Term(term) => term.eval(ctx, cache, used),
         }
     }
@@ -750,6 +796,18 @@ mod tests {
         }
         // Other fields still work, and so does OR with them
         assert!(check_with("stats.leechers = 0 OR tags = P", &unknown));
+        // Nor its opposite: an unknown count is neither above nor below anything
+        for condition in [
+            "NOT stats.seeders > 2",
+            "NOT stats.seeders = 0",
+            "NOT (stats.seeders = 0 AND tags = P)",
+            "NOT (stats.seeders = 0 OR tags = I)",
+        ] {
+            assert!(!check_with(condition, &unknown), "{condition}");
+        }
+        // Unless the rest decides
+        assert!(check_with("NOT (stats.seeders = 0 AND tags = I)", &unknown));
+        assert!(!check_with("NOT (stats.seeders = 0 OR tags = P)", &unknown));
 
         let known = json!({ "seeders": 0, "leechers": 0,
             "seeders_known": true, "leechers_known": true });

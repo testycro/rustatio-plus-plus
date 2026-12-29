@@ -239,4 +239,15 @@ export default {
     '• strikes=3 : Erkennungen vor der Aktion\n• window=1h : ohne Erkennung in dieser Zeit werden die Strikes vergessen\n• duration=1h : Dauer der Aktion bis zur Rücknahme; 0 = dauerhaft\n• announce=130 : wie lange log.announcing nach einem Announce wahr bleibt\n• announce_on=announcing : Wörter (INFO-Zeilen), die einen Announce öffnen, mit / getrennt\n• reset_on=complete/successfully : Wörter (INFO-Zeilen), die die Strikes der Regel löschen\n"" schaltet die Schlüsselwörter aus. Dauern: 3600, 90s, 30min, 2h, 1h30, 1d. Eine fehlende Option nimmt ihren Standardwert.',
   help_w_view:
     'Liste: eine Karte pro Regel. Workflow: Kombinationen visuell testen; jeder Pfad vom Start zu einer Aktion ist eine Regel, die Einstellungen stehen im Aktionsblock. Text: die Datei unverändert. Beim Speichern nach einer Änderung im Workflow gehen die Kommentare (#) verloren.',
+  // Texts of the daemon admin API, by the code it sends with them
+  reply_daemon_stopped: 'Der Haupt-Daemon ist gestoppt',
+  reply_invalid_action: 'Ungültige Aktion oder falscher Zustand',
+  reply_missing_tag: 'Tag fehlt',
+  reply_invalid_json: 'Ungültiges JSON',
+  reply_log_not_found: 'Logdatei nicht gefunden',
+  reply_env_reset: 'Einstellungen auf die ursprünglichen Werte zurückgesetzt',
+  reply_env_updated: 'Einstellungen bis zum nächsten Start geändert',
+  reply_readonly_keys: 'Diese Einstellungen können nicht geändert werden: {keys}',
+  reply_invalid_value: 'Ungültiger Wert für {key}: {value}',
+  reply_invalid_log_level: 'Ungültiger Wert für RUST_DAEMON_LOG. Erlaubt: {levels}',
 };

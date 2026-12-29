@@ -1,4 +1,6 @@
 import { getAuthToken, getRemoteServer, getRunMode, request } from '$lib/api.js';
+import { t } from './i18n.svelte.js';
+import { translateReply } from './replies.js';
 
 // The Python admin daemon is reached through the authenticated proxy of the Rustatio++
 // server: /api/daemon-admin/<daemon path>. The daemon routes all live under /api/.
@@ -19,7 +21,8 @@ export async function daemonRequest(path, { method = 'GET', body } = {}) {
   // Browser-only (WASM) build: no backend, the Daemon view is a demo served by a stand-in
   if (getRunMode() === 'wasm') {
     const { demoRequest } = await import('./demoBackend.js');
-    return demoRequest(path, { method, body });
+    const reply = await demoRequest(path, { method, body });
+    return { ...reply, data: translateReply(reply.data, t) };
   }
 
   const headers = {};
@@ -40,7 +43,7 @@ export async function daemonRequest(path, { method = 'GET', body } = {}) {
     // empty or non-JSON body
   }
 
-  return { ok: response.ok, status: response.status, data };
+  return { ok: response.ok, status: response.status, data: translateReply(data, t) };
 }
 
 /** Like daemonRequest, but resolves with the JSON body and throws DaemonApiError when the call failed. */

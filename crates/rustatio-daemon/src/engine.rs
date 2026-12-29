@@ -136,19 +136,27 @@ pub(crate) fn split_list(text: &str) -> Vec<String> {
     text.split(',').map(str::trim).filter(|t| !t.is_empty()).map(str::to_string).collect()
 }
 
+/// The settings of an instance created without any default configuration saved.
+pub(crate) fn builtin_defaults() -> Value {
+    let config = rustatio_core::FakerConfig::default().with_default_client();
+    serde_json::to_value(config).unwrap_or_else(|_| json!({}))
+}
+
 fn default_config_of(data: Value) -> Value {
-    // `default_config` is null in the desktop state file until one is saved
+    // `default_config` is null in the state file until one is saved: the instances are then
+    // created with the built-in settings, and the rules use them too
     let defaults = data.get("default_config").cloned().unwrap_or(data);
     if defaults.is_object() {
         defaults
     } else {
-        json!({})
+        builtin_defaults()
     }
 }
 
-/// The default settings in the text of the defaults file, none when it cannot be read.
+/// The default settings in the text of the defaults file, the built-in ones when it cannot be
+/// read.
 pub(crate) fn defaults_in(text: &str) -> Value {
-    serde_json::from_str(text).map_or_else(|_| json!({}), default_config_of)
+    serde_json::from_str(text).map_or_else(|_| builtin_defaults(), default_config_of)
 }
 
 /// The value written after `config.KEY =` in an `update` rule.
@@ -252,6 +260,10 @@ pub struct Engine {
     instances: Mutex<Vec<Value>>,
     watcher: Mutex<WatcherState>,
     defaults: Mutex<Value>,
+    /// Last change of the defaults file read, to read it again when it changes
+    defaults_stamp: Mutex<Option<SystemTime>>,
+    /// Missing keys already logged: each one once, until the defaults or the rules are read again
+    reported_keys: Mutex<HashSet<String>>,
     rules: Mutex<Arc<Vec<Rule>>>,
     watch_rules: Mutex<Arc<Vec<WatchRule>>>,
     random: Mutex<RandomCache>,

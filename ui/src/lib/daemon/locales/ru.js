@@ -234,4 +234,15 @@ export default {
     '• strikes=3 : обнаружений до действия\n• window=1h : если за это время обнаружений нет, срабатывания забываются\n• duration=1h : срок действия до отмены; 0 = навсегда\n• announce=130 : как долго log.announcing остаётся истинным после анонса\n• announce_on=announcing : слова (строки INFO), открывающие анонс, через /\n• reset_on=complete/successfully : слова (строки INFO), сбрасывающие срабатывания правила\n"" выключает ключевые слова. Сроки: 3600, 90s, 30min, 2h, 1h30, 1d. Отсутствующая опция принимает значение по умолчанию.',
   help_w_view:
     'Список: одна карточка на правило. Workflow: проверяйте комбинации наглядно; каждый путь от начала до действия — правило, настройки находятся в блоке действия. Текст: файл как есть. При сохранении после изменений в workflow комментарии (#) не сохраняются.',
+  // Texts of the daemon admin API, by the code it sends with them
+  reply_daemon_stopped: 'Основной демон остановлен',
+  reply_invalid_action: 'Недопустимое действие или состояние',
+  reply_missing_tag: 'Не указан тег',
+  reply_invalid_json: 'Недопустимый JSON',
+  reply_log_not_found: 'Файл журнала не найден',
+  reply_env_reset: 'Настройки сброшены к исходным значениям',
+  reply_env_updated: 'Настройки изменены до следующего запуска',
+  reply_readonly_keys: 'Эти настройки нельзя изменить: {keys}',
+  reply_invalid_value: 'Недопустимое значение для {key}: {value}',
+  reply_invalid_log_level: 'Недопустимое значение для RUST_DAEMON_LOG. Допустимо: {levels}',
 };

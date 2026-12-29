@@ -242,11 +242,23 @@ async fn the_admin_api_answers_like_the_panel() {
         service.handle("POST", "/env", "", Some(json!({ "RULES_FILE": "/x" }))).await;
     assert_eq!(status, 403);
     assert_eq!(body["status"], "forbidden");
+    // In English, with what the app needs to show it in its language
+    assert_eq!(body["message"], "These settings cannot be changed: RULES_FILE");
+    assert_eq!(
+        (&body["code"], &body["vars"]),
+        (&json!("readonly_keys"), &json!({ "keys": "RULES_FILE" }))
+    );
     assert_eq!(service.handle("POST", "/env", "", Some(json!({ "DRY_RUN": true }))).await.0, 200);
     assert_eq!(service.handle("GET", "/env", "", None).await.1["config"]["DRY_RUN"], json!(true));
 
     let (status, body) = service.handle("POST", "/watcher/start", "", None).await;
     assert_eq!((status, body["success"].clone()), (200, json!(false)));
+    assert_eq!(
+        (&body["error"], &body["code"]),
+        (&json!("The main daemon is stopped"), &json!("daemon_stopped"))
+    );
+    let body = service.handle("POST", "/rules", "", Some(json!([]))).await.1;
+    assert_eq!((&body["error"], &body["code"]), (&json!("Invalid JSON"), &json!("invalid_json")));
     assert_eq!(service.handle("POST", "/watcher/clear_resume", "", Some(json!({}))).await.0, 409);
     assert_eq!(service.handle("GET", "/watcher/state", "", None).await.1, json!({ "state": {} }));
 
@@ -587,4 +599,70 @@ async fn a_rule_on_an_optional_field_is_applied_whatever_the_first_torrent() {
             Some(json!({ "ids": ["b"], "add_tags": ["E"], "remove_tags": [] })),
         ]
     );
+}
+
+const UPDATE_FROM_DEFAULTS: &str =
+    "stats.ratio >= 2 | update | config.upload_rate = default_config.upload_rate\n";
+
+fn defaults_file(s: &Setup) -> std::path::PathBuf {
+    DaemonPaths::in_data_dir(s.dir.path()).defaults
+}
+
+fn sent_rates(fake: &Fake) -> Vec<Value> {
+    writes(fake)
+        .into_iter()
+        .filter_map(|(_, _, body)| body.map(|b| b["upload_rate"].clone()))
+        .collect()
+}
+
+#[tokio::test]
+async fn without_saved_defaults_the_rules_use_the_built_in_ones() {
+    let s = setup(UPDATE_FROM_DEFAULTS, json!([instance("a", "A", "Running", "http://x/1", 3.0)]));
+    // A new install: no default configuration saved yet (null in the state file, or no file)
+    for saved in [Some(r#"{"default_config":null}"#), None] {
+        match saved {
+            Some(text) => std::fs::write(defaults_file(&s), text).unwrap(),
+            None => std::fs::remove_file(defaults_file(&s)).unwrap(),
+        }
+        s.engine.load_configs();
+        s.engine.process_rules().await;
+    }
+    let built_in = json!(rustatio_core::FakerConfig::default().upload_rate);
+    assert_eq!(sent_rates(&s.fake), [built_in.clone(), built_in]);
+}
+
+#[tokio::test]
+async fn a_default_saved_later_is_used_without_a_restart() {
+    let s = setup(UPDATE_FROM_DEFAULTS, json!([instance("a", "A", "Running", "http://x/1", 3.0)]));
+    s.engine.process_rules().await;
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::write(defaults_file(&s), r#"{"default_config":{"upload_rate":77.0}}"#).unwrap();
+    s.engine.process_rules().await;
+    assert_eq!(sent_rates(&s.fake), [json!(50.0), json!(77.0)]);
+}
+
+#[tokio::test]
+async fn a_missing_key_is_logged_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = DaemonPaths::in_data_dir(dir.path());
+    std::fs::write(&paths.rules, "stats.ratio >= default_config.nope | stop | \n").unwrap();
+    std::fs::write(&paths.defaults, r#"{"default_config":{"upload_rate":50.0}}"#).unwrap();
+    let config = Arc::new(ConfigManager::new(&paths, &BTreeMap::new()));
+    let fake = Arc::new(Fake {
+        instances: json!([instance("a", "A", "Running", "http://x/1", 3.0)]),
+        calls: Mutex::new(Vec::new()),
+        failing: false.into(),
+        refusing: false.into(),
+        files: Mutex::new(json!([])),
+    });
+    let log = Arc::new(DaemonLog::new(Level::Error));
+    let log_file = dir.path().join("daemon.log");
+    log.set_file(&log_file.to_string_lossy());
+    let engine = Engine::new(fake, config, log);
+    engine.load_configs();
+    for _ in 0..3 {
+        engine.process_rules().await;
+    }
+    let text = std::fs::read_to_string(&log_file).unwrap();
+    assert_eq!(text.matches("'default_config.nope' not found").count(), 1, "{text}");
 }

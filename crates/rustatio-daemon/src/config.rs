@@ -129,8 +129,23 @@ fn defaults(paths: &DaemonPaths) -> BTreeMap<String, Value> {
     ])
 }
 
+/// A refused change of the settings: `code` and `vars` let the app show the message in its
+/// language (see the daemon locales of the UI), `message` is the English text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdateError {
+    pub code: &'static str,
+    pub message: String,
+    pub vars: Value,
+}
+
+impl std::fmt::Display for UpdateError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
 /// The log level is trimmed and upper-cased, and must be one of [`LOG_LEVELS`].
-fn normalize(key: &str, value: &Value) -> Result<Value, String> {
+fn normalize(key: &str, value: &Value) -> Result<Value, UpdateError> {
     if key != "RUST_DAEMON_LOG" {
         return Ok(value.clone());
     }
@@ -138,7 +153,12 @@ fn normalize(key: &str, value: &Value) -> Result<Value, String> {
     if LOG_LEVELS.contains(&level.as_str()) {
         Ok(Value::String(level))
     } else {
-        Err(format!("Valeur invalide pour RUST_DAEMON_LOG. Autorisé : {}", LOG_LEVELS.join(", ")))
+        let levels = LOG_LEVELS.join(", ");
+        Err(UpdateError {
+            code: "invalid_log_level",
+            message: format!("Invalid value for RUST_DAEMON_LOG. Allowed: {levels}"),
+            vars: json!({ "levels": levels }),
+        })
     }
 }
 
@@ -176,11 +196,16 @@ impl ConfigManager {
 
     /// Applies new values (until the next start). Everything is checked first: an invalid
     /// value leaves the settings untouched.
-    pub fn update(&self, new_data: &serde_json::Map<String, Value>) -> Result<(), String> {
+    pub fn update(&self, new_data: &serde_json::Map<String, Value>) -> Result<(), UpdateError> {
         let forbidden: Vec<&str> =
             new_data.keys().map(String::as_str).filter(|key| READONLY_KEYS.contains(key)).collect();
         if !forbidden.is_empty() {
-            return Err(format!("Modification interdite pour : {}", forbidden.join(", ")));
+            let keys = forbidden.join(", ");
+            return Err(UpdateError {
+                code: "readonly_keys",
+                message: format!("These settings cannot be changed: {keys}"),
+                vars: json!({ "keys": keys }),
+            });
         }
 
         let mut parsed = BTreeMap::new();
@@ -189,8 +214,11 @@ impl ConfigManager {
                 continue;
             };
             let value = normalize(key, value)?;
-            let value = parse_value(&value, sample)
-                .map_err(|_| format!("Valeur invalide pour {key} : {value}"))?;
+            let value = parse_value(&value, sample).map_err(|_| UpdateError {
+                code: "invalid_value",
+                message: format!("Invalid value for {key}: {value}"),
+                vars: json!({ "key": key, "value": value.to_string() }),
+            })?;
             parsed.insert(key.clone(), value);
         }
 
@@ -315,7 +343,9 @@ mod tests {
     fn read_only_keys_are_refused_and_nothing_is_applied() {
         let config = manager(&[]);
         let result = config.update(&map(&json!({ "REFRESH_INTERVAL": 9, "LOGFILE": "/x" })));
-        assert!(result.is_err_and(|message| message.contains("LOGFILE")));
+        let error = result.unwrap_err();
+        assert_eq!((error.code, error.vars), ("readonly_keys", json!({ "keys": "LOGFILE" })));
+        assert_eq!(error.message, "These settings cannot be changed: LOGFILE");
         assert_eq!(config.settings().refresh_interval, 0);
     }
 
@@ -323,7 +353,9 @@ mod tests {
     fn an_invalid_value_leaves_the_settings_untouched() {
         let config = manager(&[]);
         let result = config.update(&map(&json!({ "REFRESH_INTERVAL": 9, "TOR_KEEP_LAST": "x" })));
-        assert!(result.is_err());
+        let error = result.unwrap_err();
+        assert_eq!(error.code, "invalid_value");
+        assert_eq!(error.vars, json!({ "key": "TOR_KEEP_LAST", "value": "\"x\"" }));
         assert_eq!(config.settings().refresh_interval, 0);
 
         assert!(config.update(&map(&json!({ "RUST_DAEMON_LOG": "loud" }))).is_err());

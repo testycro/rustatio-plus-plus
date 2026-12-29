@@ -16,7 +16,11 @@ use crate::engine::Engine;
 use crate::logger::{DaemonLog, Level};
 use crate::rule_check;
 
-const STOPPED_ERROR: &str = "Le daemon principal est arrêté";
+/// The texts of the admin API are in English; each one has a code, that the app translates
+/// (see the daemon locales of the UI: `error_<code>`).
+const STOPPED: (&str, &str) = ("daemon_stopped", "The main daemon is stopped");
+const INVALID_JSON: (&str, &str) = ("invalid_json", "Invalid JSON");
+const LOG_NOT_FOUND: (&str, &str) = ("log_not_found", "Log file not found");
 
 #[derive(Default)]
 struct Running {
@@ -46,6 +50,11 @@ fn ok() -> Reply {
 
 fn failure(status: u16, error: &str) -> Reply {
     (status, json!({ "success": false, "error": error }))
+}
+
+/// A failure the app shows in its language.
+fn coded_failure(status: u16, (code, error): (&str, &str)) -> Reply {
+    (status, json!({ "success": false, "error": error, "code": code }))
 }
 
 impl DaemonService {
@@ -153,7 +162,11 @@ impl DaemonService {
                 self.apply_logging();
                 (
                     200,
-                    json!({ "status": "success", "message": "Configuration réinitialisée aux valeurs d'origine" }),
+                    json!({
+                        "status": "success",
+                        "message": "Settings reset to their original values",
+                        "code": "env_reset",
+                    }),
                 )
             }
             _ => match (path.strip_prefix("daemon/"), path.strip_prefix("watcher/")) {
@@ -169,7 +182,7 @@ impl DaemonService {
             "start" => self.start().await,
             "stop" => self.stop().await,
             "restart" => self.restart().await,
-            _ => return failure(200, "Action invalide ou état incorrect"),
+            _ => return coded_failure(200, ("invalid_action", "Invalid action or state")),
         }
         ok()
     }
@@ -178,12 +191,12 @@ impl DaemonService {
         let engine = {
             let running = self.running.lock().await;
             if !running.is_running() {
-                return failure(200, STOPPED_ERROR);
+                return coded_failure(200, STOPPED);
             }
             running.engine.clone()
         };
         let Some(engine) = engine else {
-            return failure(200, STOPPED_ERROR);
+            return coded_failure(200, STOPPED);
         };
         match action {
             "start" => engine.start_watcher(),
@@ -226,11 +239,11 @@ impl DaemonService {
             .filter(|tag| !tag.is_empty())
             .map(str::to_string);
         let Some(engine) = self.engine().await else {
-            return failure(409, STOPPED_ERROR);
+            return coded_failure(409, STOPPED);
         };
         match tag {
             Some(tag) => (200, json!({ "success": engine.clear_strike_and_resume(&tag).await })),
-            None => failure(400, "Tag manquant"),
+            None => coded_failure(400, ("missing_tag", "Missing tag")),
         }
     }
 
@@ -299,7 +312,7 @@ impl DaemonService {
                 Some(_) => None,
             });
         let Some(content) = content else {
-            return failure(400, "JSON invalide");
+            return coded_failure(400, INVALID_JSON);
         };
 
         let path = self.config.settings().rules_file;
@@ -326,7 +339,7 @@ impl DaemonService {
     async fn write_watch_rules(&self, body: Option<Value>) -> Reply {
         let content = body.as_ref().and_then(|b| b.get("content")).and_then(Value::as_str);
         let Some(content) = content else {
-            return failure(400, "JSON invalide");
+            return coded_failure(400, INVALID_JSON);
         };
         let path = self.config.settings().watcher_rules_file;
         if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
@@ -350,15 +363,12 @@ impl DaemonService {
             .clamp(1, 10_000);
         let limit = usize::try_from(limit).unwrap_or(100);
 
-        let content =
-            self.log.file().and_then(|path| std::fs::read_to_string(path).ok()).map_or_else(
-                || "Fichier log introuvable.".to_string(),
-                |text| {
-                    let lines: Vec<&str> = text.split_inclusive('\n').collect();
-                    lines[lines.len().saturating_sub(limit)..].concat()
-                },
-            );
-        (200, json!({ "content": content }))
+        let Some(text) = self.log.file().and_then(|path| std::fs::read_to_string(path).ok()) else {
+            let (code, text) = LOG_NOT_FOUND;
+            return (200, json!({ "content": format!("{text}."), "code": code }));
+        };
+        let lines: Vec<&str> = text.split_inclusive('\n').collect();
+        (200, json!({ "content": lines[lines.len().saturating_sub(limit)..].concat() }))
     }
 
     fn clear_logs(&self) -> Reply {
@@ -370,7 +380,7 @@ impl DaemonService {
 
     fn archive_logs(&self) -> Reply {
         let Some(path) = self.log.file().filter(|path| path.exists()) else {
-            return failure(404, "Fichier de log introuvable");
+            return coded_failure(404, LOG_NOT_FOUND);
         };
         let timestamp = chrono::Local::now().format("%Y-%m-%d_%H-%M-%S").to_string();
         let stem = path.file_stem().map_or_default(|s| s.to_string_lossy().into_owned());
@@ -379,7 +389,7 @@ impl DaemonService {
         let destination = path.with_file_name(&name);
 
         let result = std::fs::copy(&path, destination)
-            .and_then(|_| std::fs::write(&path, format!("--- Logs archivés le {timestamp} ---\n")));
+            .and_then(|_| std::fs::write(&path, format!("--- Logs archived on {timestamp} ---\n")));
         match result {
             Ok(()) => (200, json!({ "success": true, "filename": name })),
             Err(e) => failure(500, &e.to_string()),
@@ -388,7 +398,8 @@ impl DaemonService {
 
     fn update_env(&self, body: Option<Value>) -> Reply {
         let Some(Value::Object(data)) = body else {
-            return (400, json!({ "status": "error", "message": "JSON invalide" }));
+            let (code, message) = INVALID_JSON;
+            return (400, json!({ "status": "error", "message": message, "code": code }));
         };
         let data: Map<String, Value> = data;
         match self.config.update(&data) {
@@ -396,10 +407,22 @@ impl DaemonService {
                 self.apply_logging();
                 (
                     200,
-                    json!({ "status": "success", "message": "Variables mises à jour temporairement" }),
+                    json!({
+                        "status": "success",
+                        "message": "Settings changed until the next start",
+                        "code": "env_updated",
+                    }),
                 )
             }
-            Err(message) => (403, json!({ "status": "forbidden", "message": message })),
+            Err(error) => (
+                403,
+                json!({
+                    "status": "forbidden",
+                    "message": error.message,
+                    "code": error.code,
+                    "vars": error.vars,
+                }),
+            ),
         }
     }
 }

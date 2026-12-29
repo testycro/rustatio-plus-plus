@@ -9,6 +9,7 @@ use super::{
 impl Engine {
     pub async fn process_rules(&self) {
         self.log.log("Starting process_rules cycle", "trace");
+        self.refresh_defaults();
         let Some(count) = self.fetch_instances().await else {
             self.log.log("process_rules aborted: no response from instances endpoint", "trace");
             return;
@@ -102,16 +103,15 @@ impl Engine {
     pub(super) fn validate_rule_keys(&self, rule: &Rule, sample: &Value, defaults: &Value) -> bool {
         for key in &rule.default_keys {
             if get_path(defaults, key).is_none() {
-                self.log.log(
-                    &format!("default_config key 'default_config.{key}' not found"),
-                    "f_error",
-                );
+                self.report_missing_key(&format!(
+                    "default_config key 'default_config.{key}' not found"
+                ));
                 return false;
             }
         }
         for key in &rule.instance_keys {
             if get_path(sample, key).is_none() {
-                self.log.log(&format!("Instance key '{key}' not found"), "f_error");
+                self.report_missing_key(&format!("Instance key '{key}' not found"));
                 return false;
             }
         }

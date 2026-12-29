@@ -236,4 +236,15 @@ export default {
     '• strikes=3 : detections before the action\n• window=1h : with no detection for this time, the strikes are forgotten\n• duration=1h : how long the action lasts before it is undone; 0 = for good\n• announce=130 : how long log.announcing stays true after an announce\n• announce_on=announcing : words (INFO lines) that open an announce, separated by /\n• reset_on=complete/successfully : words (INFO lines) that clear the strikes of the rule\n"" turns the keywords off. Durations: 3600, 90s, 30min, 2h, 1h30, 1d. A missing option takes its default value.',
   help_w_view:
     'List: one card per rule. Workflow: try your combinations visually; each path from the start to an action is a rule, and the settings are in the action block. Text: the file as it is. Saving after a change made in the workflow does not keep the comments (#).',
+  // Texts of the daemon admin API, by the code it sends with them
+  reply_daemon_stopped: 'The main daemon is stopped',
+  reply_invalid_action: 'Invalid action or state',
+  reply_missing_tag: 'Missing tag',
+  reply_invalid_json: 'Invalid JSON',
+  reply_log_not_found: 'Log file not found',
+  reply_env_reset: 'Settings reset to their original values',
+  reply_env_updated: 'Settings changed until the next start',
+  reply_readonly_keys: 'These settings cannot be changed: {keys}',
+  reply_invalid_value: 'Invalid value for {key}: {value}',
+  reply_invalid_log_level: 'Invalid value for RUST_DAEMON_LOG. Allowed: {levels}',
 };
