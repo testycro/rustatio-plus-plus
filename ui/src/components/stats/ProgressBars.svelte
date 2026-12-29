@@ -164,7 +164,7 @@
         <div class="mb-1 flex flex-wrap items-center gap-2">
           <span class="flex-1 text-[0.6875rem] font-medium text-foreground">{t('Seed time')}</span>
           <span class="tabular-nums text-[0.625rem] text-muted-foreground">
-            {formatDuration(stats.elapsed_time?.secs || 0)} / {stopAtSeedTimeHours}h
+            {formatDuration(stats.seeding_time?.secs || 0)} / {stopAtSeedTimeHours}h
           </span>
           {#if stats.eta_seed_time}
             <span class="tabular-nums text-[0.625rem] italic text-muted-foreground">

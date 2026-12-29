@@ -396,7 +396,8 @@ fn determine_stop_reason(config: &RunnerConfig, stats: &rustatio_core::FakerStat
 
     if let Some(target_hours) = config.stop_time {
         let target_secs = (target_hours * 3600.0) as u64;
-        if stats.elapsed_time.as_secs() >= target_secs {
+        // The time with the whole torrent, like the limit itself
+        if stats.seeding_time.as_secs() >= target_secs {
             return StopReason::TargetSeedTime;
         }
     }
@@ -485,5 +486,21 @@ mod tests {
         stats.next_announce = Some(now + std::time::Duration::from_secs(1234));
         let event = super::announce_event(&stats, crate::json::AnnounceType::Periodic);
         assert_eq!(event.interval, 1234);
+    }
+
+    #[test]
+    fn the_seed_time_reason_is_given_by_the_seeding_time() {
+        let mut config = config();
+        config.stop_ratio = None;
+        config.stop_downloaded = None;
+        let mut stats =
+            rustatio_core::RatioFaker::stats_from_config(&super::create_faker_config(&config));
+        // 13 h run, but all of it downloading: the 12 h seed limit is not what stopped it
+        stats.elapsed_time = std::time::Duration::from_hours(13);
+        let reason = super::determine_stop_reason(&config, &stats);
+        assert!(matches!(reason, crate::json::StopReason::UserInterrupt), "{reason:?}");
+        stats.seeding_time = std::time::Duration::from_hours(12);
+        let reason = super::determine_stop_reason(&config, &stats);
+        assert!(matches!(reason, crate::json::StopReason::TargetSeedTime), "{reason:?}");
     }
 }

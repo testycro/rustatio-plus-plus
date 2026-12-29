@@ -204,7 +204,12 @@ impl RatioFaker {
     }
 
     pub(super) fn apply_derived_updates(stats: &mut FakerStats, now: Instant, inputs: &TickInputs) {
-        let before = stats.elapsed_time;
+        // Seeding only if the torrent was whole when the step began: the step that ends the
+        // download was spent downloading. Counted before the progress, which is computed on it.
+        if inputs.left == 0 {
+            let elapsed = inputs.elapsed_offset + now.duration_since(inputs.start_time);
+            stats.seeding_time += elapsed.saturating_sub(stats.elapsed_time);
+        }
         Self::update_derived_stats_with_size(
             stats,
             now,
@@ -214,11 +219,6 @@ impl RatioFaker {
             inputs.elapsed_offset,
             inputs.session_base,
         );
-        // Seeding only if the torrent was whole when the step began: the step that ends the
-        // download was spent downloading
-        if inputs.left == 0 {
-            stats.seeding_time += stats.elapsed_time.saturating_sub(before);
-        }
     }
 
     pub(super) fn compute_tick_outcome(
@@ -359,7 +359,7 @@ impl RatioFaker {
         config.stop_at_ratio.is_some_and(|target| stats.ratio >= target - 0.001)
             || config.stop_at_uploaded.is_some_and(|target| stats.uploaded >= target)
             || config.stop_at_downloaded.is_some_and(|target| stats.downloaded >= target)
-            || config.stop_at_seed_time.is_some_and(|target| stats.elapsed_time.as_secs() >= target)
+            || config.stop_at_seed_time.is_some_and(|target| stats.seeding_time.as_secs() >= target)
     }
 
     pub(super) fn check_stop_conditions(&self, stats: &FakerStats) -> bool {
@@ -404,12 +404,12 @@ impl RatioFaker {
             }
         }
 
-        // Check seed time target
+        // Check seed time target: the time run with the whole torrent, across all sessions
         if let Some(target_seed_time) = self.config.stop_at_seed_time {
-            if stats.elapsed_time.as_secs() >= target_seed_time {
+            if stats.seeding_time.as_secs() >= target_seed_time {
                 log_info!(
                     "Target seed time reached: {}s >= {}s",
-                    stats.elapsed_time.as_secs(),
+                    stats.seeding_time.as_secs(),
                     target_seed_time
                 );
                 return true;
@@ -483,13 +483,18 @@ impl RatioFaker {
             stats.eta_ratio = None;
         }
 
-        // Seed time progress
+        // Seed time progress: only the time with the whole torrent counts, so nothing is counted
+        // down while it downloads
         if let Some(target_time) = config.stop_at_seed_time {
-            let elapsed = stats.elapsed_time.as_secs();
-            stats.seed_time_progress = ((elapsed as f64 / target_time as f64) * 100.0).min(100.0);
+            let seeded = stats.seeding_time.as_secs();
+            stats.seed_time_progress = if target_time == 0 {
+                100.0
+            } else {
+                ((seeded as f64 / target_time as f64) * 100.0).min(100.0)
+            };
 
-            let remaining = target_time.saturating_sub(elapsed);
-            stats.eta_seed_time = Some(Duration::from_secs(remaining));
+            stats.eta_seed_time =
+                (stats.left == 0).then(|| Duration::from_secs(target_time.saturating_sub(seeded)));
         } else {
             stats.seed_time_progress = 0.0;
             stats.eta_seed_time = None;

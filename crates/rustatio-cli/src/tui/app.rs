@@ -703,7 +703,7 @@ fn render_progress(frame: &mut Frame, app: &App, area: Rect) {
         // Time progress
         if let Some(target_hours) = app.target_time {
             let progress = (stats.seed_time_progress).min(100.0);
-            let current_hours = stats.elapsed_time.as_secs() as f64 / 3600.0;
+            let current_hours = stats.seeding_time.as_secs() as f64 / 3600.0;
             let eta_str = stats
                 .eta_seed_time
                 .map_or_default(|d| format!(" ETA: {}", format_duration(d.as_secs())));

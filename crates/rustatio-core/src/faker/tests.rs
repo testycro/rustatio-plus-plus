@@ -1978,3 +1978,55 @@ fn a_full_preset_gives_the_settings_of_its_conversion() {
     let converted = FakerConfig::from(preset);
     assert_eq!(serde_json::to_value(&merged).unwrap(), serde_json::to_value(&converted).unwrap());
 }
+
+/// A faker running from `now`, with a torrent of 1 GiB.
+fn running_faker(config: FakerConfig, now: Instant) -> RatioFaker {
+    let torrent = Arc::new(TorrentInfo {
+        info_hash: [91; 20],
+        announce: "udp://tracker.test:80/announce".to_string(),
+        total_size: 1 << 30,
+        piece_length: 1 << 20,
+        num_pieces: 1024,
+        ..TorrentInfo::default()
+    });
+    let config = FakerConfig { randomize_rates: false, ..config };
+    let mut faker = RatioFaker::new(torrent, config, None).unwrap();
+    faker.stats.state = FakerState::Running;
+    faker.begin_session(now);
+    faker.stats.state = FakerState::Running;
+    faker
+}
+
+#[test]
+fn the_seed_time_limit_counts_only_the_time_with_the_whole_torrent() {
+    let now = Instant::now();
+    let config = FakerConfig {
+        completion_percent: 50.0,
+        download_rate: 1.0,
+        stop_at_seed_time: Some(60),
+        ..FakerConfig::default()
+    };
+    let mut faker = running_faker(config, now);
+
+    // Downloading for longer than the limit: nothing seeded, no countdown, no stop
+    let outcome = faker.tick(now + Duration::from_secs(100));
+    assert!(faker.stats.left > 0);
+    assert_eq!(faker.stats.seeding_time, Duration::ZERO);
+    assert!(faker.stats.seed_time_progress.abs() < f64::EPSILON);
+    assert_eq!(faker.stats.eta_seed_time, None, "no time left shown while downloading");
+    assert!(!outcome.stop, "before the fix, the download time stopped the torrent");
+
+    // Complete: the seed time counts from now
+    faker.stats.left = 0;
+    let outcome = faker.tick(now + Duration::from_secs(140));
+    assert_eq!(faker.stats.seeding_time, Duration::from_secs(40));
+    assert_eq!(faker.stats.elapsed_time, Duration::from_secs(140));
+    assert!((faker.stats.seed_time_progress - 4000.0 / 60.0).abs() < 1e-9);
+    assert_eq!(faker.stats.eta_seed_time, Some(Duration::from_secs(20)));
+    assert!(!outcome.stop);
+
+    let outcome = faker.tick(now + Duration::from_secs(170));
+    assert_eq!(faker.stats.seeding_time, Duration::from_secs(70));
+    assert!(outcome.stop, "the limit is reached on the seed time");
+    assert!(RatioFaker::limit_reached(&faker.config, &faker.stats));
+}
