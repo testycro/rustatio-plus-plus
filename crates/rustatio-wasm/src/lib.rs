@@ -768,27 +768,38 @@ pub async fn grid_update_config(
     config_json: JsValue,
 ) -> Result<JsValue, JsValue> {
     let preset: PresetSettings = serde_wasm_bindgen::from_value(config_json).map_err(js_error)?;
-    let faker_config: FakerConfig = preset.into();
+    // Only the settings given are changed: the others, the totals included, stay as they are
+    let changes = preset.changes();
 
     let results = join_all(grid_ids(ids_json)?.into_iter().map(|id| {
-        let faker_config = faker_config.clone();
-        async move { (id, update_grid_config(id, faker_config).await.map_err(describe)) }
+        let changes = &changes;
+        async move { (id, update_grid_config(id, changes).await.map_err(describe)) }
     }))
     .await;
     grid_response(results)
 }
 
-async fn update_grid_config(id: u32, config: FakerConfig) -> Result<(), JsValue> {
+async fn update_grid_config(id: u32, changes: &serde_json::Value) -> Result<(), JsValue> {
     let shared = shared_faker(id)?;
-    let mut faker = shared.faker.lock().await;
+    let completion = shared.snapshot().torrent_completion;
+    let (mut current, uploaded, downloaded) = INSTANCES
+        .with(|instances| {
+            instances.borrow().get(&id).map(|instance| {
+                (
+                    instance.config.clone(),
+                    instance.cumulative_uploaded,
+                    instance.cumulative_downloaded,
+                )
+            })
+        })
+        .ok_or_else(|| not_found(id))?;
+    current.completion_percent = completion;
+    let config = current.with_changes(changes).map_err(js_error)?;
 
+    let mut faker = shared.faker.lock().await;
     let mut new_config = config.clone();
-    INSTANCES.with(|instances| {
-        if let Some(instance) = instances.borrow().get(&id) {
-            new_config.initial_uploaded = instance.cumulative_uploaded;
-            new_config.initial_downloaded = instance.cumulative_downloaded;
-        }
-    });
+    new_config.initial_uploaded = uploaded;
+    new_config.initial_downloaded = downloaded;
     faker.update_config(new_config, None).map_err(js_error)?;
     shared.publish(&faker);
 

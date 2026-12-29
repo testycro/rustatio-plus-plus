@@ -1917,3 +1917,64 @@ async fn a_paused_torrent_keeps_its_extra_trackers() {
         assert_eq!(handle.extra_trackers().await, expected, "{state:?}");
     }
 }
+
+#[test]
+fn a_partial_preset_changes_only_its_settings() {
+    let current = FakerConfig {
+        completion_percent: 40.0,
+        port: 40001,
+        stop_at_ratio: Some(3.0),
+        upload_rate: 70.0,
+        initial_uploaded: 5,
+        ..FakerConfig::default()
+    };
+    let preset = PresetSettings { download_rate: Some(321.0), ..PresetSettings::default() };
+    let next = current.with_changes(&preset.changes()).unwrap();
+    // Before the fix, everything else went back to the defaults of a preset
+    let expected = FakerConfig { download_rate: 321.0, ..current.clone() };
+    assert_eq!(serde_json::to_value(&next).unwrap(), serde_json::to_value(&expected).unwrap());
+
+    // A stop condition is removed by its flag
+    let preset = PresetSettings { stop_at_ratio_enabled: Some(false), ..PresetSettings::default() };
+    assert_eq!(current.with_changes(&preset.changes()).unwrap().stop_at_ratio, None);
+}
+
+#[test]
+fn a_full_preset_gives_the_settings_of_its_conversion() {
+    let preset = PresetSettings {
+        upload_rate: Some(11.0),
+        download_rate: Some(22.0),
+        port: Some(5555),
+        vpn_port_sync: Some(true),
+        selected_client: Some(crate::ClientType::default()),
+        completion_percent: Some(55.0),
+        randomize_rates: Some(false),
+        random_range_percent: Some(7.0),
+        randomize_ratio: Some(true),
+        random_ratio_range_percent: Some(3.0),
+        stop_at_ratio_enabled: Some(true),
+        stop_at_ratio: Some(2.5),
+        stop_at_uploaded_enabled: Some(true),
+        stop_at_uploaded_gb: Some(1.5),
+        stop_at_downloaded_enabled: Some(true),
+        stop_at_downloaded_gb: Some(0.5),
+        stop_at_seed_time_enabled: Some(true),
+        stop_at_seed_time_hours: Some(4.0),
+        idle_when_no_leechers: Some(true),
+        idle_when_no_seeders: Some(true),
+        update_interval_seconds: Some(9),
+        scrape_interval: Some(120.0),
+        post_stop_action: Some("stop_seeding".into()),
+        archive_on_delete: Some(true),
+        archive_dir: Some("/archive".into()),
+        tracker_error_action: Some("stop".into()),
+        progressive_rates_enabled: Some(true),
+        target_upload_rate: Some(33.0),
+        target_download_rate: Some(44.0),
+        progressive_duration_hours: Some(2.0),
+        ..PresetSettings::default()
+    };
+    let merged = FakerConfig::default().with_changes(&preset.changes()).unwrap();
+    let converted = FakerConfig::from(preset);
+    assert_eq!(serde_json::to_value(&merged).unwrap(), serde_json::to_value(&converted).unwrap());
+}

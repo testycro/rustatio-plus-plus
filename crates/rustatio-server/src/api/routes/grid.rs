@@ -568,10 +568,10 @@ pub async fn grid_update_config(
     State(state): State<ServerState>,
     Json(request): Json<GridUpdateConfigRequest>,
 ) -> Response {
-    let faker_config: FakerConfig = request.config.into();
-    let faker_config = serde_json::json!(faker_config);
+    // Only the settings given are changed: the others, the totals included, stay as they are
+    let changes = request.config.changes();
 
-    let entries = request.ids.into_iter().map(|id| (id, faker_config.clone())).collect();
+    let entries = request.ids.into_iter().map(|id| (id, changes.clone())).collect();
     let (succeeded, failed) = state.app.bulk_update_configs(entries).await;
     let failed = failed.into_iter().map(|(id, error)| GridActionError { id, error }).collect();
 

@@ -622,38 +622,20 @@ pub async fn grid_update_config(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<GridActionResponse, String> {
-    let faker_config: FakerConfig = config.into();
+    // Only the settings given are changed: the others, the totals included, stay as they are
+    let changes = config.changes();
     let mut succeeded = Vec::new();
     let mut failed = Vec::new();
 
-    let mut fakers = state.fakers.write().await;
     for id in ids {
-        match fakers.get_mut(&id) {
-            Some(instance) => {
-                let mut new_config = faker_config.clone();
-                new_config.initial_uploaded = instance.cumulative_uploaded;
-                new_config.initial_downloaded = instance.cumulative_downloaded;
-
-                let result =
-                    instance.faker.update_config(new_config, Some(state.http_client().await)).await;
-                match result {
-                    Ok(()) => {
-                        instance.config = faker_config.clone();
-                        log_and_emit!(&app, id, info, "Config updated via grid action");
-                        succeeded.push(id);
-                    }
-                    Err(e) => {
-                        failed.push(GridActionError { id, error: e.to_string() });
-                    }
-                }
+        match state.change_config(id, &changes).await {
+            Ok(()) => {
+                log_and_emit!(&app, id, info, "Config updated via grid action");
+                succeeded.push(id);
             }
-            None => {
-                failed.push(GridActionError { id, error: format!("Instance {id} not found") });
-            }
+            Err(error) => failed.push(GridActionError { id, error }),
         }
     }
-
-    drop(fakers);
 
     if !succeeded.is_empty() {
         state.save_state().await?;

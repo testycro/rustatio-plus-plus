@@ -235,6 +235,101 @@ impl FakerConfig {
     }
 }
 
+impl PresetSettings {
+    /// The settings given here, under the names of [`FakerConfig`], for
+    /// [`FakerConfig::with_changes`]: the settings that are not given are left as they are,
+    /// where converting the preset (see the `From` conversion) gives them their default value.
+    /// A stop condition is removed by its flag set to false.
+    pub fn changes(&self) -> serde_json::Value {
+        use serde_json::{json, Value};
+        let mut changes = serde_json::Map::new();
+        let mut set = |key: &str, value: Value| {
+            changes.insert(key.to_string(), value);
+        };
+        let given = [
+            ("upload_rate", self.upload_rate.map(Value::from)),
+            ("download_rate", self.download_rate.map(Value::from)),
+            ("port", self.port.map(Value::from)),
+            ("vpn_port_sync", self.vpn_port_sync.map(Value::from)),
+            ("completion_percent", self.completion_percent.map(Value::from)),
+            ("randomize_rates", self.randomize_rates.map(Value::from)),
+            ("random_range_percent", self.random_range_percent.map(Value::from)),
+            ("randomize_ratio", self.randomize_ratio.map(Value::from)),
+            ("random_ratio_range_percent", self.random_ratio_range_percent.map(Value::from)),
+            ("idle_when_no_leechers", self.idle_when_no_leechers.map(Value::from)),
+            ("idle_when_no_seeders", self.idle_when_no_seeders.map(Value::from)),
+            ("update_interval_seconds", self.update_interval_seconds.map(Value::from)),
+            ("archive_on_delete", self.archive_on_delete.map(Value::from)),
+            ("archive_dir", self.archive_dir.clone().map(Value::from)),
+            ("progressive_rates", self.progressive_rates_enabled.map(Value::from)),
+            ("target_upload_rate", self.target_upload_rate.map(Value::from)),
+            ("target_download_rate", self.target_download_rate.map(Value::from)),
+        ];
+        for (key, value) in given {
+            if let Some(value) = value {
+                set(key, value);
+            }
+        }
+
+        // The client and its version together, as a preset gives them
+        if self.selected_client.is_some() {
+            let (client, version, _) = resolve_preset_client(self);
+            set("client_type", json!(client));
+            set("client_version", json!(version));
+        }
+
+        let gigabytes = |gb: f64| (gb * 1024.0 * 1024.0 * 1024.0) as u64;
+        let stops = [
+            ("stop_at_ratio", self.stop_at_ratio_enabled, self.stop_at_ratio.map(Value::from)),
+            (
+                "stop_at_uploaded",
+                self.stop_at_uploaded_enabled,
+                self.stop_at_uploaded_gb.map(|gb| Value::from(gigabytes(gb))),
+            ),
+            (
+                "stop_at_downloaded",
+                self.stop_at_downloaded_enabled,
+                self.stop_at_downloaded_gb.map(|gb| Value::from(gigabytes(gb))),
+            ),
+            (
+                "stop_at_seed_time",
+                self.stop_at_seed_time_enabled,
+                self.stop_at_seed_time_hours.map(|h| Value::from((h * 3600.0) as u64)),
+            ),
+        ];
+        for (key, enabled, value) in stops {
+            match (enabled, value) {
+                (Some(false), _) => set(key, Value::Null),
+                (_, Some(value)) => set(key, value),
+                (Some(true) | None, None) => {}
+            }
+        }
+
+        if let Some(seconds) =
+            self.scrape_interval.filter(|seconds| seconds.is_finite() && *seconds >= 1.0)
+        {
+            set("scrape_interval", Value::from(seconds as u64));
+        }
+        if let Some(action) = &self.post_stop_action {
+            let action = match action.as_str() {
+                "stop_seeding" => PostStopAction::StopSeeding,
+                "delete_instance" => PostStopAction::DeleteInstance,
+                _ => PostStopAction::Idle,
+            };
+            set("post_stop_action", json!(action));
+        }
+        if let Some(action) = &self.tracker_error_action {
+            let action =
+                if action == "stop" { TrackerErrorAction::Stop } else { TrackerErrorAction::Retry };
+            set("tracker_error_action", json!(action));
+        }
+        if let Some(hours) = self.progressive_duration_hours {
+            set("progressive_duration", Value::from((hours * 3600.0) as u64));
+        }
+        Value::Object(changes)
+    }
+}
+
 impl From<PresetSettings> for FakerConfig {
     fn from(p: PresetSettings) -> Self {
         let (client_type, client_version, port) = resolve_preset_client(&p);

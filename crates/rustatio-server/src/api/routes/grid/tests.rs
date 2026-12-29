@@ -200,3 +200,35 @@ fn grid_import_items_require_torrents_duplicates_or_errors() {
 
     assert!(!has_grid_import_items(&torrents, &duplicates, &errors));
 }
+
+#[tokio::test]
+async fn grid_update_config_changes_only_the_given_settings() {
+    let (_temp, app, state, _file) = watched_sample().await;
+    let id = app.list_instances().await[0].id.clone();
+    let changes = serde_json::json!({
+        "completion_percent": 40.0, "port": 40001, "stop_at_ratio": 3.0, "upload_rate": 70.0,
+    });
+    app.change_instance_config(&id, &changes).await.expect("config");
+    let before = app.list_instances().await[0].config.clone();
+
+    let request: super::GridUpdateConfigRequest = serde_json::from_value(
+        serde_json::json!({ "ids": [id], "config": { "downloadRate": 321 } }),
+    )
+    .expect("request");
+    let response = super::grid_update_config(State(state), Json(request)).await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    // Before the fix, the completion went back to 100 %, the port, client and ratio to defaults
+    let after = app.list_instances().await[0].config.clone();
+    // The completion is the one reached (a whole number of bytes of the torrent)
+    assert!((after.completion_percent - 40.0).abs() < 0.1, "{}", after.completion_percent);
+    let expected = FakerConfig {
+        download_rate: 321.0,
+        completion_percent: after.completion_percent,
+        ..before
+    };
+    assert_eq!(
+        serde_json::to_value(after).expect("json"),
+        serde_json::to_value(expected).expect("json")
+    );
+}
