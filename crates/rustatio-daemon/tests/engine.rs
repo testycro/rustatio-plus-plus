@@ -24,6 +24,25 @@ struct Fake {
     refusing: std::sync::atomic::AtomicBool,
     /// Files of the watch folder.
     files: Mutex<Value>,
+    /// Default settings of the app; `None`: it does not answer.
+    defaults: Mutex<Option<Value>>,
+}
+
+impl Fake {
+    fn new(instances: Value) -> Arc<Self> {
+        Arc::new(Self {
+            instances,
+            calls: Mutex::new(Vec::new()),
+            failing: false.into(),
+            refusing: false.into(),
+            files: Mutex::new(json!([])),
+            defaults: Mutex::new(Some(json!({ "upload_rate": 50.0 }))),
+        })
+    }
+
+    fn set_defaults(&self, defaults: Option<Value>) {
+        *self.defaults.lock().unwrap() = defaults;
+    }
 }
 
 #[async_trait]
@@ -44,6 +63,10 @@ impl Backend for Fake {
         }
         if self.failing.load(std::sync::atomic::Ordering::Relaxed) {
             return None;
+        }
+        if endpoint == "config/default" {
+            let defaults = self.defaults.lock().unwrap().clone()?;
+            return Some(json!({ "success": true, "data": defaults }));
         }
         let refusing = self.refusing.load(std::sync::atomic::Ordering::Relaxed);
         if refusing && matches!(endpoint, "grid/pause" | "grid/resume") {
@@ -89,13 +112,7 @@ fn setup_with(rules: &str, instances: Value, dry_run: bool) -> Setup {
 
     let overrides = BTreeMap::from([("DRY_RUN".to_string(), json!(dry_run))]);
     let config = Arc::new(ConfigManager::new(&paths, &overrides));
-    let fake = Arc::new(Fake {
-        instances,
-        calls: Mutex::new(Vec::new()),
-        failing: false.into(),
-        refusing: false.into(),
-        files: Mutex::new(json!([])),
-    });
+    let fake = Fake::new(instances);
     let backend: Arc<dyn Backend> = Arc::<Fake>::clone(&fake);
     let log = Arc::new(DaemonLog::new(Level::Error));
     let engine = Engine::new(backend, config, log);
@@ -103,8 +120,16 @@ fn setup_with(rules: &str, instances: Value, dry_run: bool) -> Setup {
     Setup { engine, fake, dir }
 }
 
+/// The calls, but those that only read the instances and the defaults.
 fn writes(fake: &Fake) -> Vec<Call> {
-    fake.calls.lock().unwrap().iter().filter(|(_, e, _)| e != "instances").cloned().collect()
+    let reads = ["instances", "config/default"];
+    let calls = fake.calls.lock().unwrap();
+    calls.iter().filter(|(_, e, _)| !reads.contains(&e.as_str())).cloned().collect()
+}
+
+/// How many times the app was asked for its default settings.
+fn defaults_asked(fake: &Fake) -> usize {
+    fake.calls.lock().unwrap().iter().filter(|(_, e, _)| e == "config/default").count()
 }
 
 #[tokio::test]
@@ -215,13 +240,7 @@ async fn the_admin_api_answers_like_the_panel() {
     let dir = tempfile::tempdir().unwrap();
     let paths = DaemonPaths::in_data_dir(dir.path());
     let config = Arc::new(ConfigManager::new(&paths, &BTreeMap::new()));
-    let fake: Arc<dyn Backend> = Arc::new(Fake {
-        instances: json!([]),
-        calls: Mutex::new(Vec::new()),
-        failing: false.into(),
-        refusing: false.into(),
-        files: Mutex::new(json!([])),
-    });
+    let fake: Arc<dyn Backend> = Fake::new(json!([]));
     let service = DaemonService::new(fake, config, Arc::new(DaemonLog::new(Level::Error)));
 
     assert_eq!(
@@ -371,13 +390,7 @@ async fn the_rules_are_checked_without_touching_the_torrents() {
     let mut torrent = instance("a", "A", "Running", "http://x/1", 3.0);
     torrent["config"]["upload_rate"] = json!(1.0);
     let instances = json!([torrent, instance("b", "B", "Running", "http://x/1", 1.0)]);
-    let fake = Arc::new(Fake {
-        instances,
-        calls: Mutex::new(Vec::new()),
-        failing: false.into(),
-        refusing: false.into(),
-        files: Mutex::new(json!([])),
-    });
+    let fake = Fake::new(instances);
     let backend: Arc<dyn Backend> = Arc::<Fake>::clone(&fake);
     let service = DaemonService::new(backend, config, Arc::new(DaemonLog::new(Level::Error)));
 
@@ -406,7 +419,7 @@ async fn the_preview_uses_the_thresholds_of_the_daemon() {
     let config = ConfigManager::new(&paths, &BTreeMap::new());
 
     // Not drawn yet: only the torrent above the whole range is sure to get the tag
-    let seen = preview(torrents.clone(), &config, &[]).await;
+    let seen = preview(torrents.clone(), &config, &[], &json!({})).await;
     assert_eq!(seen["sure"]["tags"]["names"], json!(["d"]));
     assert_eq!(seen["possible"]["tags"]["names"], json!(["b", "c"]));
 
@@ -418,7 +431,7 @@ async fn the_preview_uses_the_thresholds_of_the_daemon() {
     assert_eq!(writes(&waiting.fake), Vec::<Call>::new());
     let drawn = waiting.engine.random_thresholds();
     assert_eq!(drawn.len(), 1);
-    let seen = preview(alone.as_array().unwrap().clone(), &config, &drawn).await;
+    let seen = preview(alone.as_array().unwrap().clone(), &config, &drawn, &json!({})).await;
     assert_eq!((&seen["sure"], &seen["possible"]), (&json!({}), &json!({})));
 
     let shown = rustatio_daemon::rule_check::thresholds(rules, &drawn);
@@ -619,6 +632,7 @@ fn sent_rates(fake: &Fake) -> Vec<Value> {
 async fn without_saved_defaults_the_rules_use_the_built_in_ones() {
     let s = setup(UPDATE_FROM_DEFAULTS, json!([instance("a", "A", "Running", "http://x/1", 3.0)]));
     // A new install: no default configuration saved yet (null in the state file, or no file)
+    s.fake.set_defaults(None);
     for saved in [Some(r#"{"default_config":null}"#), None] {
         match saved {
             Some(text) => std::fs::write(defaults_file(&s), text).unwrap(),
@@ -634,6 +648,7 @@ async fn without_saved_defaults_the_rules_use_the_built_in_ones() {
 #[tokio::test]
 async fn the_defaults_file_is_not_read_again_by_the_cycles() {
     let s = setup(UPDATE_FROM_DEFAULTS, json!([instance("a", "A", "Running", "http://x/1", 3.0)]));
+    s.fake.set_defaults(None);
     s.engine.process_rules().await;
     std::thread::sleep(std::time::Duration::from_millis(20));
     // The app writes its state all the time: the file is read at the start and with the rules
@@ -648,6 +663,130 @@ async fn the_defaults_file_is_not_read_again_by_the_cycles() {
     assert_eq!(sent_rates(&s.fake).last(), Some(&json!(77.0)));
 }
 
+/// An engine that logs in a file, with this `DEFAULTS_FILE` if any.
+fn logging(rules: &str, defaults_file: Option<&std::path::Path>) -> (Setup, std::path::PathBuf) {
+    let s = setup(rules, json!([instance("a", "A", "Running", "http://x/1", 3.0)]));
+    let file = defaults_file.map(|path| json!(path.to_string_lossy()));
+    let overrides = file.map(|path| ("DEFAULTS_FILE".to_string(), path)).into_iter().collect();
+    let config = ConfigManager::new(&DaemonPaths::in_data_dir(s.dir.path()), &overrides);
+    let log = Arc::new(DaemonLog::new(Level::Info));
+    let log_file = s.dir.path().join("daemon.log");
+    log.set_file(&log_file.to_string_lossy());
+    let backend: Arc<dyn Backend> = Arc::<Fake>::clone(&s.fake);
+    let engine = Engine::new(backend, Arc::new(config), log);
+    engine.load_configs();
+    (Setup { engine, ..s }, log_file)
+}
+
+#[tokio::test]
+async fn a_default_changed_in_the_app_is_used_at_the_next_cycle() {
+    let (s, log_file) = logging(UPDATE_FROM_DEFAULTS, None);
+    s.engine.process_rules().await;
+    // Another setting changes too: no rule uses it, it is not logged
+    s.fake.set_defaults(Some(json!({ "upload_rate": 77.0, "port": 7000 })));
+    for _ in 0..3 {
+        s.engine.process_rules().await;
+    }
+    assert_eq!(sent_rates(&s.fake), [json!(50.0), json!(77.0), json!(77.0), json!(77.0)]);
+
+    let text = std::fs::read_to_string(&log_file).unwrap();
+    assert_eq!(text.matches("Defaults changed in the app").count(), 1, "{text}");
+    assert!(text.contains("Defaults changed in the app: upload_rate 50.0 -> 77.0\n"), "{text}");
+    assert_eq!(text.matches("Defaults loaded from").count(), 1, "{text}");
+}
+
+#[tokio::test]
+async fn the_last_known_defaults_are_kept_when_the_app_does_not_answer() {
+    let (s, log_file) = logging(UPDATE_FROM_DEFAULTS, None);
+    s.fake.set_defaults(Some(json!({ "upload_rate": 77.0 })));
+    s.engine.process_rules().await;
+    for answer in [None, Some(Value::Null), Some(json!([])), Some(json!("x"))] {
+        s.fake.set_defaults(answer);
+        s.engine.process_rules().await;
+    }
+    assert_eq!(sent_rates(&s.fake), vec![json!(77.0); 5]);
+    let text = std::fs::read_to_string(&log_file).unwrap();
+    assert_eq!(text.matches("Defaults changed in the app").count(), 1, "{text}");
+}
+
+#[tokio::test]
+async fn the_app_is_asked_only_for_rules_that_use_its_defaults() {
+    let torrents = || json!([instance("a", "A", "Running", "http://x/1", 3.0)]);
+    let unused = "# config.port = default_config.port | stop |\n\
+                  stats.ratio >= 2 | addtags | default_config.port\n\
+                  stats.ratio >= 9 | update | config.upload_rate = 5\n";
+    let used = [
+        "stats.ratio >= 9 | update | config.upload_rate = default_config.upload_rate;\n",
+        "NOT config.upload_rate = default_config.upload_rate | addtags | x\n",
+    ];
+    for (rules, asked) in [(unused, 0), (used[0], 1), (used[1], 1)] {
+        let s = setup(rules, torrents());
+        s.engine.process_rules().await;
+        assert_eq!(defaults_asked(&s.fake), asked, "{rules}");
+    }
+    // Nor without any torrent
+    let s = setup(UPDATE_FROM_DEFAULTS, json!([]));
+    s.engine.process_rules().await;
+    assert_eq!(defaults_asked(&s.fake), 0);
+}
+
+#[tokio::test]
+async fn another_defaults_file_comes_before_the_app() {
+    let dir = tempfile::tempdir().unwrap();
+    let own = dir.path().join("mine.json");
+    std::fs::write(&own, r#"{"upload_rate":12.0}"#).unwrap();
+    let (s, _) = logging(UPDATE_FROM_DEFAULTS, Some(&own));
+    s.engine.process_rules().await;
+    assert_eq!(sent_rates(&s.fake), [json!(12.0)]);
+    assert_eq!(defaults_asked(&s.fake), 0);
+}
+
+#[tokio::test]
+async fn a_missing_key_is_logged_again_after_the_defaults_changed() {
+    let rules = "stats.ratio >= default_config.nope | stop |\n\
+                 stats.ratio >= 2 | update | config.upload_rate = default_config.upload_rate\n";
+    let (s, log_file) = logging(rules, None);
+    let missing = || {
+        let text = std::fs::read_to_string(&log_file).unwrap();
+        text.matches("'default_config.nope' not found").count()
+    };
+    s.engine.process_rules().await;
+    s.engine.process_rules().await;
+    assert_eq!(missing(), 1);
+    s.fake.set_defaults(Some(json!({ "upload_rate": 77.0 })));
+    s.engine.process_rules().await;
+    s.engine.process_rules().await;
+    assert_eq!(missing(), 2);
+}
+
+#[tokio::test]
+async fn the_check_of_the_rules_uses_the_defaults_of_the_app() {
+    let rules = "config.upload_rate = default_config.upload_rate | addtags | same\n";
+    for (answer, own_file, tagged) in [
+        // The torrent is at 10: the app knows it, the state file is not written yet
+        (Some(json!({ "upload_rate": 10.0 })), false, true),
+        (None, false, false),
+        (Some(json!({ "upload_rate": 10.0 })), true, false),
+    ] {
+        let s = setup(rules, json!([instance("a", "A", "Running", "http://x/1", 3.0)]));
+        s.fake.set_defaults(answer);
+        let own = s.dir.path().join("mine.json");
+        std::fs::write(&own, r#"{"upload_rate":50.0}"#).unwrap();
+        let mut overrides = BTreeMap::new();
+        if own_file {
+            overrides.insert("DEFAULTS_FILE".to_string(), json!(own.to_string_lossy()));
+        }
+        let config = ConfigManager::new(&DaemonPaths::in_data_dir(s.dir.path()), &overrides);
+        let backend: Arc<dyn Backend> = Arc::<Fake>::clone(&s.fake);
+        let log = Arc::new(DaemonLog::new(Level::Off));
+        let service = DaemonService::new(backend, Arc::new(config), log);
+        let (status, body) = service.handle("GET", "/rules/check", "", None).await;
+        assert_eq!(status, 200);
+        assert_eq!(body["preview"]["sure"].get("tags").is_some(), tagged, "{body}");
+        assert_eq!(body["stale_defaults"], json!([]));
+    }
+}
+
 #[tokio::test]
 async fn a_missing_key_is_logged_once() {
     let dir = tempfile::tempdir().unwrap();
@@ -655,13 +794,7 @@ async fn a_missing_key_is_logged_once() {
     std::fs::write(&paths.rules, "stats.ratio >= default_config.nope | stop | \n").unwrap();
     std::fs::write(&paths.defaults, r#"{"default_config":{"upload_rate":50.0}}"#).unwrap();
     let config = Arc::new(ConfigManager::new(&paths, &BTreeMap::new()));
-    let fake = Arc::new(Fake {
-        instances: json!([instance("a", "A", "Running", "http://x/1", 3.0)]),
-        calls: Mutex::new(Vec::new()),
-        failing: false.into(),
-        refusing: false.into(),
-        files: Mutex::new(json!([])),
-    });
+    let fake = Fake::new(json!([instance("a", "A", "Running", "http://x/1", 3.0)]));
     let log = Arc::new(DaemonLog::new(Level::Error));
     let log_file = dir.path().join("daemon.log");
     log.set_file(&log_file.to_string_lossy());

@@ -1,11 +1,11 @@
 //! Creation of the engine, loading of its configuration and main loop.
 
 use super::{
-    builtin_defaults, default_config_of, get_path, global_rust_log_level, json, lock, parse_rules,
-    parse_watch_rules, Arc, AtomicBool, Backend, CancellationToken, ConfigManager, DaemonLog,
-    Duration, Engine, HashSet, Level, Mutex, Params, Path, RandomCache, RuleProblem, RuleTimes,
-    Value, WatcherState, DEFAULT_ANNOUNCE, DEFAULT_WATCH_RULES, INITIAL_INTERVAL,
-    RETIRED_WATCHER_KEYS,
+    app_defaults, builtin_defaults, default_config_of, default_keys_of, get_path,
+    global_rust_log_level, json, lock, parse_rules, parse_watch_rules, Arc, AtomicBool, Backend,
+    CancellationToken, ConfigManager, DaemonLog, Duration, Engine, HashSet, Level, Mutex, Params,
+    Path, RandomCache, Rule, RuleProblem, RuleTimes, Value, WatcherState, DEFAULT_ANNOUNCE,
+    DEFAULT_WATCH_RULES, INITIAL_INTERVAL, RETIRED_WATCHER_KEYS,
 };
 
 impl Engine {
@@ -51,20 +51,9 @@ impl Engine {
         lock(&self.random).snapshot()
     }
 
-    /// The default settings named by `rules` that changed since this engine read them.
-    pub fn outdated_defaults(&self, rules: &str, current: &Value) -> Vec<String> {
-        let known = lock(&self.defaults).clone();
-        let mut keys: Vec<String> = rules
-            .split("default_config.")
-            .skip(1)
-            .map(|rest| {
-                rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect()
-            })
-            .filter(|key: &String| known.get(key) != current.get(key))
-            .collect();
-        keys.sort();
-        keys.dedup();
-        keys
+    /// Works with these default settings instead of those of the file.
+    pub fn set_defaults(&self, defaults: Value) {
+        *lock(&self.defaults) = defaults;
     }
 
     /// The first instance, as the last cycle left it.
@@ -86,8 +75,9 @@ impl Engine {
         Params { announce_timeout, info_capable: global_rust_log_level(&rust_log) <= Level::Info }
     }
 
-    /// Reads the default configuration of the app. Without one saved (a new install), the
-    /// built-in settings are used, as for the instances.
+    /// Reads the default configuration in the state file of the app: the one the daemon starts
+    /// with, until the app is asked (see [`Self::refresh_defaults`]). Without one saved (a new
+    /// install), the built-in settings are used, as for the instances.
     fn load_defaults(&self) {
         let path = self.config.settings().defaults_file;
         lock(&self.reported_keys).clear();
@@ -117,7 +107,32 @@ impl Engine {
         }
     }
 
-    /// Logs a missing key once, until the defaults or the rules are read again.
+    /// Asks the app for its default settings, when `rules` use them: one changed in the app is
+    /// applied at once. The last known ones are kept when it does not answer.
+    pub(super) async fn refresh_defaults(&self, rules: &[Rule]) {
+        let keys = default_keys_of(rules);
+        if keys.is_empty() || !self.config.uses_app_defaults() {
+            return;
+        }
+        let Some(current) = app_defaults(self.backend.as_ref()).await else {
+            return;
+        };
+        let known = std::mem::replace(&mut *lock(&self.defaults), current.clone());
+
+        let text = |value: Option<&Value>| value.map_or_else(|| "none".into(), Value::to_string);
+        let changes: Vec<String> = keys
+            .iter()
+            .map(|key| (key, get_path(&known, key), get_path(&current, key)))
+            .filter(|(_, old, new)| old != new)
+            .map(|(key, old, new)| format!("{key} {} -> {}", text(old), text(new)))
+            .collect();
+        if !changes.is_empty() {
+            lock(&self.reported_keys).clear();
+            self.log.log(&format!("Defaults changed in the app: {}", changes.join(", ")), "data");
+        }
+    }
+
+    /// Logs a missing key once, until the defaults change or the rules are read again.
     pub(super) fn report_missing_key(&self, message: &str) {
         if lock(&self.reported_keys).insert(message.to_string()) {
             self.log.log(message, "f_error");

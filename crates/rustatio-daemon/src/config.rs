@@ -72,6 +72,8 @@ pub struct Settings {
 }
 
 pub struct ConfigManager {
+    /// State file of the app: the defaults are its own while `DEFAULTS_FILE` names this file.
+    app_state: PathBuf,
     initial: BTreeMap<String, Value>,
     state: RwLock<BTreeMap<String, Value>>,
 }
@@ -177,7 +179,7 @@ impl ConfigManager {
             }
         }
         let state = RwLock::new(initial.clone());
-        Self { initial, state }
+        Self { app_state: paths.defaults.clone(), initial, state }
     }
 
     /// Environment variables of the process, as overrides.
@@ -233,7 +235,19 @@ impl ConfigManager {
     pub fn without_dry_run(&self) -> Self {
         let mut state = self.read();
         state.insert("DRY_RUN".to_string(), json!(false));
-        Self { initial: self.initial.clone(), state: RwLock::new(state) }
+        Self {
+            app_state: self.app_state.clone(),
+            initial: self.initial.clone(),
+            state: RwLock::new(state),
+        }
+    }
+
+    /// Whether the default settings are those of the app. `DEFAULTS_FILE` may name another file:
+    /// this choice comes first, and the app is not asked.
+    pub fn uses_app_defaults(&self) -> bool {
+        let file = self.settings().defaults_file;
+        let real = |path: &Path| std::fs::canonicalize(path).ok();
+        file == self.app_state || real(&file).is_some_and(|f| real(&self.app_state) == Some(f))
     }
 
     /// Back to the values the daemon started with.
@@ -361,6 +375,15 @@ mod tests {
         assert!(config.update(&map(&json!({ "RUST_DAEMON_LOG": "loud" }))).is_err());
         assert!(config.update(&map(&json!({ "RUST_DAEMON_LOG": "debug" }))).is_ok());
         assert_eq!(config.settings().rust_daemon_log, "DEBUG");
+    }
+
+    #[test]
+    fn another_defaults_file_is_a_choice_of_the_user() {
+        assert!(manager(&[]).uses_app_defaults());
+        assert!(manager(&[("DEFAULTS_FILE", json!("/data/state.json"))]).uses_app_defaults());
+        let own = manager(&[("DEFAULTS_FILE", json!("/data/mine.json"))]);
+        assert!(!own.uses_app_defaults());
+        assert!(!own.without_dry_run().uses_app_defaults());
     }
 
     #[test]

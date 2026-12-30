@@ -261,7 +261,8 @@ impl DaemonService {
         let rules = read(&settings.rules_file);
         let watch_rules = std::fs::read_to_string(&settings.watcher_rules_file)
             .unwrap_or_else(|_| crate::watch_rules::DEFAULT_WATCH_RULES.to_string());
-        let defaults = crate::engine::defaults_in(&read(&settings.defaults_file));
+        let defaults =
+            crate::engine::defaults_for(&rules, self.backend.as_ref(), &self.config).await;
         let instances = self
             .backend
             .request(Method::Get, "instances", None)
@@ -269,16 +270,15 @@ impl DaemonService {
             .and_then(|answer| answer.get("data").and_then(Value::as_array).cloned())
             .unwrap_or_default();
 
-        // The daemon reads its files when it starts: what it applies may be older
-        let (mut stale, mut drawn) = (Vec::new(), Vec::new());
+        let mut drawn = Vec::new();
         let running = self.is_running().await;
         if let Some(engine) = self.engine().await.filter(|_| running) {
-            stale = engine.outdated_defaults(&rules, &defaults);
             drawn = engine.random_thresholds();
         }
 
         let thresholds = rule_check::thresholds(&rules, &drawn);
         let sample = crate::engine::fields_of(&instances);
+        let settings_used = defaults.clone();
         let study = tokio::task::spawn_blocking(move || {
             rule_check::check(&rule_check::Input {
                 rules: &rules,
@@ -290,7 +290,8 @@ impl DaemonService {
         let Ok(report) = study.await else {
             return failure(500, "The check of the rules failed");
         };
-        let preview = crate::preview::preview(instances, &self.config, &drawn).await;
+        let preview =
+            crate::preview::preview(instances, &self.config, &drawn, &settings_used).await;
         (
             200,
             json!({
@@ -299,7 +300,9 @@ impl DaemonService {
                 "thresholds": thresholds,
                 "running": running,
                 "dry_run": settings.dry_run,
-                "stale_defaults": stale,
+                // The daemon follows the defaults of the app: never late. The interface of another
+                // version still reads this list
+                "stale_defaults": [],
             }),
         )
     }

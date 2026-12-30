@@ -1,7 +1,7 @@
 //! The daemon itself: reads the instances of the app, applies the rules, and runs the log
 //! watcher. One [`Engine`] lives from a start of the daemon to its stop.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BTreeSet, HashSet, VecDeque};
 use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -159,6 +159,38 @@ pub(crate) fn defaults_in(text: &str) -> Value {
     serde_json::from_str(text).map_or_else(|_| builtin_defaults(), default_config_of)
 }
 
+/// The default settings the app uses now, preset and VPN port included. `None` when it does not
+/// answer, or with anything but settings.
+async fn app_defaults(backend: &dyn Backend) -> Option<Value> {
+    let answer = backend.request(Method::Get, "config/default", None).await?;
+    answer.get("data").filter(|data| data.is_object()).cloned()
+}
+
+/// The keys written after `default_config.` in the rules (condition, or value of an `update`).
+fn default_keys_of(rules: &[Rule]) -> BTreeSet<String> {
+    let assigned = rules.iter().filter(|rule| rule.action == "update").filter_map(|rule| {
+        let (_, value) = rule.assign.split_once('=')?;
+        let key = value.trim().trim_end_matches(';').trim().strip_prefix("default_config.")?;
+        Some(key.to_string())
+    });
+    rules.iter().flat_map(|rule| rule.default_keys.iter().cloned()).chain(assigned).collect()
+}
+
+/// The default settings to study the text of the rules with: those of the app, or of the file
+/// when it does not answer (see [`Engine::refresh_defaults`]).
+pub(crate) async fn defaults_for(
+    rules: &str,
+    backend: &dyn Backend,
+    config: &ConfigManager,
+) -> Value {
+    if config.uses_app_defaults() && !default_keys_of(&parse_rules(rules).0).is_empty() {
+        if let Some(defaults) = app_defaults(backend).await {
+            return defaults;
+        }
+    }
+    defaults_in(&std::fs::read_to_string(config.settings().defaults_file).unwrap_or_default())
+}
+
 /// The value written after `config.KEY =` in an `update` rule.
 pub(crate) fn assignment_value(raw: &str, defaults: &Value) -> Value {
     let raw = raw.trim();
@@ -260,7 +292,8 @@ pub struct Engine {
     instances: Mutex<Vec<Value>>,
     watcher: Mutex<WatcherState>,
     defaults: Mutex<Value>,
-    /// Missing keys already logged: each one once, until the defaults or the rules are read again
+    /// Missing keys already logged: each one once, until the defaults change or the rules are read
+    /// again
     reported_keys: Mutex<HashSet<String>>,
     rules: Mutex<Arc<Vec<Rule>>>,
     watch_rules: Mutex<Arc<Vec<WatchRule>>>,

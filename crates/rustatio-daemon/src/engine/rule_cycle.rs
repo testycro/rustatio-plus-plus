@@ -20,6 +20,7 @@ impl Engine {
         let mut fetched = Instant::now();
 
         let rules = lock(&self.rules).clone();
+        self.refresh_defaults(&rules).await;
         let defaults = lock(&self.defaults).clone();
         let settings = self.config.settings();
         let Some(sample) = fields_of(&lock(&self.instances)) else {

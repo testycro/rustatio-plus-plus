@@ -15,6 +15,7 @@ use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
+use rustatio_core::FakerConfig;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Listener, Manager};
@@ -86,6 +87,7 @@ fn router(state: BridgeState) -> Router {
         .route("/api/instances", get(list_instances))
         .route("/api/instances/{id}", axum::routing::delete(delete_instance))
         .route("/api/instances/{id}/config", patch(update_config))
+        .route("/api/config/default", get(get_default_config))
         .route("/api/faker/{id}/start", post(start_faker))
         .route("/api/faker/{id}/stop", post(stop_faker))
         .route("/api/grid/pause", post(grid_pause))
@@ -166,6 +168,16 @@ async fn health() -> &'static str {
 
 async fn list_instances(State(bridge): State<BridgeState>) -> Response {
     respond(commands::list_instances(bridge.app.state::<AppState>()).await)
+}
+
+/// Without any default saved, the built-in settings: those a new instance gets, as on the server.
+fn effective_default_config(saved: Option<FakerConfig>) -> FakerConfig {
+    saved.unwrap_or_else(|| FakerConfig::default().with_default_client())
+}
+
+async fn get_default_config(State(bridge): State<BridgeState>) -> Response {
+    let saved = commands::get_default_config(bridge.app.state::<AppState>()).await;
+    respond(saved.map(effective_default_config))
 }
 
 #[derive(Deserialize)]
@@ -319,6 +331,17 @@ mod tests {
         let values = [json!("3"), json!(7), json!(" 12 "), json!("x"), json!(null), json!(-1)];
         assert_eq!(ids_of(&values), vec![3, 7, 12]);
         assert_eq!(ids_of(&[]), Vec::<u32>::new());
+    }
+
+    #[test]
+    fn the_defaults_of_a_new_install_are_the_built_in_ones() {
+        let saved = FakerConfig { upload_rate: 77.0, ..FakerConfig::default() };
+        assert_eq!(effective_default_config(Some(saved)).upload_rate, 77.0);
+        let built_in = FakerConfig::default().with_default_client();
+        assert_eq!(
+            serde_json::to_value(effective_default_config(None)).unwrap(),
+            serde_json::to_value(built_in).unwrap()
+        );
     }
 
     #[test]

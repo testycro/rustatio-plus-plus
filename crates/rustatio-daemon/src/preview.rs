@@ -107,6 +107,7 @@ async fn run(
     instances: Vec<Value>,
     config: &Arc<ConfigManager>,
     thresholds: &[(String, f64)],
+    defaults: &Value,
     draw: f64,
 ) -> Actions {
     let names: BTreeMap<String, String> = instances
@@ -122,6 +123,8 @@ async fn run(
     let backend: Arc<dyn Backend> = Arc::<NoteTaker>::clone(&notes);
     let engine = Engine::new(backend, Arc::clone(config), Arc::new(DaemonLog::new(Level::Off)));
     engine.load_configs();
+    // The app that only takes notes does not give any: the engine keeps these
+    engine.set_defaults(defaults.clone());
     engine.set_random_source(Box::new(move |low, high| draw.mul_add(high - low, low)));
     engine.restore_thresholds(thresholds);
     engine.process_rules().await;
@@ -145,16 +148,17 @@ fn summary(mut names: Vec<String>) -> Value {
 }
 
 /// `{ "torrents": 3, "sure": { "delete": { "count": 1, "names": [..] } }, "possible": { .. } }`.
-/// `thresholds`: those of the running daemon.
+/// `thresholds`: those of the running daemon. `defaults`: the default settings of the app.
 pub async fn preview(
     instances: Vec<Value>,
     config: &ConfigManager,
     thresholds: &[(String, f64)],
+    defaults: &Value,
 ) -> Value {
     let torrents = instances.len();
     let config = Arc::new(config.without_dry_run());
-    let low = run(instances.clone(), &config, thresholds, 0.0).await;
-    let high = run(instances, &config, thresholds, 1.0).await;
+    let low = run(instances.clone(), &config, thresholds, defaults, 0.0).await;
+    let high = run(instances, &config, thresholds, defaults, 1.0).await;
 
     let (mut sure, mut possible) = (Map::new(), Map::new());
     for action in low.keys().chain(high.keys()) {
