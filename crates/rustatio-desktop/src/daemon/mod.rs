@@ -121,11 +121,15 @@ async fn service(app: &AppHandle) -> Result<Arc<DaemonService>, String> {
 
     let config = Arc::new(ConfigManager::new(&paths.for_daemon(), &saved_env(app).await));
     let log = Arc::new(DaemonLog::new(Level::Info));
-    let backend = Arc::new(HttpBackend::new(
-        &format!("http://127.0.0.1:{bridge_port}"),
-        Some(daemon.token.clone()),
-        Arc::clone(&log),
-    ));
+    // The lines are filtered by the log level chosen in the settings of the app
+    let backend = Arc::new(
+        HttpBackend::new(
+            &format!("http://127.0.0.1:{bridge_port}"),
+            Some(daemon.token.clone()),
+            Arc::clone(&log),
+        )
+        .with_info_check(|| rustatio_core::logger::should_emit_level("info")),
+    );
 
     let service = DaemonService::new(backend, config, log);
     *slot = Some(Arc::clone(&service));

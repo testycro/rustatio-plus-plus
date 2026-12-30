@@ -1,10 +1,7 @@
 <script>
   import { t } from '$lib/i18n/index.js';
-  import { activeInstanceId, instanceActions } from '$lib/core/instanceStore.js';
-  import { get } from 'svelte/store';
   import { getRunMode } from '$lib/api.js';
   import BaseModal from '../common/BaseModal.svelte';
-  import { presetInstanceSettings } from '$lib/presets/customPreset.js';
   import { Settings, X } from '@lucide/svelte';
   import ClientsManager from '../config/ClientsManager.svelte';
   import { quickClicks } from '$lib/core/quickClicks.js';
@@ -17,7 +14,7 @@
   import PresetDialogs from '../settings/PresetDialogs.svelte';
   import TipsTab from '../settings/TipsTab.svelte';
 
-  let { isOpen = $bindable(false) } = $props();
+  let { isOpen = $bindable(false), onApplyPreset } = $props();
 
   // Tab state
   let activeTab = $state('general');
@@ -71,10 +68,7 @@
   }
 
   function applyPreset(preset) {
-    const active = get(activeInstanceId);
-    if (active !== null) {
-      instanceActions.updateInstance(active, presetInstanceSettings(preset.settings));
-    }
+    onApplyPreset(preset);
     close();
   }
 </script>

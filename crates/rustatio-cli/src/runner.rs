@@ -93,7 +93,11 @@ impl RunnerConfig {
         let mut session = Session::new(SessionInit {
             info_hash: self.info_hash.clone(),
             torrent_name: self.torrent_name.clone(),
-            torrent_path: self.torrent_path.to_string_lossy().into_owned(),
+            // Absolute: a resume may run from another folder
+            torrent_path: std::path::absolute(&self.torrent_path)
+                .unwrap_or_else(|_| self.torrent_path.clone())
+                .to_string_lossy()
+                .into_owned(),
             torrent_size: self.torrent_size,
             client: self.client.id().to_string(),
             client_version: self.client_version.clone(),
@@ -183,8 +187,12 @@ pub async fn run_json_mode(config: RunnerConfig) -> Result<()> {
 
     // Emit initial announce event, then one for each announce
     let stats = faker.get_stats();
-    OutputEvent::Announce(announce_event(&stats, AnnounceType::Started)).emit();
     let mut announces = stats.announce_count;
+    if announces > 0 {
+        OutputEvent::Announce(announce_event(&stats, AnnounceType::Started)).emit();
+    }
+    let mut tracker_error = None;
+    report_tracker_error(&mut tracker_error, &stats);
 
     // Setup channels
     let (cmd_tx, mut cmd_rx) = mpsc::channel::<RunnerCommand>(32);
@@ -256,6 +264,7 @@ pub async fn run_json_mode(config: RunnerConfig) -> Result<()> {
                     break;
                 }
 
+                report_tracker_error(&mut tracker_error, stats);
                 if stats.announce_count > announces {
                     announces = stats.announce_count;
                     OutputEvent::Announce(announce_event(stats, AnnounceType::Periodic)).emit();
@@ -391,6 +400,16 @@ pub fn target_ratio(config: &RunnerConfig, stats: &rustatio_core::FakerStats) ->
     config.stop_ratio.map(|asked| stats.effective_stop_at_ratio.unwrap_or(asked))
 }
 
+/// Tells about a tracker that refuses the announces, once until its error changes.
+fn report_tracker_error(known: &mut Option<String>, stats: &rustatio_core::FakerStats) {
+    if *known != stats.tracker_error {
+        known.clone_from(&stats.tracker_error);
+        if let Some(error) = known {
+            OutputEvent::error(format!("Tracker error: {error}")).emit();
+        }
+    }
+}
+
 /// The event of the last announce, with the interval the tracker asked for.
 fn announce_event(stats: &rustatio_core::FakerStats, kind: AnnounceType) -> AnnounceEvent {
     let interval = match (stats.last_announce, stats.next_announce) {
@@ -497,6 +516,16 @@ mod tests {
         assert_ne!(resumed.run_options(), original.run_options());
         resumed.apply_run_options(&session.options);
         assert_eq!(resumed.run_options(), original.run_options());
+    }
+
+    #[test]
+    fn a_session_can_be_resumed_from_another_folder() {
+        let mut config = config();
+        config.torrent_path = "sub/t.torrent".into();
+        let stats =
+            rustatio_core::RatioFaker::stats_from_config(&super::create_faker_config(&config));
+        let saved = std::path::PathBuf::from(config.session_with(&stats).torrent_path);
+        assert!(saved.is_absolute() && saved.ends_with("sub/t.torrent"), "{}", saved.display());
     }
 
     #[test]

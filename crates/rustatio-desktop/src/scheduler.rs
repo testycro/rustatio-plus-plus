@@ -69,6 +69,12 @@ fn should_update(state: FakerState, tracker_error: Option<&str>, retry_due: bool
     }
 }
 
+/// The ticks are not exactly [`TICK`] apart: a tick some milliseconds early would put the update
+/// off to the next one, twice the chosen interval.
+fn is_due(now: Instant, next: Instant) -> bool {
+    now + TICK / 10 >= next
+}
+
 fn should_delete(stats: &FakerStats) -> bool {
     stats.stop_condition_met && stats.post_stop_action == PostStopAction::DeleteInstance
 }
@@ -106,8 +112,10 @@ async fn tick(
             continue;
         }
         let interval = Duration::from_secs(interval.max(1));
-        let next = *due.entry(id).or_insert(now + interval);
-        if !retry && now < next {
+        let next = due.entry(id).or_insert(now + interval);
+        // An interval made shorter counts at once
+        *next = (*next).min(now + interval);
+        if !retry && !is_due(now, *next) {
             continue;
         }
 
@@ -312,6 +320,14 @@ async fn publish(state: &AppState, app: &AppHandle, dirty: bool, updated: &[u32]
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tick_a_little_early_still_updates() {
+        let now = Instant::now();
+        assert!(is_due(now, now + Duration::from_millis(3)));
+        assert!(is_due(now + TICK, now));
+        assert!(!is_due(now, now + TICK));
+    }
 
     #[test]
     fn only_running_or_due_tracker_retries_are_updated() {

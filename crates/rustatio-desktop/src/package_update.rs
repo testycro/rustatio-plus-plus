@@ -302,7 +302,12 @@ impl System for HostSystem {
     }
 
     fn run(&self, program: &str, args: &[&str], input: Option<&str>) -> Option<Output> {
-        let mut child = Command::new(program)
+        let mut command = Command::new(program);
+        if program == "sudo" || program == "pkexec" {
+            // Their messages are read: not in the language of the user
+            command.env("LC_ALL", "C");
+        }
+        let mut child = command
             .args(args)
             .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
             .stdout(Stdio::piped())

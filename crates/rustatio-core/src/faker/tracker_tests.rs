@@ -366,3 +366,286 @@ async fn a_long_pause_after_a_client_change_starts_once() {
     handle.update().await.unwrap();
     assert_eq!(tracker.wait_for(3).await, ["started qB", "stopped qB", "started TR"]);
 }
+
+#[tokio::test]
+async fn a_change_of_settings_during_an_announce_does_not_move_the_download_back() {
+    let (handle, _tracker) = running(SLOW).await;
+    {
+        let mut guard = handle.inner.lock().await;
+        guard.config.download_rate = 1000.0;
+        guard.last_update = Instant::now().checked_sub(Duration::from_secs(10)).unwrap();
+        guard.stats.next_announce = Some(Instant::now());
+    }
+    let updating = handle.clone();
+    let update = tokio::spawn(async move { updating.update().await });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    // The announce is on its way: another setting is changed from the published completion
+    let left = handle.inner.lock().await.stats.left;
+    assert!(left < 1 << 30);
+    let completion_percent = handle.with_stats(|stats| stats.torrent_completion);
+    let config = FakerConfig { upload_rate: 7.0, completion_percent, ..FakerConfig::default() };
+    handle.update_config(config, None).await.unwrap();
+    assert_eq!(handle.inner.lock().await.stats.left, left);
+    update.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn the_wait_for_the_first_answer_is_not_run_time() {
+    let (_tracker, url) = Recorder::start(Duration::from_millis(1200)).await;
+    for restored in [false, true] {
+        let handle = RatioFakerHandle::new(faker_for(&url, client("qbittorrent", None)));
+        if restored {
+            let mut stats = handle.stats_snapshot();
+            stats.state = FakerState::Running;
+            handle.restore_snapshot(stats).await;
+            assert!(handle.mark_pending_start().await);
+        }
+        handle.start_or_restore().await.unwrap();
+        handle.update().await.unwrap();
+        let stats = handle.stats_snapshot();
+        assert_eq!(stats.state, FakerState::Running);
+        assert!(stats.elapsed_time < Duration::from_secs(1), "{:?}", stats.elapsed_time);
+        assert!(stats.uploaded < 50 * 1024, "{}", stats.uploaded);
+    }
+}
+
+#[tokio::test]
+async fn a_download_that_ends_with_a_pause_or_a_stop_is_still_told_completed() {
+    for stop in [false, true] {
+        let (handle, tracker) = running(FAST).await;
+        {
+            let mut guard = handle.inner.lock().await;
+            guard.config.download_rate = 1000.0;
+            guard.stats.left = 100 * 1024;
+            guard.last_update = Instant::now().checked_sub(Duration::from_secs(5)).unwrap();
+        }
+        if stop {
+            handle.stop().await.unwrap();
+            handle.start().await.unwrap();
+        } else {
+            handle.pause_active().await.unwrap();
+            handle.resume_paused().await.unwrap();
+        }
+        assert!(handle.stats_snapshot().left > 0);
+        assert!(handle.stats_snapshot().torrent_completion < 100.0);
+        handle.inner.lock().await.last_update =
+            Instant::now().checked_sub(Duration::from_secs(5)).unwrap();
+        handle.update().await.unwrap();
+        handle.update().await.unwrap();
+        let expected: &[&str] = if stop {
+            &["started qB", "stopped qB", "started qB", "completed qB"]
+        } else {
+            &["started qB", "completed qB"]
+        };
+        assert_eq!(tracker.wait_for(expected.len()).await, expected);
+        let stats = handle.stats_snapshot();
+        assert_eq!((stats.left, stats.downloaded), (0, 100 * 1024));
+    }
+}
+
+#[tokio::test]
+async fn a_tracker_down_for_long_gets_started_again() {
+    for (minutes, event) in [(65, " qB"), (67, "started qB")] {
+        let (handle, tracker) = running(FAST).await;
+        {
+            let mut guard = handle.inner.lock().await;
+            guard.mark_tracker_degraded("Tracker unavailable");
+            guard.stats.last_announce = Instant::now().checked_sub(Duration::from_mins(minutes));
+            guard.stats.next_announce = Some(Instant::now());
+        }
+        handle.update().await.unwrap();
+        assert_eq!(tracker.wait_for(2).await, ["started qB", event]);
+        let known = tracker.announces()[1].tracker_id.clone();
+        assert_eq!(known, if event == " qB" { "old" } else { "" });
+        assert!(handle.stats_snapshot().tracker_error.is_none());
+    }
+}
+
+#[tokio::test]
+async fn a_download_that_ends_with_a_client_change_is_told_by_the_new_client_once_started() {
+    let (handle, tracker) = running(SLOW).await;
+    let end_download = async || {
+        let mut guard = handle.inner.lock().await;
+        guard.config.download_rate = 1000.0;
+        guard.last_update = Instant::now().checked_sub(Duration::from_secs(5)).unwrap();
+    };
+    handle.inner.lock().await.stats.left = 100 * 1024;
+    end_download().await;
+    let mut config = client("transmission", None);
+    config.download_rate = 1000.0;
+    config.completion_percent = handle.stats_snapshot().torrent_completion;
+    handle.update_config(config, None).await.unwrap();
+    // Ended while the old client is still leaving
+    end_download().await;
+    handle.update().await.unwrap();
+    for _ in 0..40 {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        handle.update().await.unwrap();
+    }
+    assert_eq!(tracker.events(), ["started qB", "stopped qB", "started TR", "completed TR"]);
+}
+
+#[tokio::test]
+async fn a_client_change_does_not_move_a_download_backwards() {
+    let (handle, _tracker) = running(FAST).await;
+    {
+        let mut guard = handle.inner.lock().await;
+        let size = guard.torrent.total_size;
+        guard.config.download_rate = 10.0;
+        guard.config.randomize_rates = false;
+        guard.stats.left = size;
+        guard.stats.downloaded = 0;
+        guard.stats.torrent_completion = 0.0;
+        guard.last_update = Instant::now().checked_sub(Duration::from_secs(3)).unwrap();
+    }
+    // The completion sent with the settings is the one known before the change
+    let mut config = client("transmission", None);
+    config.completion_percent = 0.0;
+    handle.update_config(config, None).await.unwrap();
+    let size = handle.inner.lock().await.torrent.total_size;
+    let stats = handle.stats_snapshot();
+    assert!(stats.downloaded > 0);
+    assert_eq!(stats.left + stats.downloaded, size);
+}
+
+/// A tracker that refuses one announce out of three, with what it accepted and what it refused.
+#[allow(clippy::excessive_nesting)]
+async fn moody_tracker() -> (Arc<StdMutex<Vec<(Announce, u64, u64, bool)>>>, String) {
+    let log = Arc::new(StdMutex::new(Vec::new()));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/announce", listener.local_addr().unwrap());
+    let shared = Arc::clone(&log);
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let shared = Arc::clone(&shared);
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let n = socket.read(&mut buf).await.unwrap_or(0);
+                let request = String::from_utf8_lossy(&buf[..n]).to_string();
+                let one = Recorder::default();
+                one.record(&request);
+                let number = |name: &str| -> u64 {
+                    let line = request.lines().next().unwrap_or_default();
+                    line.split(['?', '&', ' '])
+                        .find_map(|part| part.strip_prefix(name)?.strip_prefix('='))
+                        .and_then(|value| value.parse().ok())
+                        .unwrap_or_default()
+                };
+                let accepted = rand::random_range(0..3) > 0;
+                if let Some(announce) = one.announces().pop() {
+                    let entry = (announce, number("downloaded"), number("left"), accepted);
+                    shared.lock().unwrap().push(entry);
+                }
+                tokio::time::sleep(Duration::from_millis(rand::random_range(0..6))).await;
+                let reply = if accepted {
+                    let body = "d8:completei5e10:incompletei5e8:intervali1800e5:peers0:e";
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                } else {
+                    "HTTP/1.1 503 Down\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        .to_string()
+                };
+                let _ = socket.write_all(reply.as_bytes()).await;
+            });
+        }
+    });
+    (log, url)
+}
+
+/// Whatever the user does and however the tracker answers, the announces stay coherent.
+#[tokio::test]
+#[allow(clippy::excessive_nesting)]
+async fn random_actions_keep_the_announces_coherent() {
+    for round in 0..40 {
+        let (log, url) = moody_tracker().await;
+        let mut config = client("qbittorrent", None);
+        config.completion_percent = 0.0;
+        config.download_rate = 400.0;
+        let handle = RatioFakerHandle::new(faker_for(&url, config.clone()));
+        let size = {
+            let mut guard = handle.inner.lock().await;
+            let torrent = TorrentInfo { total_size: 3_000_000, ..(*guard.torrent).clone() };
+            guard.torrent = Arc::new(torrent);
+            guard.stats.left = 3_000_000;
+            guard.stats.downloaded = 0;
+            guard.stats.torrent_completion = 0.0;
+            3_000_000
+        };
+        handle.start().await.unwrap();
+        let mut trace = Vec::new();
+        for _ in 0..40 {
+            let action = rand::random_range(0..12);
+            trace.push(action);
+            match action {
+                0 => handle.stop().await.unwrap(),
+                1 => handle.start().await.unwrap(),
+                2 => drop(handle.pause_active().await),
+                3 => drop(handle.resume_paused().await),
+                4 => {
+                    let known = handle.stats_snapshot().torrent_completion;
+                    let id = if rand::random() { "transmission" } else { "qbittorrent" };
+                    let mut change = client(id, None);
+                    change.download_rate = 400.0;
+                    change.completion_percent = known;
+                    handle.update_config(change, None).await.unwrap();
+                }
+                5 => {
+                    // The tracker was not reached for hours
+                    let mut guard = handle.inner.lock().await;
+                    if guard.stats.last_announce.is_some() {
+                        guard.stats.last_announce =
+                            Instant::now().checked_sub(Duration::from_hours(3));
+                    }
+                }
+                6 => handle.inner.lock().await.stats.next_announce = Some(Instant::now()),
+                _ => {
+                    {
+                        let mut guard = handle.inner.lock().await;
+                        if let Some(past) = guard.last_update.checked_sub(Duration::from_secs(1)) {
+                            guard.last_update = past;
+                        }
+                    }
+                    let _ = handle.update().await;
+                }
+            }
+        }
+        handle.stop().await.unwrap();
+
+        let sent = log.lock().unwrap().clone();
+        let context = || {
+            let events: Vec<_> = sent
+                .iter()
+                .map(|(a, down, left, ok)| {
+                    format!("{} {} d={down} l={left} {ok}", a.event, &a.peer_id[1..3])
+                })
+                .collect();
+            format!("round {round}, actions {trace:?}\n{}", events.join("\n"))
+        };
+        let mut peers: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
+        // By peer: a client replaced just before the stop may leave after the new one
+        let mut uploaded: std::collections::HashMap<String, u64> = std::collections::HashMap::new();
+        let mut completed = 0;
+        for (announce, downloaded, left, accepted) in &sent {
+            assert_eq!(downloaded + left, size, "bytes lost or counted twice\n{}", context());
+            let last = uploaded.entry(announce.peer_id.clone()).or_default();
+            assert!(announce.uploaded >= *last, "uploaded goes back\n{}", context());
+            *last = announce.uploaded;
+            let known = peers.entry(announce.peer_id.clone()).or_default();
+            match announce.event.as_str() {
+                "started" => *known |= accepted,
+                "stopped" => *known = false,
+                "completed" => {
+                    assert!(*known, "completed by a peer never started\n{}", context());
+                    assert_eq!(*left, 0, "completed before the end\n{}", context());
+                    completed += usize::from(*accepted);
+                }
+                _ => {}
+            }
+        }
+        assert!(completed <= 1, "completed told twice\n{}", context());
+        assert_eq!(sent.last().map(|s| s.0.event.as_str()), Some("stopped"), "{}", context());
+    }
+}

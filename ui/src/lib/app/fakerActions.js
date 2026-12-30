@@ -26,8 +26,15 @@ function isLocalDesktop() {
 // Actions of the standard view on the instance shown and on all instances: torrent selection,
 // start, stop, pause, resume and manual update.
 // polling: from createInstancePolling(); getClientVersions: () => versions by client;
-// isServerMode: () => boolean; showErrorDialog: (title, message) => void.
-export function createFakerActions({ polling, getClientVersions, isServerMode, showErrorDialog }) {
+// isServerMode: () => boolean; syncConfig: id => void, sends the settings shown to the backend;
+// showErrorDialog: (title, message) => void.
+export function createFakerActions({
+  polling,
+  getClientVersions,
+  isServerMode,
+  syncConfig,
+  showErrorDialog,
+}) {
   const {
     getInstance,
     clearInstanceIntervals,
@@ -101,6 +108,8 @@ export function createFakerActions({ polling, getClientVersions, isServerMode, s
         statusMessage: t('Torrent loaded successfully'),
         statusType: 'success',
       });
+      // Only this page has the settings chosen before the torrent, and those of the default preset
+      syncConfig(id);
 
       setTimeout(() => {
         // Only update status if the instance is not running

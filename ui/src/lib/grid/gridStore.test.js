@@ -7,6 +7,7 @@ import {
   applyBaseGridFilters,
   buildStateFilterEntries,
   buildTagFilterEntries,
+  withUniqueTags,
 } from './gridFilters.js';
 
 test('applyBaseGridFilters keeps search, state, and tag behavior', () => {
@@ -150,4 +151,12 @@ test('buildTagFilterEntries includes untagged row', () => {
       count: 1,
     },
   ]);
+});
+
+test('a tag given twice is shown and counted once', () => {
+  const summary = withUniqueTags({ id: '1', tags: ['foo', 'foo', 'bar'] });
+  assert.deepEqual(summary.tags, ['foo', 'bar']);
+  assert.equal(buildTagFilterEntries([summary]).find(entry => entry.value === 'foo').count, 1);
+  const untouched = { id: '2', tags: ['foo'] };
+  assert.equal(withUniqueTags(untouched), untouched);
 });

@@ -329,7 +329,7 @@ pub async fn grid_import_folder(
 
     for entry in entries.flatten() {
         let file_path = entry.path();
-        if file_path.extension().and_then(|e| e.to_str()) != Some("torrent") {
+        if !file_path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("torrent")) {
             continue;
         }
 

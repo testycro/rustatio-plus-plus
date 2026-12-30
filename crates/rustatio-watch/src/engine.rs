@@ -427,34 +427,31 @@ impl<E: WatchEngine + 'static> WatchService<E> {
         Ok(destination)
     }
 
-    /// Archives the watch folder file that created the instance with this info hash, when that
-    /// file is still on disk. Returns `Ok(None)` when there is no such file. The instance itself
-    /// is left to the caller.
+    /// Archives the watch folder files of the instance with this info hash, copies included: one
+    /// left there would be loaded again at the next start. Returns the new place of the first, or
+    /// `Ok(None)` when there is no such file. The instance itself is left to the caller.
     pub async fn archive_by_info_hash(
         &self,
         info_hash: &[u8; 20],
         archive_dir: &Path,
     ) -> Result<Option<PathBuf>, String> {
-        let relative = {
-            let path_to_hash = self.path_to_hash.read().await;
-            path_to_hash.iter().find(|(_, hash)| *hash == info_hash).map(|(path, _)| path.clone())
-        };
-        let Some(relative) = relative else {
-            return Ok(None);
-        };
-
-        let file = self.config.watch_dir.join(&relative);
-        if !file.is_file() {
+        let mut files = self.files_of(info_hash).await;
+        if files.is_empty() {
             return Ok(None);
         }
+        files.sort();
         self.check_archive_dir(archive_dir)?;
 
-        let destination = archive_torrent_file(&file, archive_dir)?;
-
-        self.path_to_hash.write().await.remove(&relative);
+        let mut first = None;
+        for relative in &files {
+            let destination =
+                archive_torrent_file(&self.config.watch_dir.join(relative), archive_dir)?;
+            self.path_to_hash.write().await.remove(relative);
+            first.get_or_insert(destination);
+        }
         self.loaded_hashes.write().await.remove(info_hash);
 
-        Ok(Some(destination))
+        Ok(first)
     }
 
     async fn files_of(&self, info_hash: &[u8; 20]) -> Vec<PathBuf> {

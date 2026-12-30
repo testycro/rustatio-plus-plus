@@ -249,6 +249,16 @@ pub fn load_instance_torrent(id: u32, file_bytes: &[u8]) -> Result<JsValue, JsVa
         return Err(JsValue::from_str("Duplicate torrent skipped: already imported"));
     }
 
+    // The same torrent again keeps its tags, as on the server
+    let tags = INSTANCES.with(|instances| {
+        instances
+            .borrow()
+            .get(&id)
+            .filter(|instance| instance.torrent_info_hash == torrent_info_hash)
+            .map(|instance| instance.tags.clone())
+            .unwrap_or_default()
+    });
+
     let torrent = Arc::new(torrent.without_files());
     let summary = Arc::new(torrent.summary());
 
@@ -266,7 +276,7 @@ pub fn load_instance_torrent(id: u32, file_bytes: &[u8]) -> Result<JsValue, JsVa
                 torrent_info_hash,
                 cumulative_uploaded: 0,
                 cumulative_downloaded: 0,
-                tags: Vec::new(),
+                tags,
                 created_at: now_millis(),
             },
         )

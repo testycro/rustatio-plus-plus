@@ -265,7 +265,9 @@ impl Engine {
         let tags = revert.tags.join(", ");
         if self.config.settings().dry_run {
             self.log.log(&format!("Would {undo} '{name}' and removetags '{tags}'"), "f_recycle");
-            return None;
+            // Its tags are there: done before the dry run, it is undone once the dry run is off
+            let applied = tags_of(&instance);
+            return revert.tags.iter().any(|tag| applied.contains(tag)).then(|| revert.clone());
         }
 
         let state = state_of(&instance);

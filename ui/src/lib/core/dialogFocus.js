@@ -30,6 +30,9 @@ function focusables(node) {
   );
 }
 
+// Panels of the open dialogs, the last one on top
+const panels = [];
+
 /** Svelte action for the panel of a modal dialog (give it tabindex="-1"). */
 export function dialogFocus(node) {
   const previous = document.activeElement;
@@ -60,9 +63,26 @@ export function dialogFocus(node) {
     }
   }
 
+  // The element that had the focus was removed (form replaced by its result...): the page has it,
+  // and the dialog no longer gets the keys
+  function lostKeydown(event) {
+    if (event.target !== document.body || panels.at(-1) !== node) return;
+    if (event.key !== 'Tab' && event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    const { key, shiftKey } = event;
+    node.dispatchEvent(
+      new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true })
+    );
+  }
+
+  panels.push(node);
+  document.addEventListener('keydown', lostKeydown, true);
   node.addEventListener('keydown', keydown);
   return {
     destroy() {
+      panels.splice(panels.indexOf(node), 1);
+      document.removeEventListener('keydown', lostKeydown, true);
       cancelAnimationFrame(frame);
       node.removeEventListener('keydown', keydown);
       if (previous instanceof HTMLElement && previous.isConnected) {

@@ -736,3 +736,18 @@ fn one_unreadable_instance_does_not_hide_the_others() {
     assert_eq!(lost.len(), 1);
     assert!(lost[0].starts_with("2: "), "{lost:?}");
 }
+
+#[tokio::test]
+async fn a_value_no_torrent_can_have_is_refused() {
+    let state = app_state();
+    insert_instance(&state, 7, FakerConfig::default()).await;
+    for changes in [
+        serde_json::json!({ "port": 0 }),
+        serde_json::json!({ "upload_rate": -5.0 }),
+        serde_json::json!({ "completion_percent": 150.0 }),
+    ] {
+        assert!(state.change_config(7, &changes).await.is_err(), "{changes}");
+    }
+    assert!(state.change_config(7, &serde_json::json!({ "upload_rate": 0.0 })).await.is_ok());
+    assert_eq!(state.fakers.read().await[&7].config.port, FakerConfig::default().port);
+}

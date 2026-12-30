@@ -513,6 +513,20 @@ async fn a_file_that_could_not_be_archived_is_kept() {
 }
 
 #[tokio::test]
+async fn nothing_is_deleted_while_the_files_of_the_folder_are_not_known() {
+    let s = archiving(false);
+    s.fake.failing.store(true, std::sync::atomic::Ordering::Relaxed);
+    s.engine.process_rules().await;
+    assert!(writes(&s.fake).iter().any(|(_, e, _)| e == "watch/files"));
+    assert!(!writes(&s.fake).iter().any(|(method, _, _)| method == "DELETE"));
+
+    s.fake.failing.store(false, std::sync::atomic::Ordering::Relaxed);
+    s.engine.process_rules().await;
+    assert!(s.dir.path().join("archived").join("a.torrent").exists());
+    assert!(file_deleted(&s));
+}
+
+#[tokio::test]
 async fn a_dry_run_archives_nothing() {
     let s = archiving(true);
     s.engine.process_rules().await;
@@ -541,6 +555,30 @@ async fn the_watcher_pauses_the_torrent_of_the_line_not_its_namesake() {
     assert_eq!(calls[0].1, "grid/pause");
     assert_eq!(calls[0].2, Some(json!({ "ids": ["b"] })));
     assert_eq!(s.engine.watcher_snapshot()["state"]["b"]["name"], "Ubuntu");
+}
+
+/// A torrent paused by the watcher an hour ago for 10 min, and one a dry run pretended to pause.
+#[tokio::test]
+async fn a_pause_that_ends_during_a_dry_run_is_undone_after_it() {
+    let mut paused = instance("a", "A", "Paused", "http://x/1", 1.0);
+    paused["tags"] = json!(["Err 5h"]);
+    let s = setup("", json!([paused, instance("b", "B", "Running", "http://x/1", 1.0)]));
+    let pause = json!({
+        "counts": {}, "action": 1.0, "last_count_time": 1.0, "window": 0.0,
+        "active": { "action": "pause", "tags": ["Err 5h"], "duration": 600.0, "rule": 1 },
+    });
+    let saved = json!({ "a": pause, "b": pause });
+    std::fs::write(s.dir.path().join("check_logs.json"), saved.to_string()).unwrap();
+    let overrides = BTreeMap::from([("DRY_RUN".to_string(), json!(true))]);
+    let config = Arc::new(ConfigManager::new(&DaemonPaths::in_data_dir(s.dir.path()), &overrides));
+    let backend: Arc<dyn Backend> = Arc::<Fake>::clone(&s.fake);
+    let engine = Engine::new(backend, config, Arc::new(DaemonLog::new(Level::Error)));
+
+    engine.process_rules().await;
+    engine.check_expirations().await;
+    assert_eq!(writes(&s.fake).len(), 0);
+    let state = engine.watcher_snapshot();
+    assert_eq!(state["state"].as_object().unwrap().keys().collect::<Vec<_>>(), ["a"]);
 }
 
 #[tokio::test]

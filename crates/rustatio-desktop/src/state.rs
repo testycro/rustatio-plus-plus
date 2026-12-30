@@ -53,6 +53,21 @@ pub struct FakerInstance {
     pub source: rustatio_watch::InstanceSource,
 }
 
+impl FakerInstance {
+    /// Runs `action` on this instance with its name and its id in the log lines, which the
+    /// watcher of the daemon needs to know the torrent.
+    pub fn logged<F: std::future::Future>(
+        &self,
+        id: u32,
+        action: impl FnOnce(Arc<RatioFakerHandle>) -> F,
+    ) -> rustatio_core::logger::WithInstanceContext<F> {
+        let id = id.to_string();
+        let name = &self.summary.name;
+        let label = if name.is_empty() { id.clone() } else { name.clone() };
+        rustatio_core::logger::with_instance(&id, label, action(Arc::clone(&self.faker)))
+    }
+}
+
 pub fn build_summary(id: u32, instance: &FakerInstance, stats: &FakerStats) -> InstanceSummary {
     let state = match stats.state {
         FakerState::Paused => "paused",

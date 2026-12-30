@@ -153,6 +153,13 @@ impl Extras {
         for (key, extra) in &mut self.trackers {
             if !extra.busy && !extra.paused && now >= extra.next {
                 extra.busy = true;
+                // Down for long: as after a long pause
+                if extra.answered.is_some_and(|(at, interval)| {
+                    is_forgotten(now.saturating_duration_since(at), interval)
+                }) {
+                    extra.started = None;
+                    extra.answered = None;
+                }
                 let event = if extra.started.is_some() {
                     TrackerEvent::None
                 } else {
@@ -322,7 +329,7 @@ mod tests {
         let mut extras = Extras::default();
         let mut now = Instant::now();
         let mut turn = async |extras: &mut Extras| {
-            now += Duration::from_hours(3);
+            now += Duration::from_hours(1);
             extras.follow_with(wanted(), now, |_| false);
             extras.follow_clients().await;
             extras.announce_due(now);
@@ -345,6 +352,25 @@ mod tests {
         extras.follow_with(HashMap::new(), Instant::now(), |_| false);
         while extras.running.join_next().await.is_some() {}
         assert_eq!(tracker.events()[4..], ["stopped TR"]);
+    }
+
+    #[tokio::test]
+    async fn an_extra_tracker_down_for_long_gets_started_again() {
+        let (tracker, url) = Recorder::start(Duration::from_millis(1)).await;
+        let faker = handle();
+        let key: Key = ([7; 20], url);
+        let mut extras = Extras::default();
+        let mut now = Instant::now();
+        extras.follow_with(HashMap::from([(key, faker)]), now, |_| false);
+        // The next announces of a tracker that is down are the retries: here after 65, 67 min
+        for minutes in [1, 65, 67] {
+            now += Duration::from_mins(minutes);
+            extras.announce_due(now);
+            while let Some(done) = extras.running.join_next().await {
+                extras.finish(done.unwrap(), now).await;
+            }
+        }
+        assert_eq!(tracker.events(), ["started qB", " qB", "started qB"]);
     }
 
     #[tokio::test]

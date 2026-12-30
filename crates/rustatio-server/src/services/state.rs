@@ -20,6 +20,7 @@ use std::time::Duration;
 use tokio::sync::{broadcast, Mutex, RwLock};
 
 mod configs;
+pub use configs::check_changes;
 mod instances;
 mod network;
 mod presets;

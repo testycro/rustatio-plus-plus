@@ -60,6 +60,23 @@ fn save_state_sync(state: &AppState) {
     }
 }
 
+/// The end of the session of the desktop, a `kill` or a Ctrl-C: the app ends as from its menu, with
+/// its state saved and the trackers told. Not SIGHUP: `nohup` relies on it being ignored.
+#[cfg(unix)]
+async fn exit_on_signal(app: tauri::AppHandle) {
+    use tokio::signal::unix::{signal, SignalKind};
+    let (Ok(mut terminate), Ok(mut interrupt)) =
+        (signal(SignalKind::terminate()), signal(SignalKind::interrupt()))
+    else {
+        return;
+    };
+    tokio::select! {
+        _ = terminate.recv() => {}
+        _ = interrupt.recv() => {}
+    }
+    app.exit(0);
+}
+
 /// How often the instances are checked for a change to save.
 const CHANGE_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
 /// The totals change all the time: they are saved at this interval.
@@ -178,17 +195,18 @@ async fn restore_saved_instances(
     // tracker gate): one after the other, a tracker that is down made the watch folder and the
     // scheduler wait for (torrents in error x request timeout) before starting.
     let mut starts = tokio::task::JoinSet::new();
+    let started = auto_start_ids.clone();
     for id in auto_start_ids {
-        let faker = {
+        let start = {
             let fakers = state.fakers.read().await;
             match fakers.get(&id) {
-                Some(instance) => Arc::clone(&instance.faker),
+                Some(instance) => instance.logged(id, |faker| async move { faker.start().await }),
                 None => continue,
             }
         };
         let app_handle = app_handle.clone();
         starts.spawn(async move {
-            match faker.start().await {
+            match start.await {
                 Ok(()) => {
                     log_and_emit!(
                         &app_handle,
@@ -202,6 +220,21 @@ async fn restore_saved_instances(
                 }
             }
         });
+    }
+
+    // The state may be saved from now on: not before they are at least starting, they would be
+    // saved as stopped
+    for _ in 0..100 {
+        let waiting = {
+            let fakers = state.fakers.read().await;
+            started.iter().any(|id| {
+                fakers.get(id).is_some_and(|i| matches!(i.faker.state(), FakerState::Stopped))
+            })
+        };
+        if !waiting {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
 
     tauri::async_runtime::spawn(async move {
@@ -530,9 +563,13 @@ fn main() {
             let watch_state = Arc::clone(&state_inner.watch);
 
             let scheduler_state = state_inner.clone();
+            // No save before every saved instance is back, that of the exit included: it would
+            // lose the missing ones. The other saves (daemon started with the app, settings) wait
+            let restoring = Arc::clone(&state_inner.save_lock).try_lock_owned().ok();
             tauri::async_runtime::spawn(async move {
                 restore_saved_instances(app_handle.clone(), state_inner.clone(), saved_instances)
                     .await;
+                drop(restoring);
 
                 let mut watch =
                     watch::build_watch_service(state_inner, default_config, watch_settings);
@@ -547,9 +584,11 @@ fn main() {
                 // watch-folder deletions can update its loaded hashes.
                 scheduler::spawn(scheduler_state.clone(), app_handle);
 
-                // Not before every saved instance is back: a save would lose the missing ones
                 auto_save(scheduler_state).await;
             });
+
+            #[cfg(unix)]
+            tauri::async_runtime::spawn(exit_on_signal(app.handle().clone()));
 
             // Embedded admin daemon (no-op when no compiled daemon is bundled)
             daemon::spawn(app.handle().clone());

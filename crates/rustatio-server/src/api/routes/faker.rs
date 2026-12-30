@@ -13,8 +13,9 @@ use utoipa::ToSchema;
 
 use crate::api::{
     common::{ApiError, ApiSuccess, EmptyData},
-    ServerState,
+    guard, ServerState,
 };
+use crate::services::state::check_changes;
 use crate::services::InstanceLifecycle;
 
 #[derive(Deserialize, ToSchema)]
@@ -39,6 +40,7 @@ pub struct StartFakerRequest {
     request_body = StartFakerRequest,
     responses(
         (status = 200, description = "Faker started", body = ApiSuccess<EmptyData>),
+        (status = 400, description = "Invalid instance ID or setting", body = ApiError),
         (status = 401, description = "Unauthorized", body = ApiError),
         (status = 500, description = "Failed to start faker", body = ApiError)
     )
@@ -49,6 +51,10 @@ pub async fn start_faker(
     Json(request): Json<StartFakerRequest>,
 ) -> Response {
     if !state.app.instance_exists(&id).await {
+        // The id comes from the client here: it becomes the key of a new instance
+        if !guard::is_valid_instance_id(&id) {
+            return ApiError::response(StatusCode::BAD_REQUEST, "Invalid instance id");
+        }
         let config: FakerConfig = match serde_json::from_value(request.config.clone()) {
             Ok(config) => config,
             Err(e) => {
@@ -56,6 +62,9 @@ pub async fn start_faker(
                 return ApiError::response(StatusCode::UNPROCESSABLE_ENTITY, message);
             }
         };
+        if let Err(e) = check_changes(&FakerConfig::default(), &config) {
+            return ApiError::response(StatusCode::BAD_REQUEST, e);
+        }
         if let Err(e) = state.app.create_instance(&id, request.torrent, config).await {
             return ApiError::response(StatusCode::INTERNAL_SERVER_ERROR, e);
         }
@@ -257,4 +266,35 @@ pub fn router() -> Router<ServerState> {
         .route("/faker/{id}/update", post(update_faker))
         .route("/faker/{id}/stats", get(get_stats))
         .route("/faker/{id}/stats-only", post(update_stats_only))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::services::{AppState, WatchConfig, WatchService};
+    use std::sync::Arc;
+
+    #[tokio::test]
+    async fn a_start_creates_no_instance_with_an_invalid_id_or_setting() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let app = AppState::new(&temp.path().to_string_lossy());
+        let watch = WatchService::new(WatchConfig::from_env().0, app.clone());
+        let state = ServerState {
+            app: app.clone(),
+            watch: Arc::new(tokio::sync::RwLock::new(watch)),
+            daemon: None,
+            updates: crate::updates::UpdateService::new(temp.path()),
+        };
+        for (id, port) in [("a b", 6881), ("good", 0)] {
+            let config = FakerConfig { port, ..FakerConfig::default() };
+            let request = StartFakerRequest {
+                torrent: TorrentInfo::default(),
+                config: serde_json::to_value(config).expect("json"),
+            };
+            let response =
+                start_faker(State(state.clone()), Path(id.to_string()), Json(request)).await;
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+            assert!(!app.instance_exists(id).await);
+        }
+    }
 }

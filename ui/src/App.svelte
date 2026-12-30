@@ -57,6 +57,7 @@
   import DaemonView from './components/daemon/DaemonView.svelte';
   import StatsView from './components/stats/StatsView.svelte';
   import { buildFakerConfig } from './lib/core/fakerConfig.js';
+  import { presetUpdates } from './lib/presets/customPreset.js';
   import { preferredVersion, setClientCatalog } from './lib/clients/clientCatalog.js';
 
   // Import grid store
@@ -147,6 +148,8 @@
   // Debounce timers for syncing config to server, by instance: a change of another instance must
   // not cancel the pending one
   const configSyncTimeouts = new Map();
+  // Instances whose last settings were refused
+  const configSyncErrors = new Set();
   const sessionSaver = createSessionSaver(() => {
     const insts = get(instances);
     const active = get(activeInstance);
@@ -155,11 +158,6 @@
 
   // Beforeunload handler reference for cleanup
   let beforeUnloadHandler = null;
-
-  // Track previous client to detect changes
-  let previousClient = null;
-  let previousPort = null;
-  let previousClientInstanceId = null;
 
   // Global error handler
   if (typeof window !== 'undefined') {
@@ -316,28 +314,6 @@
           });
         }
       }
-
-      // Update port when client changes (only if not running and client actually changed)
-      if (
-        inst.selectedClient &&
-        !inst.isRunning &&
-        !inst.vpnPortSync &&
-        clientDefaultPorts[inst.selectedClient] &&
-        sameId(previousClientInstanceId, inst.id) &&
-        previousClient !== null &&
-        previousClient !== inst.selectedClient &&
-        // A port chosen together with the client (edit dialog) stays
-        previousPort === inst.port
-      ) {
-        instanceActions.updateInstance(inst.id, {
-          port: clientDefaultPorts[inst.selectedClient],
-        });
-      }
-
-      // Track current client for next comparison
-      previousClient = inst.selectedClient;
-      previousPort = get(activeInstance)?.port ?? inst.port;
-      previousClientInstanceId = inst.id;
     });
 
     // Config save is handled by saveSession below, so we don't need a separate subscription
@@ -374,6 +350,7 @@
         const currentActiveId = get(activeInstanceId);
         if (currentActiveId) {
           startLiveStatsForInstance(currentActiveId);
+          refreshActiveSnapshot();
         }
       });
     });
@@ -391,6 +368,7 @@
         startLiveStatsForInstance(newActiveId);
       } else {
         stopLiveStats();
+        refreshActiveSnapshot();
       }
     });
 
@@ -472,13 +450,16 @@
     if (!visible) {
       stopLiveStats();
     } else if (get(viewMode) === 'standard') {
-      const instance = getInstance(get(activeInstanceId));
-      if (statsMode(instance) === 'snapshot') {
-        refreshSnapshot(instance);
-      } else {
-        startLiveStatsForInstance(instance?.id);
-      }
+      startLiveStatsForInstance(get(activeInstanceId));
+      refreshActiveSnapshot();
     }
+  }
+
+  // The instance shown is stopped or paused: the browser-only module may not know it any more
+  function refreshActiveSnapshot() {
+    if (getRunMode() === 'wasm' || get(viewMode) !== 'standard') return;
+    const instance = getInstance(get(activeInstanceId));
+    if (instance?.torrent && statsMode(instance) === 'snapshot') refreshSnapshot(instance);
   }
 
   // Summaries omit chart history and elapsed time. Paused and stopped sessions
@@ -571,6 +552,7 @@
               await handleAutoStop(instance.id, instance.stats);
             }
           }
+          if (changed.some(({ id }) => sameId(id, get(activeInstanceId)))) refreshActiveSnapshot();
         }
       });
     }
@@ -764,6 +746,7 @@
     polling,
     getClientVersions: () => clientVersions,
     isServerMode: () => isServerMode,
+    syncConfig: syncConfigToServer,
     showErrorDialog,
   });
 
@@ -788,13 +771,7 @@
   // wins.
   function applyRemoteConfigs(updates) {
     if (!Array.isArray(updates)) return;
-    // The default port of the client must not replace the port that came with the settings
-    previousClientInstanceId = null;
     instanceActions.applyConfigs(updates.filter(({ id }) => !configSyncTimeouts.has(String(id))));
-    const active = get(activeInstance);
-    previousClient = active?.selectedClient ?? null;
-    previousPort = active?.port ?? null;
-    previousClientInstanceId = active?.id ?? null;
   }
 
   // Sync instance config to server (debounced)
@@ -821,11 +798,49 @@
 
         await api.updateInstanceConfig(instanceId, config);
         devLog('log', `Synced config for instance ${instanceId} to server`);
+        if (configSyncErrors.delete(key)) {
+          instanceActions.updateInstance(instanceId, {
+            statusMessage: t('Ready to start faking'),
+            statusType: 'idle',
+          });
+        }
       } catch (error) {
         console.warn('Failed to sync config to server:', error);
+        // The browser-only build keeps the settings in the page
+        if (getRunMode() === 'wasm') return;
+        // Refused: none of the settings typed since are saved
+        configSyncErrors.add(key);
+        instanceActions.updateInstance(instanceId, {
+          statusMessage: t('Update failed: ') + (error?.message ?? error),
+          statusType: 'error',
+        });
       }
     }, 500);
     configSyncTimeouts.set(key, timeout);
+  }
+
+  // Preset applied from the settings, also to a running instance (like its edit dialog)
+  async function applyPreset(preset) {
+    const instance = get(activeInstance);
+    if (!instance) return;
+
+    const updates = presetUpdates(instance, preset.settings);
+    if (!instance.torrent || !instance.isRunning) {
+      instanceActions.updateInstance(instance.id, updates);
+      syncConfigToServer(instance.id);
+      return;
+    }
+
+    const config = buildFakerConfig({ ...instance, ...updates }, clientVersions, { isServerMode });
+    // The running torrent keeps its own progress
+    delete config.completion_percent;
+    try {
+      const result = await api.bulkUpdateConfigs([{ id: instance.id, config }]);
+      if (result?.failed?.length > 0) throw new Error(result.failed[0]?.error);
+      instanceActions.updateInstance(instance.id, updates);
+    } catch (error) {
+      showErrorDialog(preset.name, t('Update failed: ') + (error?.message ?? error));
+    }
   }
 
   async function handleCloseToTray() {
@@ -999,6 +1014,17 @@
                       updates.cumulativeUploadedBytes = 0;
                       updates.cumulativeDownloadedBytes = 0;
                     }
+                    // Another client chosen here: its own port, unless the VPN gives it
+                    const client = updates.selectedClient;
+                    if (
+                      client &&
+                      client !== $activeInstance.selectedClient &&
+                      clientDefaultPorts[client] &&
+                      !$activeInstance.isRunning &&
+                      !$activeInstance.vpnPortSync
+                    ) {
+                      updates.port = clientDefaultPorts[client];
+                    }
                     instanceActions.updateInstance($activeInstance.id, updates);
                     // Sync config to server (debounced) so it persists across page refreshes
                     syncConfigToServer($activeInstance.id);
@@ -1127,7 +1153,7 @@
   </div>
 {/if}
 
-<SettingsDialog bind:isOpen={showSettings} />
+<SettingsDialog bind:isOpen={showSettings} onApplyPreset={applyPreset} />
 
 {#if isTauri}
   <ServersDialog bind:isOpen={showServers} />

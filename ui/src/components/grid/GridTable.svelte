@@ -48,7 +48,8 @@
   let menuEl = $state(null);
 
   // Shift+click range select
-  let lastSelectedIndex = $state(null);
+  // By id: the rows move with the sort, the filters and the live stats
+  let lastSelectedId = null;
 
   // Delete confirmation dialog state
   let deleteConfirmVisible = $state(false);
@@ -278,17 +279,24 @@
     });
   }
 
+  // Row the range starts from; null when none was clicked yet or it is no longer shown
+  function rangeStart(currentIndex) {
+    const index = data.findIndex(d => sameId(d.id, lastSelectedId));
+    return index < 0 || index === currentIndex ? null : index;
+  }
+
   function handleRowClick(e, instance) {
     const currentIndex = data.findIndex(d => sameId(d.id, instance.id));
     if (currentIndex < 0) return;
 
     const shouldSelect = !$selectedIds.has(instance.id);
-    if (e.shiftKey && lastSelectedIndex !== null && lastSelectedIndex !== currentIndex) {
-      setRangeSelected(lastSelectedIndex, currentIndex, shouldSelect);
+    const start = e.shiftKey ? rangeStart(currentIndex) : null;
+    if (start !== null) {
+      setRangeSelected(start, currentIndex, shouldSelect);
     } else {
       setItemSelected(instance.id, shouldSelect);
     }
-    lastSelectedIndex = currentIndex;
+    lastSelectedId = instance.id;
   }
 
   function handleCheckboxChange(e, instance) {
@@ -296,13 +304,14 @@
     if (currentIndex < 0) return;
 
     const shouldSelect = Boolean(e.currentTarget.checked);
-    if (e.shiftKey && lastSelectedIndex !== null && lastSelectedIndex !== currentIndex) {
-      setRangeSelected(lastSelectedIndex, currentIndex, shouldSelect);
+    const start = e.shiftKey ? rangeStart(currentIndex) : null;
+    if (start !== null) {
+      setRangeSelected(start, currentIndex, shouldSelect);
     } else {
       setItemSelected(instance.id, shouldSelect);
     }
 
-    lastSelectedIndex = currentIndex;
+    lastSelectedId = instance.id;
   }
 
   function handleSelectAll() {
@@ -325,13 +334,6 @@
 
   let allSelected = $derived(data.length > 0 && data.every(d => $selectedIds.has(d.id)));
   let someSelected = $derived(data.some(d => $selectedIds.has(d.id)) && !allSelected);
-
-  $effect(() => {
-    if (lastSelectedIndex === null) return;
-    if (lastSelectedIndex >= data.length) {
-      lastSelectedIndex = null;
-    }
-  });
 </script>
 
 <svelte:window onmousedown={handleWindowMousedown} onkeydown={handleWindowKeydown} />

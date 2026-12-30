@@ -284,6 +284,21 @@ fn a_limit_changed_while_the_torrent_is_not_idling_is_followed() {
 }
 
 #[test]
+fn the_progress_of_a_stopped_torrent_follows_its_new_limits() {
+    let config = FakerConfig { completion_percent: 100.0, ..FakerConfig::default() };
+    let mut faker = sample_faker(77, config.clone());
+    faker.set_initial_uploaded(2048);
+    let limits = [(4096, 50.0), (1024, 100.0)];
+    for (stop_at_uploaded, progress) in limits {
+        let stop_at_uploaded = Some(stop_at_uploaded);
+        faker.update_config(FakerConfig { stop_at_uploaded, ..config.clone() }, None).unwrap();
+        assert!((faker.stats.upload_progress - progress).abs() < 0.01);
+    }
+    faker.update_config(config, None).unwrap();
+    assert!(faker.stats.upload_progress.abs() < 0.01);
+}
+
+#[test]
 fn a_huge_time_left_is_not_a_panic() {
     let mut stats = sample_faker(76, FakerConfig::default()).stats_snapshot();
     stats.left = u64::MAX;
@@ -2254,4 +2269,31 @@ fn a_scrape_does_not_cancel_the_recovery_of_a_stopped_faker() {
     assert_eq!(faker.stats.seeders, 3);
     assert!(faker.can_retry_tracker());
     assert!(faker.stats.tracker_retry_at_ms.is_some());
+}
+
+#[test]
+fn a_failed_completed_announce_is_sent_again_with_the_next_one() {
+    let mut faker = sample_faker(43, FakerConfig::default());
+    let event = |faker: &mut RatioFaker| {
+        faker.build_periodic_announce_plan().request.event.as_str().map(str::to_string)
+    };
+    faker.begin_start();
+    faker.apply_start_result(Ok(announce_ok()));
+    faker.apply_completed_announce_result(Err(http_error()));
+    assert_eq!(faker.stats.state, FakerState::Running);
+
+    // Until an announce gets through, then never again
+    assert_eq!(event(&mut faker).as_deref(), Some("completed"));
+    faker.apply_periodic_announce_result(Err(http_error()));
+    assert_eq!(event(&mut faker).as_deref(), Some("completed"));
+
+    // The tracker was down for so long that it forgot the peer: "started" goes first
+    faker.apply_periodic_announce_result(Err(http_error()));
+    faker.stats.last_announce = Instant::now().checked_sub(Duration::from_hours(3));
+    assert_eq!(event(&mut faker).as_deref(), Some("started"));
+    faker.apply_periodic_announce_result(Ok(announce_ok()));
+    assert!(faker.stats.next_announce.is_some_and(|next| next <= Instant::now()), "at once");
+    assert_eq!(event(&mut faker).as_deref(), Some("completed"));
+    faker.apply_periodic_announce_result(Ok(announce_ok()));
+    assert_eq!(event(&mut faker), None);
 }

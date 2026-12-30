@@ -52,7 +52,10 @@ impl Backend for NoteTaker {
     ) -> Option<Value> {
         if method == Method::Get {
             // Asked again (a slow cycle), the engine keeps its own copy, with its changes.
-            // No watch folder file either: nothing on the disk is ever touched
+            // No file in the watch folder either: nothing on the disk is ever touched
+            if endpoint == "watch/files" {
+                return Some(json!({ "success": true, "data": [] }));
+            }
             let instances = (endpoint == "instances")
                 .then(|| self.instances.lock().ok().and_then(|mut list| list.take()))
                 .flatten()?;

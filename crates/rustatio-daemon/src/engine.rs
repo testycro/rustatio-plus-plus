@@ -16,7 +16,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::backend::{Backend, Method};
 use crate::config::ConfigManager;
-use crate::logger::{global_rust_log_level, DaemonLog, Level};
+use crate::logger::DaemonLog;
 use crate::rules::{get_path, parse_rules, EvalContext, RandomCache, Rule, RuleProblem};
 use crate::watch_rules::{
     moved_rules, parse_watch_rules, WatchAction, WatchRule, DEFAULT_ANNOUNCE, DEFAULT_WATCH_RULES,

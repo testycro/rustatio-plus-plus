@@ -1,4 +1,5 @@
 use super::*;
+use crate::logger::Level;
 
 #[test]
 fn a_rule_much_slower_than_the_average_is_noticed() {

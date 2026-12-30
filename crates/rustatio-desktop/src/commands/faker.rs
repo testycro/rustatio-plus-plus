@@ -78,10 +78,15 @@ pub async fn start_faker(
                         config_with_cumulative.initial_uploaded = existing.cumulative_uploaded;
                     }
                     config_with_cumulative.initial_downloaded = existing.cumulative_downloaded;
-                    // The time seeded by the earlier sessions of this torrent goes on
+                    // The times of the earlier sessions of this torrent go on, those that ran
+                    // without the page of the instance (grid, daemon) included
+                    let stats = existing.faker.stats_snapshot();
+                    config_with_cumulative.initial_elapsed_secs = config_with_cumulative
+                        .initial_elapsed_secs
+                        .max(stats.elapsed_time.as_secs());
                     config_with_cumulative.initial_seeding_secs = config_with_cumulative
                         .initial_seeding_secs
-                        .max(existing.faker.stats_snapshot().seeding_time.as_secs());
+                        .max(stats.seeding_time.as_secs());
                     log_and_emit!(
                         &app,
                         instance_id,
@@ -149,7 +154,9 @@ pub async fn start_faker(
         // previous session, another peer for it, stops. Not waited for: a stop asked meanwhile
         // must reach the new session. Nothing is sent for one not running.
         if let Some(replaced) = replaced {
-            tokio::spawn(async move { replaced.faker.stop().await });
+            tokio::spawn(rustatio_core::logger::with_current_instance(async move {
+                replaced.faker.stop().await
+            }));
         }
 
         // HTTP happens here — no HashMap lock held
