@@ -2,7 +2,7 @@
 //! that the peer exchange brings the peers of all of them together. The first tracker, its
 //! statistics and its errors stay with the faker: nothing here changes them.
 
-use crate::faker::Identity;
+use crate::faker::{is_forgotten, Identity};
 use crate::peer_listener::PeerLookup;
 use crate::peer_sharing::PeerSharing;
 use crate::protocol::{AnnounceResponse, TrackerEvent};
@@ -33,6 +33,8 @@ struct Extra {
     failures: u32,
     /// The client the tracker knows, once it answered: the session is started there
     started: Option<Identity>,
+    /// Its last answer, and the interval it asked
+    answered: Option<(Instant, Duration)>,
     busy: bool,
     /// Busy with the "stopped" of the client before a change
     leaving: bool,
@@ -123,18 +125,26 @@ impl Extras {
         for (key, faker) in wanted {
             let paused = is_paused(&faker);
             let wait = Duration::from_millis(rand::random::<u64>() % START_SPREAD_MS);
-            self.trackers
-                .entry(key)
-                .or_insert_with(|| Extra {
-                    faker,
-                    next: now + wait,
-                    failures: 0,
-                    started: None,
-                    busy: false,
-                    leaving: false,
-                    paused,
-                })
-                .paused = paused;
+            let extra = self.trackers.entry(key).or_insert_with(|| Extra {
+                faker,
+                next: now + wait,
+                failures: 0,
+                started: None,
+                answered: None,
+                busy: false,
+                leaving: false,
+                paused,
+            });
+            let resumed = extra.paused && !paused;
+            extra.paused = paused;
+            // As for the first tracker (see `RatioFaker::resume`)
+            let forgotten =
+                |(at, interval)| is_forgotten(now.saturating_duration_since(at), interval);
+            if resumed && !extra.busy && extra.answered.is_some_and(forgotten) {
+                extra.started = None;
+                extra.answered = None;
+                extra.next = now;
+            }
         }
     }
 
@@ -180,8 +190,10 @@ impl Extras {
                 log_debug!("Extra tracker {}: {} peers", host, response.peers.len());
                 extra.failures = 0;
                 extra.started = Some(done.identity);
-                let interval = Duration::from_secs(u64::try_from(response.interval).unwrap_or(0));
-                extra.next = now + interval.clamp(MIN_INTERVAL, MAX_INTERVAL);
+                let interval = Duration::from_secs(u64::try_from(response.interval).unwrap_or(0))
+                    .clamp(MIN_INTERVAL, MAX_INTERVAL);
+                extra.answered = Some((now, interval));
+                extra.next = now + interval;
                 done.faker.set_extra_peers(&done.key.1, response.peers).await;
             }
             Err(e) => {
@@ -333,5 +345,28 @@ mod tests {
         extras.follow_with(HashMap::new(), Instant::now(), |_| false);
         while extras.running.join_next().await.is_some() {}
         assert_eq!(tracker.events()[4..], ["stopped TR"]);
+    }
+
+    #[tokio::test]
+    async fn a_long_pause_starts_again_on_the_extra_trackers() {
+        let (tracker, url) = Recorder::start(Duration::from_millis(1)).await;
+        let faker = handle();
+        let key: Key = ([7; 20], url);
+        let wanted = || HashMap::from([(key.clone(), Arc::clone(&faker))]);
+        let mut extras = Extras::default();
+        let mut now = Instant::now();
+        extras.follow_with(wanted(), now, |_| false);
+        now += Duration::from_mins(1);
+        // The tracker asks 30 min: 2.2 times it is 66 min
+        for pause in [0, 65, 67] {
+            extras.follow_with(wanted(), now, |_| true);
+            now += Duration::from_mins(pause);
+            extras.follow_with(wanted(), now, |_| false);
+            extras.announce_due(now);
+            while let Some(done) = extras.running.join_next().await {
+                extras.finish(done.unwrap(), now).await;
+            }
+        }
+        assert_eq!(tracker.events(), ["started qB", " qB", "started qB"]);
     }
 }

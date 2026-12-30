@@ -1,7 +1,7 @@
 //! Creation, start, restore, stop and update of a faker.
 
 use super::{
-    announce_interval, log_debug, log_info, log_trace, log_warn, ratio, AnnouncePlan,
+    announce_interval, is_forgotten, log_debug, log_info, log_trace, log_warn, ratio, AnnouncePlan,
     AnnounceResponse, Arc, ClientConfig, Duration, FakerConfig, FakerError, FakerState, FakerStats,
     Instant, PostStopAction, RatioFaker, Result, RngExt, TorrentInfo, TrackerClient, TrackerEvent,
     DEFAULT_ANNOUNCE_INTERVAL,
@@ -531,7 +531,17 @@ impl RatioFaker {
         let now = Instant::now();
         self.stats.state = FakerState::Running;
         self.rebase_timers_from_elapsed(now);
-        if self.stats.next_announce.is_none() {
+        let last_announce = self.stats.last_announce;
+        let forgotten = last_announce.is_some_and(|last| {
+            is_forgotten(now.saturating_duration_since(last), self.announce_interval)
+        });
+        if forgotten {
+            log_info!("Long pause: the tracker has dropped this peer, it starts again");
+            // Same peer ID, but a new session for the tracker: the next announce is a "started"
+            self.tracker_id = None;
+            self.stats.last_announce = None;
+            self.stats.next_announce = Some(now);
+        } else if self.stats.next_announce.is_none() {
             self.stats.next_announce = Some(now);
         }
         Ok(())

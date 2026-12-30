@@ -173,6 +173,15 @@ const SCRAPE_RETRY_DELAY: Duration = Duration::from_mins(30);
 
 /// Announce interval used when the tracker does not give a usable one.
 const DEFAULT_ANNOUNCE_INTERVAL: Duration = Duration::from_mins(30);
+/// Intervals without any announce after which a tracker is taken to have dropped the peer.
+const FORGOTTEN_AFTER_INTERVALS: f64 = 2.2;
+
+/// Whether a peer announced `since` ago every `interval` is no longer known by its tracker: it has
+/// to say "started" again.
+pub fn is_forgotten(since: Duration, interval: Duration) -> bool {
+    since > interval.mul_f64(FORGOTTEN_AFTER_INTERVALS)
+}
+
 /// Bounds of the interval asked by a tracker, in seconds.
 const MIN_ANNOUNCE_SECS: u64 = 60;
 const MAX_ANNOUNCE_SECS: u64 = 24 * 3600;

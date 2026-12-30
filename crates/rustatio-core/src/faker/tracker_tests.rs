@@ -319,3 +319,50 @@ fn another_proxy_keeps_the_user_agent_of_the_session() {
     faker.set_http_client(None).unwrap();
     assert_eq!(faker.tracker_client.client_config().version, "5.1.4");
 }
+
+/// Pauses a running torrent, then resumes it as if its last announce was `minutes` ago.
+async fn resumed_after(minutes: u64) -> (RatioFakerHandle, Recorder) {
+    let (handle, tracker) = running(FAST).await;
+    handle.pause_active().await.unwrap();
+    {
+        let ago = |minutes| Instant::now().checked_sub(Duration::from_mins(minutes));
+        let mut guard = handle.inner.lock().await;
+        guard.stats.last_announce = ago(minutes);
+        guard.stats.next_announce = ago(minutes.saturating_sub(30));
+        guard.stats.session_uploaded = 42;
+    }
+    handle.resume_paused().await.unwrap();
+    handle.update().await.unwrap();
+    (handle, tracker)
+}
+
+#[tokio::test]
+async fn a_long_pause_starts_again_with_the_same_peer() {
+    // The tracker asks 30 min: 2.2 times it is 66 min
+    let (_, tracker) = resumed_after(65).await;
+    assert_eq!(tracker.wait_for(2).await, ["started qB", " qB"]);
+    assert_eq!(tracker.announces()[1].tracker_id, "old");
+
+    let (handle, tracker) = resumed_after(67).await;
+    assert_eq!(tracker.wait_for(2).await, ["started qB", "started qB"]);
+    let sent = tracker.announces();
+    assert_eq!(sent[0].peer_id, sent[1].peer_id);
+    assert_eq!(sent[1].tracker_id, "");
+    let stats = handle.stats_snapshot();
+    assert!(stats.session_uploaded >= 42, "the session goes on");
+    assert!(stats.last_announce.is_some());
+}
+
+#[tokio::test]
+async fn a_long_pause_after_a_client_change_starts_once() {
+    let (handle, tracker) = running(FAST).await;
+    handle.pause_active().await.unwrap();
+    handle.inner.lock().await.stats.last_announce =
+        Instant::now().checked_sub(Duration::from_hours(9));
+    handle.update_config(client("transmission", None), None).await.unwrap();
+    assert_eq!(tracker.wait_for(2).await, ["started qB", "stopped qB"]);
+    handle.resume_paused().await.unwrap();
+    handle.update().await.unwrap();
+    handle.update().await.unwrap();
+    assert_eq!(tracker.wait_for(3).await, ["started qB", "stopped qB", "started TR"]);
+}
