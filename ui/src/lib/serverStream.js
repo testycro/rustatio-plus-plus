@@ -34,6 +34,8 @@ export function createEventStream(url, Source = globalThis.EventSource) {
   let connecting = false;
   let retryTimer = null;
   let retryDelay = RETRY_MIN_MS;
+  // Events sent while the connection was lost never arrive: the subscribers are told
+  let openedBefore = false;
 
   function hasSubscribers() {
     return handlers.log.size > 0 || handlers.instance.size > 0;
@@ -79,11 +81,13 @@ export function createEventStream(url, Source = globalThis.EventSource) {
     const handleInstance = event => dispatch('instance', event, 'instance event');
     source.addEventListener('instance', handleInstance);
     source.addEventListener('summaries', handleInstance);
-    if (typeof url === 'function') {
-      source.onopen = () => {
-        retryDelay = RETRY_MIN_MS;
-      };
-    }
+    source.onopen = () => {
+      retryDelay = RETRY_MIN_MS;
+      if (openedBefore) {
+        for (const handler of handlers.instance) handler({ type: 'reconnected' });
+      }
+      openedBefore = true;
+    };
 
     const opened = source;
     source.onerror = error => {
@@ -135,6 +139,7 @@ export function createEventStream(url, Source = globalThis.EventSource) {
   }
 
   function disconnect() {
+    openedBefore = false;
     generation += 1;
     connecting = false;
     clearRetry();

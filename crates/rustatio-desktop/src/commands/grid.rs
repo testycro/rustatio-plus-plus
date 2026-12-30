@@ -466,6 +466,7 @@ pub async fn grid_stop(
                 if let Some(instance) = fakers.get_mut(&id) {
                     instance.cumulative_uploaded = stats.uploaded;
                     instance.cumulative_downloaded = stats.downloaded;
+                    instance.config.completion_percent = stats.torrent_completion;
                 }
             }
         }
@@ -701,14 +702,12 @@ pub async fn grid_tag(
 
     for id in ids {
         if let Some(instance) = fakers.get_mut(&id) {
-            for tag in &remove_tags {
-                instance.tags.retain(|t| t != tag);
-            }
             for tag in &add_tags {
                 if !instance.tags.contains(tag) {
                     instance.tags.push(tag.clone());
                 }
             }
+            instance.tags.retain(|t| !remove_tags.contains(t));
             updated += 1;
         }
     }

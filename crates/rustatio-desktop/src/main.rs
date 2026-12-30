@@ -314,8 +314,8 @@ fn main() {
     let should_exit = Arc::new(AtomicBool::new(false));
     let close_prompt_open = Arc::new(AtomicBool::new(false));
 
-    // Only keep the saved proxy settings when the client builds: invalid
-    // settings must not be reported as active while traffic bypasses them.
+    // A saved proxy that cannot be used stays shown, to be corrected, and no tracker is contacted
+    // meanwhile: the traffic that must go through the proxy never leaves without it.
     let mut initial_http_client = rustatio_core::proxy::build_client(None).unwrap_or_default();
     let mut initial_proxy_settings = None;
 
@@ -326,7 +326,16 @@ fn main() {
                 initial_http_client = client;
                 initial_proxy_settings = Some(settings);
             }
-            Err(err) => log::warn!("Ignoring invalid saved proxy settings: {err}"),
+            Err(err) => {
+                log::error!(
+                    "The saved proxy cannot be used, no tracker is contacted until its settings \
+                     are corrected or it is turned off: {err}"
+                );
+                rustatio_core::proxy::set_in_use(&settings);
+                initial_http_client =
+                    rustatio_core::proxy::blocked_client().expect("a client with a constant proxy");
+                initial_proxy_settings = Some(settings);
+            }
         }
     }
 

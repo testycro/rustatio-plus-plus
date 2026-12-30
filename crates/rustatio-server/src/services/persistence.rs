@@ -4,9 +4,8 @@ use rustatio_core::{
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tokio::fs;
-use tokio::io::AsyncReadExt;
 use tokio::io::AsyncWriteExt;
 use utoipa::ToSchema;
 
@@ -173,11 +172,15 @@ pub struct Persistence {
     /// and the interleaved writes could corrupt `state.json`, wiping every
     /// instance on the next load (#166).
     write_lock: tokio::sync::Mutex<()>,
+    /// Set when the state file could neither be read nor set aside
+    read_only: AtomicBool,
 }
 
 /// Reads a state file. The seeding time of older saves is missing or started from 0: it is
 /// repaired by [`rustatio_core::saved_seeding_secs`] before the instances are read.
-pub fn parse_state(contents: &str) -> serde_json::Result<PersistedState> {
+///
+/// The instances that cannot be read are left out; the second value says which ones, and why.
+pub fn parse_state(contents: &str) -> serde_json::Result<(PersistedState, Vec<String>)> {
     let mut value: serde_json::Value = serde_json::from_str(contents)?;
     let version = value
         .get("version")
@@ -211,7 +214,28 @@ pub fn parse_state(contents: &str) -> serde_json::Result<PersistedState> {
             }
         }
     }
-    serde_json::from_value(value)
+    // One unreadable instance must not hide all the others
+    let mut lost = Vec::new();
+    let state = match PersistedState::deserialize(&value) {
+        Ok(state) => state,
+        Err(error) => {
+            let Some(instances) = value.get_mut("instances").and_then(|i| i.as_object_mut()) else {
+                return Err(error);
+            };
+            instances.retain(|id, instance| {
+                let readable = PersistedInstance::deserialize(&*instance);
+                if let Err(e) = &readable {
+                    lost.push(format!("{id}: {e}"));
+                }
+                readable.is_ok()
+            });
+            if lost.is_empty() {
+                return Err(error);
+            }
+            PersistedState::deserialize(&value)?
+        }
+    };
+    Ok((state, lost))
 }
 
 impl Persistence {
@@ -219,6 +243,7 @@ impl Persistence {
         Self {
             state_file: format!("{data_dir}/state.json"),
             write_lock: tokio::sync::Mutex::new(()),
+            read_only: AtomicBool::new(false),
         }
     }
 
@@ -230,50 +255,76 @@ impl Persistence {
             return PersistedState::new();
         }
 
-        match fs::File::open(path).await {
-            Ok(mut file) => {
-                let mut contents = String::new();
-                if let Err(e) = file.read_to_string(&mut contents).await {
-                    tracing::error!("Failed to read state file: {}", e);
-                    return PersistedState::new();
-                }
+        let contents = match fs::read_to_string(path).await {
+            Ok(contents) => contents,
+            Err(e) => {
+                tracing::error!("Failed to read state file: {}", e);
+                self.set_aside(path).await;
+                return PersistedState::new();
+            }
+        };
 
-                match parse_state(&contents) {
-                    Ok(state) => {
-                        tracing::info!("Loaded saved state from {}", self.state_file);
-                        state
-                    }
-                    Err(e) => {
-                        tracing::error!(
-                            "Failed to parse state file {}: {}. Starting with an empty state; \
-                             instances will look deleted until the file is repaired.",
-                            self.state_file,
-                            e
-                        );
-                        let backup = format!("{}.corrupted.{}", self.state_file, now_timestamp());
-                        match fs::rename(path, &backup).await {
-                            Ok(()) => tracing::error!(
-                                "Corrupted state backed up to {}. Move it back after repairing it to restore instances.",
-                                backup
-                            ),
-                            Err(rename_err) => tracing::error!(
-                                "Failed to back up corrupted state to {}: {}",
-                                backup,
-                                rename_err
-                            ),
-                        }
-                        PersistedState::new()
-                    }
+        match parse_state(&contents) {
+            Ok((state, lost)) => {
+                if !lost.is_empty() {
+                    let backup = self.backup_path();
+                    let kept = fs::copy(path, &backup).await;
+                    tracing::error!(
+                        "{} instance(s) of the state file cannot be read and are left out ({}). {}",
+                        lost.len(),
+                        lost.join("; "),
+                        kept.map_or_else(
+                            |e| format!("The file could not be copied to {backup}: {e}"),
+                            |_| format!("The file as it was is kept in {backup}"),
+                        )
+                    );
                 }
+                tracing::info!("Loaded saved state from {}", self.state_file);
+                state
             }
             Err(e) => {
-                tracing::error!("Failed to open state file: {}", e);
+                tracing::error!(
+                    "Failed to parse state file {}: {}. Starting with an empty state; \
+                     instances will look deleted until the file is repaired.",
+                    self.state_file,
+                    e
+                );
+                self.set_aside(path).await;
                 PersistedState::new()
             }
         }
     }
 
+    fn backup_path(&self) -> String {
+        format!("{}.corrupted.{}", self.state_file, now_timestamp())
+    }
+
+    /// Keeps a state file that cannot be used under another name. When that is not possible
+    /// either, nothing is saved in this run: it would replace the only copy of the instances.
+    async fn set_aside(&self, path: &Path) {
+        let backup = self.backup_path();
+        match fs::rename(path, &backup).await {
+            Ok(()) => tracing::error!(
+                "Corrupted state backed up to {}. Move it back after repairing it to restore instances.",
+                backup
+            ),
+            Err(e) => {
+                self.read_only.store(true, Ordering::Relaxed);
+                tracing::error!(
+                    "Failed to back up corrupted state to {}: {}. Nothing will be saved until \
+                     the state file is repaired or removed and the server restarted.",
+                    backup,
+                    e
+                );
+            }
+        }
+    }
+
     pub async fn save(&self, state: &PersistedState) -> Result<(), String> {
+        if self.read_only.load(Ordering::Relaxed) {
+            return Err("the state file could not be read nor set aside".to_string());
+        }
+
         // Hold the lock for the whole write+rename so two callers can never
         // share the temp file or rename each other's partial output (#166).
         let _guard = self.write_lock.lock().await;
@@ -459,6 +510,47 @@ mod tests {
         let saved = serde_json::to_string(&state)?;
         let read: PersistedState = serde_json::from_str(&saved)?;
         assert_eq!(read.peer_sharing, state.peer_sharing);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_state_file_is_kept_aside() -> Result<(), Box<dyn std::error::Error>> {
+        let temp = tempfile::tempdir()?;
+        let persistence = Persistence::new(&temp.path().to_string_lossy());
+        // Not even text
+        let damaged = [0xffu8, 0xfe, 0x00, 0x7b];
+        std::fs::write(&persistence.state_file, damaged)?;
+
+        assert!(persistence.load().await.instances.is_empty());
+        persistence.save(&sample_state(1)).await?;
+
+        let kept: Vec<_> = std::fs::read_dir(temp.path())?
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().contains(".corrupted."))
+            .collect();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(std::fs::read(kept[0].path())?, damaged);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn one_unreadable_instance_does_not_hide_the_others(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let temp = tempfile::tempdir()?;
+        let persistence = Persistence::new(&temp.path().to_string_lossy());
+        let mut file = serde_json::to_value(sample_state(3))?;
+        let instances = file["instances"].as_object_mut().ok_or("no instances")?;
+        let id = instances.keys().next().ok_or("empty")?.clone();
+        instances[&id]["config"]["port"] = serde_json::json!("not a port");
+        std::fs::write(&persistence.state_file, file.to_string())?;
+
+        let loaded = persistence.load().await;
+        assert_eq!(loaded.instances.len(), 2);
+        assert!(!loaded.instances.contains_key(&id));
+        let kept = std::fs::read_dir(temp.path())?
+            .flatten()
+            .any(|entry| entry.file_name().to_string_lossy().contains(".corrupted."));
+        assert!(kept, "the file as it was is kept");
         Ok(())
     }
 }

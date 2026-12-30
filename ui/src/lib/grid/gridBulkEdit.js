@@ -264,39 +264,56 @@ export function applyPresetToBulkState(state, preset, { clientDefaultPorts = {} 
     };
   }
 
+  for (const [name, section] of Object.entries(next.sections)) {
+    const before = state.sections[name];
+    // Ticked by hand before the preset: the whole section stays wanted
+    if (!section.apply || (before.apply && !before.keys)) continue;
+    const held = Object.keys(section.value).filter(
+      key => settings[key] != null || (key === 'port' && presetPort != null)
+    );
+    section.keys = [...new Set([...(before.keys ?? []), ...held])];
+  }
+
   return next;
+}
+
+// What an applied section sets. Filled by a preset, it has `keys`: the settings the preset (or
+// the user since) gave a value to. The others only show those of the first instance, and every
+// instance keeps its own.
+function appliedValues({ keys, value }) {
+  return keys ? Object.fromEntries(keys.map(key => [key, value[key]])) : value;
 }
 
 export function mergeBulkSectionsIntoInstance(instance, sections) {
   const merged = { ...instance };
 
   if (sections.client.apply) {
-    Object.assign(merged, sections.client.value);
+    Object.assign(merged, appliedValues(sections.client));
   }
   if (sections.rates.apply) {
-    Object.assign(merged, sections.rates.value);
+    Object.assign(merged, appliedValues(sections.rates));
   }
   if (sections.initial.apply) {
-    Object.assign(merged, sections.initial.value);
+    Object.assign(merged, appliedValues(sections.initial));
   }
   if (sections.timing.apply) {
-    Object.assign(merged, sections.timing.value);
+    Object.assign(merged, appliedValues(sections.timing));
   }
   if (sections.randomization.apply) {
-    Object.assign(merged, sections.randomization.value);
+    Object.assign(merged, appliedValues(sections.randomization));
   }
   if (sections.progressive.apply) {
-    Object.assign(merged, sections.progressive.value);
+    Object.assign(merged, appliedValues(sections.progressive));
   }
   if (sections.stopConditions.apply) {
-    const { effectiveStopAtRatio, ...stopConditionValues } = sections.stopConditions.value;
-    const ratioChanged =
-      instance.stopAtRatioEnabled !== stopConditionValues.stopAtRatioEnabled ||
-      instance.stopAtRatio !== stopConditionValues.stopAtRatio ||
-      instance.randomizeRatio !== stopConditionValues.randomizeRatio ||
-      instance.randomRatioRangePercent !== stopConditionValues.randomRatioRangePercent;
-
+    const { effectiveStopAtRatio, ...stopConditionValues } = appliedValues(sections.stopConditions);
     Object.assign(merged, stopConditionValues);
+
+    const ratioChanged =
+      instance.stopAtRatioEnabled !== merged.stopAtRatioEnabled ||
+      instance.stopAtRatio !== merged.stopAtRatio ||
+      instance.randomizeRatio !== merged.randomizeRatio ||
+      instance.randomRatioRangePercent !== merged.randomRatioRangePercent;
 
     if (ratioChanged) {
       merged.effectiveStopAtRatio = effectiveStopAtRatio ?? null;

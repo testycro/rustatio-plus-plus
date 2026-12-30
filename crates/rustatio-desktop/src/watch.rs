@@ -65,6 +65,14 @@ impl WatchEngine for DesktopWatchEngine {
         let id = instance.id.parse::<u32>().map_err(|_| "Invalid instance id")?;
 
         let mut fakers = self.state.fakers.write().await;
+        // Already imported by hand, as the server refuses it
+        if let Some((existing, _)) =
+            fakers.iter().find(|(_, other)| other.summary.info_hash == summary.info_hash)
+        {
+            return Err(format!(
+                "Duplicate torrent skipped: already imported as instance {existing}"
+            ));
+        }
         fakers.insert(
             id,
             FakerInstance {

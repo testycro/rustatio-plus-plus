@@ -596,3 +596,83 @@ async fn a_file_moved_out_of_the_folder_removes_its_instance(
     service.stop().await;
     Ok(())
 }
+
+/// A service on `watch_dir`, started, with an engine that holds nothing.
+async fn started(
+    watch_dir: PathBuf,
+) -> Result<(MockEngine, WatchService<MockEngine>), Box<dyn std::error::Error>> {
+    let engine = MockEngine::default();
+    let config = EngineConfig { watch_dir, auto_start: false, enabled: true, max_depth: 1 };
+    let mut service = WatchService::new(config, Arc::new(engine.clone()));
+    service.start().await?;
+    service.wait_indexed().await;
+    Ok((engine, service))
+}
+
+#[tokio::test]
+async fn a_file_deleted_from_a_relative_folder_removes_its_instance(
+) -> Result<(), Box<dyn std::error::Error>> {
+    // The default folder of the desktop app is "torrents", without a full path
+    let temp = tempfile::Builder::new().prefix("watch-test-").tempdir_in(".")?;
+    let watch_dir = PathBuf::from(temp.path().file_name().ok_or("no name")?);
+    let file = watch_dir.join("sample.torrent");
+    std::fs::write(&file, torrent_bytes("sample"))?;
+    let hash = TorrentSummary::from_bytes(&torrent_bytes("sample"))?.info_hash;
+
+    let (engine, mut service) = started(watch_dir).await?;
+    assert!(service.loaded_hashes.read().await.contains(&hash));
+    std::fs::remove_file(&file)?;
+    assert!(eventually(async || *engine.deleted.read().await == [hash]).await);
+    service.stop().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_folder_of_torrents_moved_in_then_out_is_followed(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let temp = TempDir::new()?;
+    let watch_dir = temp.path().join("watch");
+    let outside = temp.path().join("pack");
+    std::fs::create_dir_all(&watch_dir)?;
+    std::fs::create_dir_all(outside.join("too-deep"))?;
+    for name in ["one", "two"] {
+        std::fs::write(outside.join(format!("{name}.torrent")), torrent_bytes(name))?;
+    }
+    std::fs::write(outside.join("too-deep/three.torrent"), torrent_bytes("three"))?;
+
+    let (engine, mut service) = started(watch_dir.clone()).await?;
+    let inside = watch_dir.join("pack");
+    std::fs::rename(&outside, &inside)?;
+    assert!(eventually(async || service.loaded_hashes.read().await.len() == 2).await);
+    // The file below the depth asked is not loaded later either
+    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+    assert_eq!(service.loaded_hashes.read().await.len(), 2);
+
+    std::fs::rename(&inside, &outside)?;
+    assert!(eventually(async || engine.deleted.read().await.len() == 2).await);
+    assert!(service.path_to_hash.read().await.is_empty());
+    service.stop().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_folder_renamed_in_the_watch_folder_keeps_its_instances(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let temp = TempDir::new()?;
+    let before = temp.path().join("before");
+    std::fs::create_dir(&before)?;
+    for i in 0..30 {
+        std::fs::write(before.join(format!("{i}.torrent")), torrent_bytes(&format!("t{i}")))?;
+    }
+    let (engine, mut service) = started(temp.path().to_path_buf()).await?;
+    std::fs::rename(&before, temp.path().join("after"))?;
+    let moved = async || {
+        let mapping = service.path_to_hash.read().await;
+        mapping.len() == 30 && mapping.keys().all(|path| path.starts_with("after"))
+    };
+    assert!(eventually(moved).await);
+    assert!(engine.deleted.read().await.is_empty());
+    assert_eq!(engine.creations.load(Ordering::Relaxed), 30, "none created again");
+    service.stop().await;
+    Ok(())
+}

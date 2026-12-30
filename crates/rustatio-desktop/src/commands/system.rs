@@ -121,7 +121,7 @@ pub async fn get_network_status(
         active: status.bound_port.is_some(),
         error: status.last_error,
         proxy_enabled: proxy.is_configured(),
-        proxy_url: proxy.is_configured().then(|| proxy.url.clone()),
+        proxy_url: proxy.is_configured().then(|| rustatio_core::proxy::redact_url(&proxy.url)),
     })
 }
 

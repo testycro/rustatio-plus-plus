@@ -5,7 +5,7 @@
 
 use std::collections::VecDeque;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use futures_util::stream::{self, BoxStream};
@@ -57,7 +57,17 @@ pub trait Backend: Send + Sync {
 const MAX_ATTEMPTS: u32 = 3;
 const RETRY_DELAY: Duration = Duration::from_secs(2);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
+/// A start, a stop or a deletion only answers after the trackers did, and each of them may take
+/// 30 seconds.
+const ACTION_TIMEOUT: Duration = Duration::from_mins(2);
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(3);
+
+const fn timeout_of(method: Method) -> Duration {
+    match method {
+        Method::Get => REQUEST_TIMEOUT,
+        Method::Post | Method::Patch | Method::Delete => ACTION_TIMEOUT,
+    }
+}
 
 pub struct HttpBackend {
     base_url: String,
@@ -98,7 +108,7 @@ impl HttpBackend {
             Method::Patch => reqwest::Method::PATCH,
             Method::Delete => reqwest::Method::DELETE,
         };
-        let mut request = self.builder(verb, url).timeout(REQUEST_TIMEOUT);
+        let mut request = self.builder(verb, url).timeout(timeout_of(method));
         if let (Some(payload), Method::Post | Method::Patch) = (payload, method) {
             request = request.json(payload);
         }
@@ -153,6 +163,7 @@ impl Backend for HttpBackend {
         );
 
         for attempt in 1..=MAX_ATTEMPTS {
+            let started = Instant::now();
             match self.attempt(method, &url, payload.as_ref()).await {
                 Ok(Some(data)) => {
                     if let Ok(answer) = answer_of(data) {
@@ -160,14 +171,19 @@ impl Backend for HttpBackend {
                     }
                 }
                 Ok(None) => {}
-                Err(error) if attempt == MAX_ATTEMPTS => {
+                // The app had plenty of time: asking for the same action again would not help
+                Err(error)
+                    if attempt == MAX_ATTEMPTS
+                        || method != Method::Get && started.elapsed() >= ACTION_TIMEOUT =>
+                {
                     self.log.log(
                         &format!(
-                            "Failed to {} {endpoint} after {MAX_ATTEMPTS} attempts. Error: {error}",
+                            "Failed to {} {endpoint} after {attempt} attempts. Error: {error}",
                             method.as_str()
                         ),
                         "f_error",
                     );
+                    return None;
                 }
                 Err(_) => {
                     self.log.log(
@@ -269,6 +285,29 @@ mod tests {
         assert!(answer_of(json!({ "data": [] })).unwrap().is_some());
         assert!(answer_of(json!({ "success": false, "error": "x" })).is_err());
         assert!(answer_of(json!([])).is_err());
+    }
+
+    /// An app whose tracker takes more than the time given to a simple reading.
+    #[tokio::test]
+    async fn an_action_that_waits_for_a_tracker_is_not_a_failure() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let app = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let _ = stream.read(&mut [0; 4096]).await;
+            tokio::time::sleep(REQUEST_TIMEOUT + Duration::from_millis(500)).await;
+            let body = r#"{"success":true,"data":{}}"#;
+            let head = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length";
+            let answer = format!("{head}: {}\r\n\r\n{body}", body.len());
+            let _ = stream.write_all(answer.as_bytes()).await;
+        });
+
+        let log = Arc::new(DaemonLog::new(crate::logger::Level::Off));
+        let backend = HttpBackend::new(&url, None, log);
+        assert!(backend.request(Method::Post, "faker/a/stop", None).await.is_some());
+        app.await.unwrap();
     }
 
     #[tokio::test]

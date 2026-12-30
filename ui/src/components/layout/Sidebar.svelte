@@ -1,6 +1,6 @@
 <script>
   import { t } from '$lib/i18n/index.js';
-  import { onDestroy, onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { api, getRunMode } from '$lib/api.js';
   import { getTrackerIssue, getInstanceState } from '$lib/core/status.js';
   import { instances, activeInstanceId, instanceActions } from '$lib/core/instanceStore.js';
@@ -138,8 +138,11 @@
     untrack(() => {
       if (search && !filteredInstances.some(inst => sameId(inst.id, activeId))) {
         search = '';
+        // The whole list must be back in the page before it can scroll that far
+        tick().then(() => scrollInstanceIntoView(activeId));
+      } else {
+        scrollInstanceIntoView(activeId);
       }
-      scrollInstanceIntoView(activeId);
     });
   });
 
@@ -253,6 +256,7 @@
       await instanceActions.removeInstance(id);
     } catch (error) {
       console.error('Failed to remove instance:', error);
+      alert(error?.message || String(error));
     }
   }
 

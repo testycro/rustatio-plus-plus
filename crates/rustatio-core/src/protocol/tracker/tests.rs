@@ -395,3 +395,13 @@ fn peers_are_read_in_every_format() {
     );
     assert_eq!(read(b"de"), Vec::<String>::new());
 }
+
+#[test]
+fn the_tracker_id_is_encoded() -> Result<()> {
+    let client = client()?;
+    let mut req = req(hash());
+    req.tracker_id = Some("a&b=c d+/".to_string());
+    let url = client.build_announce_url("https://tracker.test/announce", &req);
+    assert!(url.contains("&trackerid=a%26b%3Dc%20d%2B%2F"), "{url}");
+    Ok(())
+}

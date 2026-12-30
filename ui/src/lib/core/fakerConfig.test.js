@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { mapServerInstance } from '../grid/serverInstanceMapper.js';
-import { buildFakerConfig, bytesToGb, matchesConfig } from './fakerConfig.js';
+import {
+  buildFakerConfig,
+  bytesToGb,
+  forgetProgress,
+  matchesConfig,
+  sameTorrent,
+} from './fakerConfig.js';
 
 test('decimal limits are sent as whole bytes and seconds', () => {
   for (let tenth = 1; tenth < 1000; tenth += 1) {
@@ -95,21 +101,50 @@ test('the browser-only build gives back the totals kept by the page', () => {
     completionPercent: 100,
     torrent: { total_size: 50 * MB },
   };
-  const options = { useCalculatedInitialDownloaded: true };
 
   // After a reload of the page the module has nothing: the totals come from the page
-  const kept = buildFakerConfig(instance, {}, { ...options, keptTotals: true });
+  const kept = buildFakerConfig(instance, {}, { keptTotals: true });
   assert.equal(kept.initial_uploaded, 300 * MB);
   assert.equal(kept.initial_downloaded, 40 * MB);
 
   // Nothing sent yet: the initial upload of the form
   const fresh = { ...instance, cumulativeUploaded: 0, cumulativeDownloaded: 0 };
-  const first = buildFakerConfig(fresh, {}, { ...options, keptTotals: true });
+  const first = buildFakerConfig(fresh, {}, { keptTotals: true });
   assert.equal(first.initial_uploaded, 10 * MB);
-  assert.equal(first.initial_downloaded, 50 * MB);
+  // Complete at the start is not downloaded: the tracker is told 0, as by the other builds
+  assert.equal(first.initial_downloaded, 0);
 
   // The other builds keep their totals themselves
-  const other = buildFakerConfig(instance, {}, options);
+  const other = buildFakerConfig(instance);
   assert.equal(other.initial_uploaded, 10 * MB);
-  assert.equal(other.initial_downloaded, 50 * MB);
+  assert.equal(other.initial_downloaded, 0);
+});
+
+test('another torrent keeps nothing of the progress of the previous one', () => {
+  const MB = 1024 * 1024;
+  const instance = {
+    initialUploaded: 10,
+    cumulativeUploaded: 300,
+    cumulativeUploadedBytes: 300 * MB,
+    cumulativeDownloaded: 40,
+    cumulativeSeedTime: 3600,
+    cumulativeSeedingTime: 1800,
+    completionPercent: 100,
+    uploadRate: 77,
+  };
+  const config = buildFakerConfig(
+    { ...instance, ...forgetProgress({ completionPercent: 25 }) },
+    {},
+    { keptTotals: true }
+  );
+  assert.equal(config.initial_uploaded, 0);
+  assert.equal(config.initial_downloaded, 0);
+  assert.equal(config.initial_elapsed_secs, 0);
+  assert.equal(config.initial_seeding_secs, 0);
+  assert.equal(config.completion_percent, 25);
+  assert.equal(config.upload_rate, 77);
+
+  assert.equal(sameTorrent({ info_hash: [1, 2] }, { info_hash: new Uint8Array([1, 2]) }), true);
+  assert.equal(sameTorrent({ info_hash: [1, 2] }, { info_hash: [1, 3] }), false);
+  assert.equal(sameTorrent({}, {}), false);
 });

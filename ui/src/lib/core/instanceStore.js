@@ -172,7 +172,7 @@ async function getServerEffectiveDefaults() {
   }
 }
 
-async function buildNewInstanceDefaults(defaults = {}) {
+export async function buildNewInstanceDefaults(defaults = {}) {
   const presetDefaults = presetInstanceSettings(
     normalizePreset(await api.getDefaultPreset())?.settings || getDefaultPreset()?.settings || {}
   );
@@ -409,6 +409,7 @@ function buildInstanceDefaultsFromServer(serverInst) {
       config.target_download_rate ?? (config.progressive_rates ? config.download_rate : 200),
     progressiveDurationHours: (config.progressive_duration || 3600) / 3600,
     scrapeInterval: config.scrape_interval || 60,
+    updateIntervalSeconds: config.update_interval_seconds ?? 5,
   };
 }
 
@@ -708,14 +709,14 @@ export const instanceActions = {
       try {
         await api.deleteInstance(id, force, archiveDir);
       } catch (deleteError) {
-        // The torrent file could not be archived: keep the instance so nothing is lost
-        if (archiveDir && /archive/i.test(deleteError?.message ?? '')) {
+        // The desktop app and the browser module throw plain strings
+        const reason = String(deleteError?.message ?? deleteError ?? '');
+        // Refused (torrent file not archived, server not reachable...): the instance still runs,
+        // hiding it would leave it out of reach
+        if (!/not found/i.test(reason)) {
           throw deleteError;
         }
-        // Only log, don't throw - we still want to clean up the frontend
-        console.warn(
-          `Backend delete failed (may be expected after restart): ${deleteError.message}`
-        );
+        console.warn(`Backend delete failed (may be expected after restart): ${reason}`);
       }
 
       let newActiveId = newInstanceId;
@@ -723,6 +724,11 @@ export const instanceActions = {
       // Atomically remove old instance and add new one (if last instance) in single update
       instances.update(insts => {
         const filtered = insts.filter(inst => !sameId(inst.id, id));
+        // The event of this deletion may come first, and have put an empty instance already
+        if (filtered.length > 0) {
+          newInstance = null;
+          newActiveId = null;
+        }
 
         // If we're removing the active instance, switch to the new one or first available
         const currentActiveId = get(activeInstanceId);
@@ -1298,6 +1304,8 @@ export const instanceActions = {
 
     instances.update(insts => {
       const filtered = insts.filter(inst => !sameId(inst.id, id));
+      // Replaced meanwhile by the deletion made in this page
+      if (filtered.length > 0) newInstance = null;
 
       const currentActiveId = get(activeInstanceId);
       if (sameId(currentActiveId, id)) {

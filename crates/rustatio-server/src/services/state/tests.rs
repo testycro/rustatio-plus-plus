@@ -1092,7 +1092,8 @@ fn a_save_without_seeding_time_takes_the_run_time_of_a_complete_torrent() {
         instance["runtime"] = runtime;
         instance["config"].as_object_mut().map(|fields| fields.remove("initial_seeding_secs"));
         let file = serde_json::json!({ "instances": { "old": instance }, "version": version });
-        let state = crate::services::persistence::parse_state(&file.to_string()).expect("state");
+        let (state, _) =
+            crate::services::persistence::parse_state(&file.to_string()).expect("state");
         let instance = &state.instances["old"];
         (instance.runtime.as_ref().map(|rt| rt.seeding_secs), instance.config.initial_seeding_secs)
     };

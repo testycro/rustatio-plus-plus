@@ -400,7 +400,12 @@ impl<C: HttpClient> TrackerClient<C> {
         }
 
         if let Some(ref tracker_id) = request.tracker_id {
-            params.push(format!("trackerid={tracker_id}"));
+            // Sent by the tracker: any character may be in it
+            let encoded = percent_encoding::utf8_percent_encode(
+                tracker_id,
+                percent_encoding::NON_ALPHANUMERIC,
+            );
+            params.push(format!("trackerid={encoded}"));
         }
 
         // Add client-specific parameters

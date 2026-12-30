@@ -1,6 +1,8 @@
 use chrono::{DateTime, Utc};
 use rustatio_core::{ClientType, FakerState, FakerStats, TorrentInfo};
 use serde::Serialize;
+use std::io::Write;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// All JSON output events
 #[derive(Debug, Serialize)]
@@ -238,11 +240,22 @@ pub struct ErrorEvent {
     pub timestamp: DateTime<Utc>,
 }
 
+/// Set once nobody reads the output any more.
+static OUTPUT_CLOSED: AtomicBool = AtomicBool::new(false);
+
+pub fn output_closed() -> bool {
+    OUTPUT_CLOSED.load(Ordering::SeqCst)
+}
+
 impl OutputEvent {
     /// Serialize event to JSON and print to stdout
     pub fn emit(&self) {
         if let Ok(json) = serde_json::to_string(self) {
-            println!("{json}");
+            // `println!` panics once the reader is gone (`| head`): the run then ends with its
+            // stop announce and its session saved
+            if writeln!(std::io::stdout(), "{json}").is_err() {
+                OUTPUT_CLOSED.store(true, Ordering::SeqCst);
+            }
         }
     }
 

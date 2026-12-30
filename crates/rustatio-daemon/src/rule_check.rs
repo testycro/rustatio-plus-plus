@@ -332,6 +332,16 @@ fn number(value: f64) -> Value {
     }
 }
 
+/// A text that is none of `texts` and holds none of `needles`, so that a condition on a short word
+/// (`torrent.name ~ the`) can also be false.
+fn plain_text(texts: &[String], needles: &[String]) -> String {
+    let letters = ('a'..='z').chain('0'..='9').chain('\u{a1}'..).map(String::from);
+    std::iter::once("other".to_string())
+        .chain(letters)
+        .find(|text| !texts.contains(text) && !needles.iter().any(|needle| text.contains(needle)))
+        .unwrap_or_default()
+}
+
 /// Values worth trying for a field: one on each side of every value the rules mention.
 fn candidates(
     path: &str,
@@ -415,7 +425,7 @@ fn candidates(
         if is_number {
             values.push(number(1.0));
         } else if !texts.is_empty() || !needles.is_empty() || is_text {
-            values.push(json!("other"));
+            values.push(json!(plain_text(&texts, &needles)));
             values.extend(texts.into_iter().map(Value::String));
         }
     }

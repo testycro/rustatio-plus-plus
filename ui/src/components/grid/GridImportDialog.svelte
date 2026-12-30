@@ -429,8 +429,14 @@
       importResult = result;
 
       if (result.imported?.length > 0) {
-        isOpen = false;
-        resetForm();
+        if (result.errors?.length > 0 || result.duplicates?.length > 0) {
+          // Stay open to tell which files were left out
+          selectedFiles = [];
+          localFolderFiles = [];
+        } else {
+          isOpen = false;
+          resetForm();
+        }
       }
     } catch (error) {
       importResult = { error: error.message };

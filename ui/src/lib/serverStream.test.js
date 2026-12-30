@@ -135,3 +135,18 @@ test('reconnects with a new ticket after an error', async () => {
   assert.equal(FakeEventSource.instances[1].url, '/s?ticket=2');
   off();
 });
+
+test('tells the subscribers when a lost connection is back', () => {
+  const FakeEventSource = makeSourceClass();
+  const stream = createEventStream('/api/stream', FakeEventSource);
+  const events = [];
+  const off = stream.subscribeInstances(event => events.push(event.type));
+  const [source] = FakeEventSource.instances;
+
+  source.onopen();
+  assert.deepEqual(events, [], 'the first connection missed nothing');
+  source.onerror(new Error('lost'));
+  source.onopen();
+  assert.deepEqual(events, ['reconnected']);
+  off();
+});

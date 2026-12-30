@@ -48,6 +48,7 @@ pub struct RunnerConfig {
     pub info_hash: String,
     pub torrent_name: String,
     pub torrent_size: u64,
+    pub config_path: Option<String>,
 }
 
 impl RunnerConfig {
@@ -104,6 +105,7 @@ impl RunnerConfig {
         session.stop_at_ratio = self.stop_ratio;
         session.stop_at_uploaded_gb = self.stop_uploaded;
         session.options = self.run_options();
+        session.config_path.clone_from(&self.config_path);
         session.update(stats.uploaded, stats.downloaded, stats.elapsed_time.as_secs());
         session.total_seeding_secs = Some(stats.seeding_time.as_secs());
         session
@@ -235,7 +237,7 @@ pub async fn run_json_mode(config: RunnerConfig) -> Result<()> {
                 }
             }
             _ = stats_ticker.tick() => {
-                if shutdown.load(Ordering::SeqCst) {
+                if shutdown.load(Ordering::SeqCst) || crate::json::output_closed() {
                     break;
                 }
 
@@ -477,6 +479,7 @@ mod tests {
             info_hash: "ab".to_string(),
             torrent_name: "t".to_string(),
             torrent_size: 1024,
+            config_path: None,
         }
     }
 

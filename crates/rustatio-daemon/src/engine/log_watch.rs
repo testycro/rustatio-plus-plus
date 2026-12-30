@@ -73,6 +73,7 @@ impl Engine {
         self.log.log("Starting logs_watcher_thread", "trace");
         let mut next_check = Instant::now();
         while !self.should_stop() {
+            let started = tokio::time::Instant::now();
             match self.backend.logs().await {
                 Ok(mut stream) => loop {
                     let item = tokio::select! {
@@ -110,7 +111,11 @@ impl Engine {
                     );
                 }
             }
-            if self.sleep_unless_stopped(&token, RECONNECT_DELAY).await {
+            // A stream that worked for some time is opened again at once: the lines written
+            // meanwhile are lost
+            if started.elapsed() < RECONNECT_DELAY
+                && self.sleep_unless_stopped(&token, RECONNECT_DELAY).await
+            {
                 return;
             }
         }
@@ -177,7 +182,11 @@ impl Engine {
         }
         for revert in outcome.revert {
             self.log.log("Watcher action ended. Try to undo it and remove tags", "watcher");
-            self.watcher_revert(&revert).await;
+            if let Some(left) = self.watcher_revert(&revert).await {
+                let name = self.find(&left.torrent).map_or_default(|i| name_of(&i));
+                lock(&self.watcher).revert_failed(left, &name, now());
+                self.save_watcher_state();
+            }
         }
     }
 
@@ -246,18 +255,17 @@ impl Engine {
         trigger.action != WatchAction::AddTags || trigger.tags.iter().all(|t| applied.contains(t))
     }
 
-    /// Undoes what the watcher did to a torrent: resume, start, and remove its tags.
-    pub(super) async fn watcher_revert(&self, revert: &Revert) {
-        let Some(mut instance) = self.find(&revert.torrent) else {
-            return;
-        };
+    /// Undoes what the watcher did to a torrent: resume, start, and remove its tags. Gives what
+    /// could not be done.
+    pub(super) async fn watcher_revert(&self, revert: &Revert) -> Option<Revert> {
+        let mut instance = self.find(&revert.torrent)?;
         let name = name_of(&instance);
         self.log.log(&format!("Torrent name : {name}"), "f_marked");
         let undo = revert.action.revert();
         let tags = revert.tags.join(", ");
         if self.config.settings().dry_run {
             self.log.log(&format!("Would {undo} '{name}' and removetags '{tags}'"), "f_recycle");
-            return;
+            return None;
         }
 
         let state = state_of(&instance);
@@ -282,6 +290,18 @@ impl Engine {
         if self.update_tags(&mut instance, &[], &revert.tags).await {
             self.log.log(&format!("Tags removed ({tags})"), "f_success");
         }
+
+        let applied = tags_of(&instance);
+        let tags: Vec<String> =
+            revert.tags.iter().filter(|tag| applied.contains(tag)).cloned().collect();
+        // Running again: only its tags are left
+        let action = if undone == Some(false) { revert.action } else { WatchAction::AddTags };
+        (undone == Some(false) || !tags.is_empty()).then(|| Revert {
+            torrent: revert.torrent.clone(),
+            action,
+            tags,
+            rule: revert.rule,
+        })
     }
 
     /// Forgets the strikes of a torrent, removes the tags of the watcher and undoes its action

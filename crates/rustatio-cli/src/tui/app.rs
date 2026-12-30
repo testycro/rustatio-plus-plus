@@ -3,7 +3,9 @@ use crate::runner::RunnerConfig;
 use anyhow::Result;
 use crossterm::{
     cursor,
-    event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind},
+    event::{
+        self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers,
+    },
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
@@ -150,6 +152,9 @@ pub async fn run_tui_mode(config: RunnerConfig) -> Result<()> {
         }
         let cmd = match key.code {
             KeyCode::Char('q') | KeyCode::Esc => Some(KeyCommand::Quit),
+            KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                Some(KeyCommand::Quit)
+            }
             KeyCode::Char('p') => Some(KeyCommand::Pause),
             KeyCode::Char('r') => Some(KeyCommand::Resume),
             KeyCode::Char('x') => Some(KeyCommand::Stop),
@@ -377,7 +382,7 @@ fn ui(frame: &mut Frame, app: &App) {
     let constraints = if has_progress {
         vec![
             Constraint::Length(3), // Header
-            Constraint::Length(6), // Torrent info (expanded)
+            Constraint::Length(7), // Torrent info (expanded)
             Constraint::Length(3), // Status bar
             Constraint::Length(8), // Stats (expanded)
             Constraint::Length(3), // Tracker/Announce info
@@ -387,7 +392,7 @@ fn ui(frame: &mut Frame, app: &App) {
     } else {
         vec![
             Constraint::Length(3), // Header
-            Constraint::Length(6), // Torrent info (expanded)
+            Constraint::Length(7), // Torrent info (expanded)
             Constraint::Length(3), // Status bar
             Constraint::Length(8), // Stats (expanded)
             Constraint::Length(3), // Tracker/Announce info

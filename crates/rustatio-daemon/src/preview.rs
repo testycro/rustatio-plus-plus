@@ -74,7 +74,8 @@ fn id_in<'e>(endpoint: &'e str, before: &str, after: &str) -> Option<&'e str> {
     endpoint.strip_prefix(before)?.strip_suffix(after)
 }
 
-/// What the rules do, for each kind of action: the names of the torrents.
+/// What the rules do, for each kind of action: the ids of the torrents (two can have the same
+/// name).
 type Actions = BTreeMap<&'static str, Vec<String>>;
 
 fn text_of(value: &Value) -> String {
@@ -110,15 +111,6 @@ async fn run(
     defaults: &Value,
     draw: f64,
 ) -> Actions {
-    let names: BTreeMap<String, String> = instances
-        .iter()
-        .map(|instance| {
-            let id = instance.get("id").map_or_default(text_of);
-            let name = get_path(instance, "torrent.name").and_then(Value::as_str);
-            (id.clone(), name.map_or(id, str::to_string))
-        })
-        .collect();
-
     let notes = NoteTaker::new(instances);
     let backend: Arc<dyn Backend> = Arc::<NoteTaker>::clone(&notes);
     let engine = Engine::new(backend, Arc::clone(config), Arc::new(DaemonLog::new(Level::Off)));
@@ -133,17 +125,29 @@ async fn run(
     for call in notes.calls() {
         let (action, id) = action_of(&call);
         let list = actions.entry(action).or_default();
-        let name = names.get(&id).cloned().unwrap_or(id);
-        if !list.contains(&name) {
-            list.push(name);
+        if !list.contains(&id) {
+            list.push(id);
         }
     }
     actions
 }
 
-fn summary(mut names: Vec<String>) -> Value {
-    let count = names.len();
-    names.truncate(MAX_NAMES);
+/// Id of each torrent → its name.
+fn names_of(instances: &[Value]) -> BTreeMap<String, String> {
+    instances
+        .iter()
+        .map(|instance| {
+            let id = instance.get("id").map_or_default(text_of);
+            let name = get_path(instance, "torrent.name").and_then(Value::as_str);
+            (id.clone(), name.map_or(id, str::to_string))
+        })
+        .collect()
+}
+
+fn summary(ids: Vec<String>, names: &BTreeMap<String, String>) -> Value {
+    let count = ids.len();
+    let names: Vec<String> =
+        ids.into_iter().take(MAX_NAMES).map(|id| names.get(&id).cloned().unwrap_or(id)).collect();
     json!({ "count": count, "names": names })
 }
 
@@ -156,20 +160,21 @@ pub async fn preview(
     defaults: &Value,
 ) -> Value {
     let torrents = instances.len();
+    let names = names_of(&instances);
     let config = Arc::new(config.without_dry_run());
     let low = run(instances.clone(), &config, thresholds, defaults, 0.0).await;
     let high = run(instances, &config, thresholds, defaults, 1.0).await;
 
     let (mut sure, mut possible) = (Map::new(), Map::new());
     for action in low.keys().chain(high.keys()) {
-        let names = |actions: &Actions| actions.get(action).cloned().unwrap_or_default();
-        let (low, high) = (names(&low), names(&high));
+        let ids = |actions: &Actions| actions.get(action).cloned().unwrap_or_default();
+        let (low, high) = (ids(&low), ids(&high));
         let (both, mut one): (Vec<_>, Vec<_>) =
-            low.iter().cloned().partition(|name| high.contains(name));
-        one.extend(high.into_iter().filter(|name| !low.contains(name)));
-        for (names, target) in [(both, &mut sure), (one, &mut possible)] {
-            if !names.is_empty() {
-                target.insert((*action).to_string(), summary(names));
+            low.iter().cloned().partition(|id| high.contains(id));
+        one.extend(high.into_iter().filter(|id| !low.contains(id)));
+        for (ids, target) in [(both, &mut sure), (one, &mut possible)] {
+            if !ids.is_empty() {
+                target.insert((*action).to_string(), summary(ids, &names));
             }
         }
     }

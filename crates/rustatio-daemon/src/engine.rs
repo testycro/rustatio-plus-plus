@@ -19,7 +19,7 @@ use crate::config::ConfigManager;
 use crate::logger::{global_rust_log_level, DaemonLog, Level};
 use crate::rules::{get_path, parse_rules, EvalContext, RandomCache, Rule, RuleProblem};
 use crate::watch_rules::{
-    parse_watch_rules, WatchAction, WatchRule, DEFAULT_ANNOUNCE, DEFAULT_WATCH_RULES,
+    moved_rules, parse_watch_rules, WatchAction, WatchRule, DEFAULT_ANNOUNCE, DEFAULT_WATCH_RULES,
 };
 use crate::watcher::{format_duration, LogEvent, Params, Revert, Trigger, WatcherState};
 
@@ -71,19 +71,28 @@ pub fn is_action_valid(action: &str, state: &str) -> bool {
     }
 }
 
-/// A name that is free in `folder`: `name.torrent`, then `name (1).torrent`, `name (2).torrent`...
-fn free_name(folder: &Path, file: &OsStr) -> PathBuf {
+/// `name.torrent`, then `name (1).torrent`, `name (2).torrent`... in `folder`.
+fn numbered_names(folder: &Path, file: &OsStr) -> impl Iterator<Item = PathBuf> {
     let name = Path::new(file);
-    let stem = name.file_stem().unwrap_or(file).to_string_lossy();
+    let stem = name.file_stem().unwrap_or(file).to_string_lossy().into_owned();
     let extension = name.extension().map(|ext| format!(".{}", ext.to_string_lossy()));
     let extension = extension.unwrap_or_default();
-    let mut path = folder.join(file);
-    let mut n = 0_u64;
-    while path.exists() {
-        n += 1;
-        path = folder.join(format!("{stem} ({n}){extension}"));
-    }
-    path
+    let folder = folder.to_path_buf();
+    std::iter::once(folder.join(file))
+        .chain((1_u64..).map(move |n| folder.join(format!("{stem} ({n}){extension}"))))
+}
+
+/// A name that is free in `folder`.
+fn free_name(folder: &Path, file: &OsStr) -> PathBuf {
+    numbered_names(folder, file).find(|path| !path.exists()).unwrap_or_else(|| folder.join(file))
+}
+
+/// The copy of `source` already in `folder` under one of these names.
+fn same_file(folder: &Path, file: &OsStr, source: &Path) -> Option<PathBuf> {
+    let mut copies = numbered_names(folder, file).take_while(|path| path.exists()).peekable();
+    copies.peek()?;
+    let content = std::fs::read(source).ok()?;
+    copies.find(|path| std::fs::read(path).is_ok_and(|copy| copy == content))
 }
 
 fn state_of(instance: &Value) -> String {
@@ -166,13 +175,18 @@ async fn app_defaults(backend: &dyn Backend) -> Option<Value> {
     answer.get("data").filter(|data| data.is_object()).cloned()
 }
 
+/// The default setting an `update` rule copies (`config.KEY = default_config.<key>`).
+fn assigned_default(rule: &Rule) -> Option<&str> {
+    if rule.action != "update" {
+        return None;
+    }
+    let (_, value) = rule.assign.split_once('=')?;
+    value.trim().trim_end_matches(';').trim().strip_prefix("default_config.")
+}
+
 /// The keys written after `default_config.` in the rules (condition, or value of an `update`).
 fn default_keys_of(rules: &[Rule]) -> BTreeSet<String> {
-    let assigned = rules.iter().filter(|rule| rule.action == "update").filter_map(|rule| {
-        let (_, value) = rule.assign.split_once('=')?;
-        let key = value.trim().trim_end_matches(';').trim().strip_prefix("default_config.")?;
-        Some(key.to_string())
-    });
+    let assigned = rules.iter().filter_map(assigned_default).map(str::to_string);
     rules.iter().flat_map(|rule| rule.default_keys.iter().cloned()).chain(assigned).collect()
 }
 
@@ -344,4 +358,28 @@ fn add_fields(fields: &mut Value, other: &Value) {
 /// Ids are numbers or strings; in a URL, no quotes.
 fn id_text(id: &Value) -> String {
     id.as_str().map_or_else(|| id.to_string(), str::to_string)
+}
+
+#[cfg(test)]
+mod archive_tests {
+    use super::{free_name, same_file};
+    use std::ffi::OsStr;
+
+    #[test]
+    fn a_torrent_already_archived_is_not_copied_again() -> std::io::Result<()> {
+        let folder = tempfile::tempdir()?;
+        let source = folder.path().join("source");
+        std::fs::write(&source, "torrent")?;
+        let name = OsStr::new("a.torrent");
+        assert_eq!(same_file(folder.path(), name, &source), None);
+
+        // Another torrent of the same name: a numbered copy, found again at the next cycle
+        std::fs::write(folder.path().join(name), "other")?;
+        assert_eq!(same_file(folder.path(), name, &source), None);
+        let copy = free_name(folder.path(), name);
+        assert_eq!(copy, folder.path().join("a (1).torrent"));
+        std::fs::copy(&source, &copy)?;
+        assert_eq!(same_file(folder.path(), name, &source), Some(copy));
+        Ok(())
+    }
 }

@@ -1,9 +1,34 @@
 import { keptBytes } from './sessionTotals.js';
 import { preferredVersion } from '../clients/clientCatalog.js';
-export function getCalculatedInitialDownloaded(instance) {
-  const torrentSize = instance?.torrent?.total_size || 0;
-  const completionPercent = parseFloat(instance?.completionPercent ?? 0);
-  return Math.floor((completionPercent / 100) * torrentSize);
+
+function torrentHash(torrent) {
+  const hash = torrent?.info_hash;
+  return hash ? Array.from(hash).join() : null;
+}
+
+export function sameTorrent(a, b) {
+  const hash = torrentHash(a);
+  return hash !== null && hash === torrentHash(b);
+}
+
+/**
+ * What an instance forgets when it takes another torrent: all that belongs to the previous one.
+ * The completion is the one of a new instance, the limits and the rates stay.
+ */
+export function forgetProgress(newInstanceDefaults = {}) {
+  return {
+    stats: null,
+    completionPercent: newInstanceDefaults.completionPercent ?? 0,
+    initialUploaded: 0,
+    initialDownloaded: 0,
+    cumulativeUploaded: 0,
+    cumulativeDownloaded: 0,
+    cumulativeUploadedBytes: 0,
+    cumulativeDownloadedBytes: 0,
+    cumulativeSeedTime: 0,
+    cumulativeSeedingTime: 0,
+    effectiveStopAtRatio: null,
+  };
 }
 
 const BYTES_PER_GB = 1024 * 1024 * 1024;
@@ -73,11 +98,7 @@ export function keptTotals(instance) {
 export function buildFakerConfig(instance, clientVersions = {}, opts = {}) {
   const completionPercent = parseFloat(instance.completionPercent ?? 0);
   const kept = opts.keptTotals ? keptTotals(instance) : null;
-  const initialDownloaded = kept
-    ? kept.downloaded
-    : opts.useCalculatedInitialDownloaded
-      ? getCalculatedInitialDownloaded(instance)
-      : parseInt(instance.initialDownloaded ?? 0) * MB;
+  const initialDownloaded = kept ? kept.downloaded : parseInt(instance.initialDownloaded ?? 0) * MB;
 
   return {
     upload_rate: parseFloat(instance.uploadRate ?? 50),

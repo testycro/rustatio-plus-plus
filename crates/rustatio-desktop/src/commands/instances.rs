@@ -175,6 +175,18 @@ pub async fn load_instance_torrent(
         torrent.total_size
     );
 
+    let response_torrent = torrent.clone();
+    place_torrent(&state, instance_id, torrent).await?;
+    Ok(response_torrent)
+}
+
+/// Puts a torrent in an instance, new or not. The session it replaces tells its tracker that it
+/// stops.
+pub async fn place_torrent(
+    state: &AppState,
+    instance_id: u32,
+    torrent: TorrentInfo,
+) -> Result<(), String> {
     let mut fakers = state.fakers.write().await;
     if fakers
         .iter()
@@ -182,7 +194,6 @@ pub async fn load_instance_torrent(
     {
         return Err("Duplicate torrent skipped: already imported".to_string());
     }
-    let response_torrent = torrent.clone();
     let torrent_arc = Arc::new(torrent.without_files());
     let summary_arc = Arc::new(torrent_arc.summary());
     match fakers.entry(instance_id) {
@@ -195,8 +206,6 @@ pub async fn load_instance_torrent(
             )
             .map_err(|e| format!("Failed to create faker: {e}"))?;
 
-            let now = crate::state::now_secs();
-
             entry.insert(FakerInstance {
                 faker: Arc::new(RatioFakerHandle::new(faker)),
                 torrent: torrent_arc,
@@ -205,14 +214,19 @@ pub async fn load_instance_torrent(
                 cumulative_uploaded: 0,
                 cumulative_downloaded: 0,
                 tags: vec![],
-                created_at: now,
+                created_at: crate::state::now_secs(),
                 source: InstanceSource::Manual,
             });
         }
         std::collections::hash_map::Entry::Occupied(mut entry) => {
             let instance = entry.get_mut();
+            let same = instance.torrent.info_hash == torrent_arc.info_hash;
+            if !same {
+                // Another torrent: nothing of the previous one was sent or received for it
+                forget_progress(&mut instance.config);
+            }
             let mut config = instance.config.clone();
-            if instance.torrent.info_hash == torrent_arc.info_hash {
+            if same {
                 // The same torrent again: it goes on from where it is, not from the values of
                 // its settings (the initial upload of the form, the completion at its creation)
                 instance.faker.settle().await;
@@ -224,13 +238,32 @@ pub async fn load_instance_torrent(
             let faker =
                 RatioFaker::new(Arc::clone(&torrent_arc), config, Some(state.http_client().await))
                     .map_err(|e| format!("Failed to create faker: {e}"))?;
+            if !same {
+                instance.cumulative_uploaded = 0;
+                instance.cumulative_downloaded = 0;
+                instance.created_at = crate::state::now_secs();
+            }
             instance.torrent = torrent_arc;
             instance.summary = summary_arc;
-            instance.faker = Arc::new(RatioFakerHandle::new(faker));
+            let replaced =
+                std::mem::replace(&mut instance.faker, Arc::new(RatioFakerHandle::new(faker)));
             instance.source = InstanceSource::Manual;
+            // In the background: a tracker that is down takes up to its timeout to answer
+            tokio::spawn(async move { replaced.stop().await });
         }
     }
-    Ok(response_torrent)
+    Ok(())
+}
+
+/// The settings of an instance for another torrent: its limits and rates stay, not the totals,
+/// times and completion of the previous one.
+const fn forget_progress(config: &mut FakerConfig) {
+    config.initial_uploaded = 0;
+    config.initial_downloaded = 0;
+    config.initial_elapsed_secs = 0;
+    config.initial_seeding_secs = 0;
+    config.completion_percent = 0.0;
+    config.effective_stop_at_ratio = None;
 }
 
 /// The settings of a faker that goes on with the totals, times and completion of `stats`.

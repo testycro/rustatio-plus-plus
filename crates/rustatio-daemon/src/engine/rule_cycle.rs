@@ -1,9 +1,9 @@
 //! One cycle of the rules: evaluation, actions, deletion and archiving.
 
 use super::{
-    age_limit, announce_of, assignment_value, fields_of, free_name, get_path, id_of, id_text,
-    info_hash_hex, is_action_valid, json, lock, name_of, quote, split_list, state_of, tags_of,
-    Engine, EvalContext, Instant, Method, Path, Rule, Value,
+    age_limit, announce_of, assigned_default, assignment_value, fields_of, free_name, get_path,
+    id_of, id_text, info_hash_hex, is_action_valid, json, lock, name_of, quote, same_file,
+    split_list, state_of, tags_of, Engine, EvalContext, Instant, Method, Path, Rule, Value,
 };
 
 impl Engine {
@@ -101,7 +101,8 @@ impl Engine {
     }
 
     pub(super) fn validate_rule_keys(&self, rule: &Rule, sample: &Value, defaults: &Value) -> bool {
-        for key in &rule.default_keys {
+        // A setting copied from a default that does not exist would be emptied
+        for key in rule.default_keys.iter().map(String::as_str).chain(assigned_default(rule)) {
             if get_path(defaults, key).is_none() {
                 self.report_missing_key(&format!(
                     "default_config key 'default_config.{key}' not found"
@@ -263,6 +264,29 @@ impl Engine {
     ) {
         let id = id_of(instance);
         let dry = settings.dry_run;
+        let archive = assign.contains("archive");
+        let watchfile = assign.contains("watchfile");
+
+        // The copies first: when one fails nothing is deleted, and the next cycle tries again.
+        // Without its instance, no rule would ever see the file again. An empty folder turns the
+        // archive off
+        let hash = info_hash_hex(instance);
+        let files = if (archive || watchfile) && !hash.is_empty() {
+            self.watch_files_of(&hash).await
+        } else {
+            Vec::new()
+        };
+        if archive && !settings.archive_folder.is_empty() {
+            for (filename, path) in &files {
+                if !self.archive_file(filename, path, settings) {
+                    self.log.log(
+                        &format!("File '{filename}' not archived: nothing deleted"),
+                        "f_error",
+                    );
+                    return;
+                }
+            }
+        }
 
         if assign.contains("instance") {
             if dry {
@@ -280,52 +304,38 @@ impl Engine {
             }
         }
 
-        let archive = assign.contains("archive");
-        let watchfile = assign.contains("watchfile");
-        if !(archive || watchfile) {
+        if !watchfile {
             return;
         }
-        let hash = info_hash_hex(instance);
-        if hash.is_empty() {
-            return;
-        }
-        let files = self.backend.request(Method::Get, "watch/files", None).await;
-        let files = files
-            .as_ref()
-            .and_then(|r| r.get("data"))
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-
-        for file in
-            files.iter().filter(|f| f.get("info_hash").and_then(Value::as_str) == Some(&hash))
-        {
-            let filename = file.get("filename").and_then(Value::as_str).unwrap_or_default();
-            let path = file.get("path").and_then(Value::as_str).unwrap_or_default();
-
-            // An empty folder turns the archive off. Otherwise the file is only deleted once its
-            // copy is made: it would be lost for good
-            let kept = archive
-                && !settings.archive_folder.is_empty()
-                && !self.archive_file(filename, path, settings);
-            if watchfile && kept {
-                self.log.log(&format!("File '{filename}' not archived: not deleted"), "f_error");
-            } else if watchfile {
-                if dry {
-                    self.log
-                        .log(&format!("Would delete file '{filename}' at '{path}'"), "f_recycle");
-                } else if self
-                    .backend
-                    .request(Method::Delete, &format!("watch/files?path={}", quote(filename)), None)
-                    .await
-                    .is_some()
-                {
-                    self.log.log("Delete succeeded", "f_success");
-                } else {
-                    self.log.log("Failed to delete file", "f_error");
-                }
+        for (filename, path) in &files {
+            if dry {
+                self.log.log(&format!("Would delete file '{filename}' at '{path}'"), "f_recycle");
+            } else if self
+                .backend
+                .request(Method::Delete, &format!("watch/files?path={}", quote(filename)), None)
+                .await
+                .is_some()
+            {
+                self.log.log("Delete succeeded", "f_success");
+            } else {
+                self.log.log("Failed to delete file", "f_error");
             }
         }
+    }
+
+    /// The files of the watch folder with this hash: name and path.
+    async fn watch_files_of(&self, hash: &str) -> Vec<(String, String)> {
+        let answer = self.backend.request(Method::Get, "watch/files", None).await;
+        let files = answer.as_ref().and_then(|r| r.get("data")).and_then(Value::as_array);
+        let text = |file: &Value, key: &str| {
+            file.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
+        };
+        files
+            .into_iter()
+            .flatten()
+            .filter(|file| text(file, "info_hash") == hash)
+            .map(|file| (text(file, "filename"), text(file, "path")))
+            .collect()
     }
 
     /// Copies a torrent file to the archive folder, under another name when its own is taken.
@@ -340,6 +350,11 @@ impl Engine {
             return false;
         };
         let folder = Path::new(&settings.archive_folder);
+        // Archived by an earlier cycle whose deletion then failed: not one copy more each time
+        if let Some(archived) = same_file(folder, base, Path::new(path)) {
+            self.log.log(&format!("Torrent already archived {}", archived.display()), "f_saving");
+            return true;
+        }
         let destination = free_name(folder, base);
         if settings.dry_run {
             self.log.log(

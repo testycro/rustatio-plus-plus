@@ -5,7 +5,7 @@ use super::state::AppState;
 use rustatio_core::{FakerState, FakerStats, RatioFakerHandle};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, RwLock};
 
 pub struct Scheduler {
@@ -59,7 +59,7 @@ async fn scheduler_loop(
 ) {
     let update_interval = Duration::from_secs(5);
     let save_interval = Duration::from_secs(30);
-    let mut last_save = std::time::Instant::now();
+    let mut last_save = Instant::now();
     let mut updates = PendingUpdates::new();
 
     tracing::info!("Scheduler loop started");
@@ -83,7 +83,7 @@ async fn scheduler_loop(
                     if let Err(e) = state.save_state().await {
                         tracing::warn!("Scheduler: failed to save state: {}", e);
                     }
-                    last_save = std::time::Instant::now();
+                    last_save = Instant::now();
                 }
             }
         }
@@ -99,6 +99,8 @@ type UpdateDone = (String, Option<bool>);
 /// (tracker not answering) is skipped until it is done.
 struct PendingUpdates {
     in_flight: HashSet<String>,
+    /// When each instance is updated next, from its update interval (5 s by default, one tick)
+    due: HashMap<String, Instant>,
     done_tx: mpsc::UnboundedSender<UpdateDone>,
     done_rx: mpsc::UnboundedReceiver<UpdateDone>,
 }
@@ -106,7 +108,7 @@ struct PendingUpdates {
 impl PendingUpdates {
     fn new() -> Self {
         let (done_tx, done_rx) = mpsc::unbounded_channel();
-        Self { in_flight: HashSet::new(), done_tx, done_rx }
+        Self { in_flight: HashSet::new(), due: HashMap::new(), done_tx, done_rx }
     }
 
     async fn spawn_due(
@@ -114,12 +116,20 @@ impl PendingUpdates {
         state: &AppState,
         instances: &Arc<RwLock<HashMap<String, FakerInstance>>>,
     ) {
-        let items: Vec<(String, Arc<RatioFakerHandle>)> = {
+        let items: Vec<(String, Arc<RatioFakerHandle>, u64)> = {
             let guard = instances.read().await;
-            guard.iter().map(|(id, inst)| (id.clone(), Arc::clone(&inst.faker))).collect()
+            self.due.retain(|id, _| guard.contains_key(id));
+            guard
+                .iter()
+                .map(|(id, inst)| {
+                    let interval = inst.config.update_interval_seconds;
+                    (id.clone(), Arc::clone(&inst.faker), interval)
+                })
+                .collect()
         };
+        let now = Instant::now();
 
-        for (id, faker) in items {
+        for (id, faker, interval) in items {
             if self.in_flight.contains(&id) {
                 continue;
             }
@@ -131,8 +141,17 @@ impl PendingUpdates {
                 && faker.tracker_retry_due_now().await;
 
             if !should_update && !should_retry {
+                // Started again: updated at the next tick
+                self.due.remove(&id);
                 continue;
             }
+            // An interval made shorter counts at once
+            let interval = Duration::from_secs(interval.max(1));
+            let wait = self.due.get(&id).map(|due| due.saturating_duration_since(now));
+            if should_update && wait.is_some_and(|wait| !wait.is_zero() && wait <= interval) {
+                continue;
+            }
+            self.due.insert(id.clone(), now + interval);
 
             self.in_flight.insert(id.clone());
             let job = UpdateJob { id, faker, before, retry: should_retry };
@@ -244,4 +263,55 @@ impl PersistedMarkers {
             tracker_retry_at_ms: stats.tracker_retry_at_ms,
         }
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rustatio_core::{FakerConfig, TorrentInfo};
+
+    #[tokio::test]
+    async fn an_instance_is_updated_at_its_own_interval() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let temp = tempfile::tempdir()?;
+        let state = AppState::new(&temp.path().to_string_lossy());
+        for (id, byte, seconds) in [("fast", 1u8, 1u64), ("slow", 2, 60)] {
+            let torrent = TorrentInfo {
+                info_hash: [byte; 20],
+                announce: "https://tracker.test/announce".to_string(),
+                announce_list: None,
+                name: id.to_string(),
+                total_size: 1024,
+                piece_length: 256,
+                num_pieces: 4,
+                creation_date: None,
+                comment: None,
+                created_by: None,
+                is_single_file: true,
+                private: None,
+                file_count: 1,
+                files: Vec::new(),
+            };
+            let config = FakerConfig { update_interval_seconds: seconds, ..FakerConfig::default() };
+            state.create_instance(id, torrent, config).await?;
+            let faker = Arc::clone(&state.instances.read().await[id].faker);
+            let mut stats = faker.stats_snapshot();
+            stats.state = FakerState::Running;
+            stats.next_announce = Some(Instant::now() + HOUR);
+            stats.last_announce = Some(Instant::now());
+            faker.restore_snapshot(stats).await;
+        }
+
+        let instances = Arc::clone(&state.instances);
+        let mut updates = PendingUpdates::new();
+        updates.spawn_due(&state, &instances).await;
+        assert_eq!(updates.in_flight.len(), 2, "both at first");
+        updates.in_flight.clear();
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+        updates.spawn_due(&state, &instances).await;
+        assert_eq!(updates.in_flight, HashSet::from(["fast".to_string()]));
+        Ok(())
+    }
+
+    const HOUR: Duration = Duration::from_secs(3600);
 }

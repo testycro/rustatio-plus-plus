@@ -5,6 +5,9 @@ use super::{
     Serialize, TrackerErrorAction,
 };
 
+/// Number of peers of a configuration that chose none: the one of the emulated client is asked.
+pub const DEFAULT_NUM_WANT: u32 = 50;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FakerConfig {
     /// Upload rate in KB/s
@@ -366,7 +369,7 @@ impl From<PresetSettings> for FakerConfig {
             initial_elapsed_secs: 0,
             initial_seeding_secs: 0,
             completion_percent: p.completion_percent.unwrap_or(100.0),
-            num_want: 50,
+            num_want: DEFAULT_NUM_WANT,
             randomize_rates: p.randomize_rates.unwrap_or(true),
             random_range_percent: p.random_range_percent.unwrap_or(20.0),
             randomize_ratio: p.randomize_ratio.unwrap_or(false),
@@ -485,7 +488,7 @@ impl Default for FakerConfig {
             initial_elapsed_secs: 0,
             initial_seeding_secs: 0,
             completion_percent: 0.0,
-            num_want: 50,
+            num_want: DEFAULT_NUM_WANT,
             randomize_rates: true,
             random_range_percent: 20.0,
             randomize_ratio: false,

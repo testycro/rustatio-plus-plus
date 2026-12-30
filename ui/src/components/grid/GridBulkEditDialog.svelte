@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from 'svelte';
   import { preferredVersion } from '$lib/clients/clientCatalog.js';
   import { t, tn } from '$lib/i18n/index.js';
   import { api } from '$lib/api.js';
@@ -72,7 +73,6 @@
   let stopAtRatio = $state(2.0);
   let randomizeRatio = $state(false);
   let randomRatioRangePercent = $state(10);
-  let effectiveStopAtRatio = $state(null);
   let stopAtUploadedEnabled = $state(false);
   let stopAtUploadedGB = $state(10);
   let stopAtDownloadedEnabled = $state(false);
@@ -121,32 +121,46 @@
   function applyState(state) {
     sections = state.sections;
     selectedPresetId = state.selectedPresetId;
+    fillForm();
   }
 
+  // Ticked or unticked by hand: the whole section, not only what a preset set
   function setSectionApply(sectionKey, apply) {
     sections = {
       ...sections,
       [sectionKey]: {
         ...sections[sectionKey],
         apply,
+        keys: null,
       },
     };
   }
 
-  function updateSection(sectionKey, updates) {
+  function applyText(section) {
+    if (!section.apply) return t('Skipped');
+    return section.keys ? t('Will apply (only the settings of the preset)') : t('Will apply');
+  }
+
+  function editSection(sectionKey, updates) {
+    const section = sections[sectionKey];
     sections = {
       ...sections,
       [sectionKey]: {
-        ...sections[sectionKey],
+        ...section,
+        apply: true,
+        // The settings a preset did not set stay left alone
+        keys: section.keys && [...new Set([...section.keys, ...Object.keys(updates)])],
         value: {
-          ...sections[sectionKey].value,
+          ...section.value,
           ...updates,
         },
       },
     };
   }
 
-  $effect(() => {
+  // The fields show what is applied. Not while one is being typed: emptied to enter another
+  // value, it would be filled again under the cursor.
+  function fillForm() {
     const client = sections.client?.value || {};
     const rates = sections.rates?.value || {};
     const initial = sections.initial?.value || {};
@@ -175,7 +189,6 @@
     stopAtRatio = stopConditions.stopAtRatio ?? 2.0;
     randomizeRatio = stopConditions.randomizeRatio ?? false;
     randomRatioRangePercent = stopConditions.randomRatioRangePercent ?? 10;
-    effectiveStopAtRatio = stopConditions.effectiveStopAtRatio ?? null;
     stopAtUploadedEnabled = stopConditions.stopAtUploadedEnabled ?? false;
     stopAtUploadedGB = stopConditions.stopAtUploadedGB ?? 10;
     stopAtDownloadedEnabled = stopConditions.stopAtDownloadedEnabled ?? false;
@@ -188,7 +201,7 @@
     archiveOnDelete = stopConditions.archiveOnDelete ?? false;
     archiveDir = stopConditions.archiveDir ?? '';
     trackerErrorAction = stopConditions.trackerErrorAction || 'retry';
-  });
+  }
 
   function autoEnable(sectionKey, updates) {
     const nextUpdates =
@@ -200,8 +213,7 @@
         ? { ...updates, effectiveStopAtRatio: null }
         : updates;
 
-    setSectionApply(sectionKey, true);
-    updateSection(sectionKey, nextUpdates);
+    editSection(sectionKey, nextUpdates);
   }
 
   function close() {
@@ -368,13 +380,14 @@
     saveError = '';
 
     try {
-      const mergedInstances = hydratedInstances.map(instance =>
+      const present = new Set(selectedIds.map(String));
+      const remaining = hydratedInstances.filter(instance => present.has(instance.id));
+      const mergedInstances = remaining.map(instance =>
         mergeBulkSectionsIntoInstance(instance, sections)
       );
-      const entries = buildBulkUpdateEntries(hydratedInstances, sections, instance =>
+      const entries = buildBulkUpdateEntries(remaining, sections, instance =>
         buildFakerConfig(instance, clientVersions, {
           isServerMode,
-          useCalculatedInitialDownloaded: true,
         })
       );
       await onApply(entries, mergedInstances);
@@ -386,10 +399,10 @@
     }
   }
 
+  // Only when it opens: an instance deleted meanwhile leaves the selection, and must not reset
+  // what was typed
   $effect(() => {
-    if (isOpen) {
-      hydrate();
-    }
+    if (isOpen) untrack(hydrate);
   });
 </script>
 
@@ -425,7 +438,7 @@
       </button>
     </div>
 
-    <div class="space-y-4 p-4">
+    <div class="space-y-4 p-4" onfocusout={fillForm}>
       {#if loadError}
         <div
           class="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
@@ -489,7 +502,7 @@
               </div>
             </div>
             <span class="text-[0.6875rem] text-muted-foreground">
-              {sections.client.apply ? t('Will apply') : t('Skipped')}
+              {applyText(sections.client)}
             </span>
           </div>
           <div class="p-4">
@@ -499,12 +512,14 @@
               bind:selectedClient={clientValue}
               bind:selectedVersion={versionValue}
               bind:port={clientPort}
-              onClientChange={() =>
+              onClientChange={() => {
+                versionValue =
+                  preferredVersion(clientValue, clientVersions[clientValue]) || versionValue;
                 autoEnable('client', {
                   selectedClient: clientValue,
-                  selectedClientVersion:
-                    preferredVersion(clientValue, clientVersions[clientValue]) || versionValue,
-                })}
+                  selectedClientVersion: versionValue,
+                });
+              }}
               onVersionChange={() => autoEnable('client', { selectedClientVersion: versionValue })}
               portDisabled={vpnPortSyncVisible &&
                 clientVpnPortSync &&
@@ -578,7 +593,7 @@
               </div>
             </div>
             <span class="text-[0.6875rem] text-muted-foreground">
-              {sections.rates.apply ? t('Will apply') : t('Skipped')}
+              {applyText(sections.rates)}
             </span>
           </div>
           <div class="p-4">
@@ -619,7 +634,7 @@
               </div>
             </div>
             <span class="text-[0.6875rem] text-muted-foreground">
-              {sections.initial.apply ? t('Will apply') : t('Skipped')}
+              {applyText(sections.initial)}
             </span>
           </div>
           <div class="grid gap-3 p-4 md:grid-cols-2">
@@ -684,7 +699,7 @@
               </div>
             </div>
             <span class="text-[0.6875rem] text-muted-foreground">
-              {sections.timing.apply ? t('Will apply') : t('Skipped')}
+              {applyText(sections.timing)}
             </span>
           </div>
           <div class="p-4">
@@ -728,7 +743,7 @@
               </div>
             </div>
             <span class="text-[0.6875rem] text-muted-foreground">
-              {sections.randomization.apply ? t('Will apply') : t('Skipped')}
+              {applyText(sections.randomization)}
             </span>
           </div>
           <div class="p-4">
@@ -765,7 +780,7 @@
               </div>
             </div>
             <span class="text-[0.6875rem] text-muted-foreground">
-              {sections.progressive.apply ? t('Will apply') : t('Skipped')}
+              {applyText(sections.progressive)}
             </span>
           </div>
           <div class="p-4">
@@ -805,7 +820,7 @@
               </div>
             </div>
             <span class="text-[0.6875rem] text-muted-foreground">
-              {sections.stopConditions.apply ? t('Will apply') : t('Skipped')}
+              {applyText(sections.stopConditions)}
             </span>
           </div>
           <div class="p-4">
@@ -814,7 +829,7 @@
               bind:stopAtRatio
               bind:randomizeRatio
               bind:randomRatioRangePercent
-              {effectiveStopAtRatio}
+              effectiveStopAtRatio={sections.stopConditions.value?.effectiveStopAtRatio ?? null}
               bind:stopAtUploadedEnabled
               bind:stopAtUploadedGB
               bind:stopAtDownloadedEnabled

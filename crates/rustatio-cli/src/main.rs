@@ -147,6 +147,11 @@ async fn main() -> Result<()> {
                 info_hash: info_hash.clone(),
                 torrent_name: torrent_info.name.clone(),
                 torrent_size: torrent_info.total_size,
+                // Absolute: a resume may run from another folder
+                config_path: config_file
+                    .as_ref()
+                    .and_then(|path| path.canonicalize().ok())
+                    .map(|path| path.to_string_lossy().into_owned()),
             };
 
             if json {
@@ -210,7 +215,12 @@ async fn main() -> Result<()> {
             }
 
             // Parse client type from session (it may be a client defined in the config file)
-            load_client_definitions();
+            match session.config_path.as_ref().map(std::path::PathBuf::from) {
+                Some(path) => {
+                    load_config(Some(&path), json);
+                }
+                None => load_client_definitions(),
+            }
             let client = rustatio_core::ClientType::from_id(&session.client.to_lowercase())
                 .unwrap_or_default();
 
@@ -247,6 +257,7 @@ async fn main() -> Result<()> {
                 info_hash: session.info_hash.clone(),
                 torrent_name: session.torrent_name.clone(),
                 torrent_size: session.torrent_size,
+                config_path: session.config_path.clone(),
             };
             // The stop conditions, idling, randomization... of the run that was saved
             config.apply_run_options(&session.options);

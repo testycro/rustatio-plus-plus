@@ -3,6 +3,7 @@ use crate::paths::relative_watch_path;
 use crate::scan::{has_torrent_extension, is_torrent_file, scan_torrent_paths};
 use crate::types::{EngineConfig, WatchStatus, WatchedFile, WatchedFileStatus};
 use async_trait::async_trait;
+use notify::event::ModifyKind;
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use rustatio_core::{TorrentInfo, TorrentSummary};
 use std::collections::{HashMap, HashSet};
@@ -196,8 +197,12 @@ impl<E: WatchEngine + 'static> WatchService<E> {
         let (shutdown_tx, shutdown_rx) = mpsc::channel(1);
         self.shutdown_tx = Some(shutdown_tx);
 
+        // The events give paths under the watched one: a relative folder, or one reached through a
+        // link, would not match the paths of the files loaded
+        let watch_dir =
+            self.config.watch_dir.canonicalize().unwrap_or_else(|_| self.config.watch_dir.clone());
         let runner = WatchRunner {
-            watch_dir: self.config.watch_dir.clone(),
+            watch_dir,
             auto_start: Arc::clone(&self.auto_start),
             max_depth: Arc::clone(&self.max_depth),
             engine: Arc::clone(&self.engine),
@@ -684,14 +689,66 @@ impl<E: WatchEngine> WatchRunner<E> {
             ready.into_iter().partition(|path| path.exists());
         for path in present {
             pending.remove(&path);
+            if path.is_dir() {
+                self.load_folder(&path, pending, &context).await;
+                continue;
+            }
             if let Err(e) = process_torrent_file(&path, &context).await {
                 tracing::warn!("Failed to process {:?}: {}", path, e);
             }
         }
+        // A folder still to be read may be where these files went
+        let arriving = pending.keys().any(|path| path.is_dir());
         for path in gone {
+            if arriving {
+                pending.insert(path, now + SETTLE_DELAY);
+                continue;
+            }
             pending.remove(&path);
             self.forget_moved_out(&path).await;
         }
+    }
+
+    /// A folder that arrived with its files: the ones written before it was watched sent no event.
+    /// Those still being written did since, they are loaded once settled.
+    async fn load_folder(
+        &self,
+        folder: &Path,
+        pending: &HashMap<PathBuf, Instant>,
+        context: &WatchContext<'_, E>,
+    ) {
+        let max_depth = self.max_depth.load(Ordering::Relaxed);
+        let mut files = match scan_torrent_paths(folder, 0) {
+            Ok(files) => files,
+            Err(e) => {
+                tracing::warn!("Failed to scan {:?}: {}", folder, e);
+                return;
+            }
+        };
+        files.sort();
+        for path in files {
+            if pending.contains_key(&path)
+                || !crate::paths::is_within_depth(&self.watch_dir, &path, max_depth, false)
+            {
+                continue;
+            }
+            if let Err(e) = process_torrent_file(&path, context).await {
+                tracing::warn!("Failed to process {:?}: {}", path, e);
+            }
+        }
+    }
+
+    /// The files known below a folder that is no longer there.
+    async fn files_below(&self, folder: &Path) -> Vec<PathBuf> {
+        let Ok(relative) = relative_watch_path(&self.watch_dir, folder) else {
+            return Vec::new();
+        };
+        let mapping = self.path_to_hash.read().await;
+        mapping
+            .keys()
+            .filter(|path| path.starts_with(&relative) && **path != relative)
+            .map(|path| self.watch_dir.join(path))
+            .collect()
     }
 
     /// A file that left the folder through a rename (moved elsewhere) is handled like a deleted
@@ -798,7 +855,24 @@ impl<E: WatchEngine> WatchRunner<E> {
                 }
                 Some(event) = rx.recv() => {
                     if matches!(event.kind, EventKind::Create(_) | EventKind::Modify(_)) {
+                        let arrived = matches!(
+                            event.kind,
+                            EventKind::Create(_) | EventKind::Modify(ModifyKind::Name(_))
+                        );
                         for path in event.paths {
+                            // A folder copied or moved here, or moved away with its files
+                            if arrived && path != self.watch_dir {
+                                if path.is_dir() {
+                                    pending.insert(path, Instant::now() + SETTLE_DELAY);
+                                    continue;
+                                }
+                                if !path.exists() {
+                                    for file in self.files_below(&path).await {
+                                        // After the new place, when its event comes a little later
+                                        pending.insert(file, Instant::now() + 2 * SETTLE_DELAY);
+                                    }
+                                }
+                            }
                             let max_depth = self.max_depth.load(Ordering::Relaxed);
                             // A file renamed away no longer exists: it is forgotten when settled
                             let torrent = is_torrent_file(&path)

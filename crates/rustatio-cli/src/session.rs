@@ -76,6 +76,10 @@ pub struct Session {
     /// older versions get the defaults)
     #[serde(default)]
     pub options: RunOptions,
+
+    /// The file given with `--config`: it may define the client of the session
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config_path: Option<String>,
 }
 
 /// Options of a run that `resume` restores: stop conditions, idling, randomization, progressive
@@ -157,6 +161,7 @@ impl Session {
             stop_at_ratio: None,
             stop_at_uploaded_gb: None,
             options: RunOptions::default(),
+            config_path: None,
         }
     }
 
@@ -230,16 +235,32 @@ impl Session {
 
         let content =
             serde_json::to_string_pretty(self).with_context(|| "Failed to serialize session")?;
-        fs::write(path.as_ref(), content).with_context(|| {
-            format!("Failed to write session file: {}", path.as_ref().display())
-        })?;
+        // In one step: an interrupted write never leaves a truncated session
+        let temporary = path.as_ref().with_extension(format!("{}.tmp", std::process::id()));
+        fs::write(&temporary, content)
+            .and_then(|()| fs::rename(&temporary, path.as_ref()))
+            .inspect_err(|_| {
+                let _ = fs::remove_file(&temporary);
+            })
+            .with_context(|| {
+                format!("Failed to write session file: {}", path.as_ref().display())
+            })?;
         Ok(())
     }
 
     /// Get the default sessions directory
     pub fn sessions_dir() -> PathBuf {
         std::env::var("HOME").map_or_else(
-            |_| PathBuf::from("sessions"),
+            |_| {
+                // Windows seldom has HOME: beside the configuration, and not in the current
+                // folder unless older versions left sessions there
+                let current = PathBuf::from("sessions");
+                if current.is_dir() {
+                    current
+                } else {
+                    rustatio_core::AppConfig::default_path().with_file_name("sessions")
+                }
+            },
             |home| PathBuf::from(home).join(".config").join("rustatio").join("sessions"),
         )
     }
@@ -262,7 +283,11 @@ impl Session {
     /// Save session (uses `info_hash` as filename)
     pub fn save_session(&self) -> Result<()> {
         let path = Self::path_for_hash(&self.info_hash);
-        self.save(path)
+        // Saved again and again during a run: the date of the first save stays
+        match Self::load_for_hash(&self.info_hash) {
+            Some(saved) => Self { created_at: saved.created_at, ..self.clone() }.save(path),
+            None => self.save(path),
+        }
     }
 
     /// Delete session file

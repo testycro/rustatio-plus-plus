@@ -328,6 +328,8 @@ export default {
   'Mixed current values across selection': 'Unterschiedliche aktuelle Werte in der Auswahl',
   'Same current value across selection': 'Gleicher aktueller Wert in der gesamten Auswahl',
   'Will apply': 'Wird angewendet',
+  'Will apply (only the settings of the preset)':
+    'Wird angewendet (nur die Einstellungen der Voreinstellung)',
   Skipped: 'Übersprungen',
   'VPN sync is disabled on the server.': 'Die VPN-Synchronisierung ist auf dem Server deaktiviert.',
   'Gluetun status is unavailable.': 'Der Gluetun-Status ist nicht verfügbar.',
