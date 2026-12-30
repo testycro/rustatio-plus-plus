@@ -4,7 +4,7 @@ use super::{
     builtin_defaults, default_config_of, get_path, global_rust_log_level, json, lock, parse_rules,
     parse_watch_rules, Arc, AtomicBool, Backend, CancellationToken, ConfigManager, DaemonLog,
     Duration, Engine, HashSet, Level, Mutex, Params, Path, RandomCache, RuleProblem, RuleTimes,
-    SystemTime, Value, WatcherState, DEFAULT_ANNOUNCE, DEFAULT_WATCH_RULES, INITIAL_INTERVAL,
+    Value, WatcherState, DEFAULT_ANNOUNCE, DEFAULT_WATCH_RULES, INITIAL_INTERVAL,
     RETIRED_WATCHER_KEYS,
 };
 
@@ -22,7 +22,6 @@ impl Engine {
             instances: Mutex::new(Vec::new()),
             watcher: Mutex::new(WatcherState::load(&state_file)),
             defaults: Mutex::new(json!({})),
-            defaults_stamp: Mutex::new(None),
             reported_keys: Mutex::new(HashSet::new()),
             rules: Mutex::new(Arc::new(Vec::new())),
             watch_rules: Mutex::new(Arc::new(Vec::new())),
@@ -87,15 +86,10 @@ impl Engine {
         Params { announce_timeout, info_capable: global_rust_log_level(&rust_log) <= Level::Info }
     }
 
-    fn defaults_stamp(path: &Path) -> Option<SystemTime> {
-        std::fs::metadata(path).and_then(|meta| meta.modified()).ok()
-    }
-
     /// Reads the default configuration of the app. Without one saved (a new install), the
     /// built-in settings are used, as for the instances.
     fn load_defaults(&self) {
         let path = self.config.settings().defaults_file;
-        *lock(&self.defaults_stamp) = Self::defaults_stamp(&path);
         lock(&self.reported_keys).clear();
         let Ok(text) = std::fs::read_to_string(&path) else {
             *lock(&self.defaults) = builtin_defaults();
@@ -120,15 +114,6 @@ impl Engine {
                     "error",
                 );
             }
-        }
-    }
-
-    /// Reads the default configuration again when its file changed since the last reading: a
-    /// default saved in the app is used at the next cycle, without a restart of the daemon.
-    pub(super) fn refresh_defaults(&self) {
-        let path = self.config.settings().defaults_file;
-        if Self::defaults_stamp(&path) != *lock(&self.defaults_stamp) {
-            self.load_defaults();
         }
     }
 

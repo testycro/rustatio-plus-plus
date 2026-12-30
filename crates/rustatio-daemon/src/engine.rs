@@ -260,8 +260,6 @@ pub struct Engine {
     instances: Mutex<Vec<Value>>,
     watcher: Mutex<WatcherState>,
     defaults: Mutex<Value>,
-    /// Last change of the defaults file read, to read it again when it changes
-    defaults_stamp: Mutex<Option<SystemTime>>,
     /// Missing keys already logged: each one once, until the defaults or the rules are read again
     reported_keys: Mutex<HashSet<String>>,
     rules: Mutex<Arc<Vec<Rule>>>,

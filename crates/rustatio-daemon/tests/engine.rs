@@ -632,13 +632,20 @@ async fn without_saved_defaults_the_rules_use_the_built_in_ones() {
 }
 
 #[tokio::test]
-async fn a_default_saved_later_is_used_without_a_restart() {
+async fn the_defaults_file_is_not_read_again_by_the_cycles() {
     let s = setup(UPDATE_FROM_DEFAULTS, json!([instance("a", "A", "Running", "http://x/1", 3.0)]));
     s.engine.process_rules().await;
     std::thread::sleep(std::time::Duration::from_millis(20));
+    // The app writes its state all the time: the file is read at the start and with the rules
     std::fs::write(defaults_file(&s), r#"{"default_config":{"upload_rate":77.0}}"#).unwrap();
+    for _ in 0..2 {
+        s.engine.process_rules().await;
+    }
+    assert_eq!(sent_rates(&s.fake), [json!(50.0), json!(50.0), json!(50.0)]);
+
+    s.engine.load_configs();
     s.engine.process_rules().await;
-    assert_eq!(sent_rates(&s.fake), [json!(50.0), json!(77.0)]);
+    assert_eq!(sent_rates(&s.fake).last(), Some(&json!(77.0)));
 }
 
 #[tokio::test]

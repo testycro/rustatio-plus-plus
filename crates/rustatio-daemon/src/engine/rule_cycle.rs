@@ -9,7 +9,6 @@ use super::{
 impl Engine {
     pub async fn process_rules(&self) {
         self.log.log("Starting process_rules cycle", "trace");
-        self.refresh_defaults();
         let Some(count) = self.fetch_instances().await else {
             self.log.log("process_rules aborted: no response from instances endpoint", "trace");
             return;
