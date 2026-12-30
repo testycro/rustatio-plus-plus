@@ -8,6 +8,8 @@ import {
   normalizeAnnounceUrl,
   patchToConfig,
 } from './statsModel.js';
+import { findConsistencyIssues } from './consistency.js';
+import { setClientCatalog } from '../clients/clientCatalog.js';
 import { durationSeconds, formatLongDuration } from '../core/format.js';
 import {
   DEFAULT_STATS_SETTINGS,
@@ -191,4 +193,32 @@ test('durationSeconds reads a backend duration', () => {
   assert.equal(durationSeconds(12.7), 12);
   assert.equal(durationSeconds(undefined), null);
   assert.equal(formatLongDuration(0), '0 min');
+});
+
+test('a client without version is the same as with its default version', () => {
+  setClientCatalog([{ id: 'qbittorrent', default_version: '5.3.2', versions: ['5.3.2', '5.1.4'] }]);
+  try {
+    const instance = (id, version) => ({
+      id,
+      torrent: { name: `t${id}`, announce: 'https://t.org/announce', total_size: 1000 },
+      config: { client_type: 'qbittorrent', client_version: version, port: 6881 },
+      stats: { state: 'Running' },
+    });
+    const same = buildStatsInstances([instance(1, null), instance(2, '5.3.2'), instance(3, '')]);
+    assert.deepEqual(findConsistencyIssues(same), []);
+    assert.deepEqual(
+      computeOverview(same).clients.map(({ key, count }) => [key, count]),
+      [['qbittorrent 5.3.2', 3]]
+    );
+
+    // A real difference is still found, and its fix names the version
+    const other = buildStatsInstances([instance(1, null), instance(2, null), instance(3, '5.1.4')]);
+    const [group] = findConsistencyIssues(other);
+    assert.deepEqual(
+      group.issues.map(issue => patchToConfig(issue.patch)),
+      [{ client_type: 'qbittorrent', client_version: '5.3.2' }]
+    );
+  } finally {
+    setClientCatalog([]);
+  }
 });

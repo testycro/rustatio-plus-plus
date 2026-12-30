@@ -3,6 +3,8 @@ const STORAGE_KEY = 'rustatio-stats-fixes';
 export const UNDO_HOURS = 24;
 const UNDO_MS = UNDO_HOURS * 3600 * 1000;
 
+const CLIENT_KEYS = ['client_type', 'client_version'];
+
 const isSame = (a, b) => {
   if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) < 1e-9;
   return (a ?? null) === (b ?? null);
@@ -57,6 +59,13 @@ export function planUndo(entry, configs) {
       if (isSame(current[key], after[key])) config[key] = before[key];
       // Never listed by itself: it only goes with the stop ratio
       else if (key !== 'effective_stop_at_ratio') changedSince = true;
+    }
+    // A version only goes with its client: alone, it would give the other one a version it never had
+    if (CLIENT_KEYS.some(key => key in after && !isSame(current[key], after[key]))) {
+      for (const key of CLIENT_KEYS) {
+        if (key in config) changedSince = true;
+        delete config[key];
+      }
     }
     if (!('stop_at_ratio' in config)) delete config.effective_stop_at_ratio;
     if (changedSince) kept += 1;

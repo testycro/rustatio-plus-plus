@@ -2,6 +2,7 @@ import { mapServerInstance } from '../grid/serverInstanceMapper.js';
 import { extractTrackerHost } from '../grid/trackerUtils.js';
 import { getInstanceState } from '../core/status.js';
 import { ratioOf } from '../core/aggregate.js';
+import { effectiveVersion } from '../clients/clientChange.js';
 
 // An instance "uses bandwidth" when it is announcing and transferring (or about to).
 export const ACTIVE_STATES = new Set(['running', 'starting', 'idle']);
@@ -63,7 +64,8 @@ function common(base, config, stats, torrent) {
     currentUp: toNumber(stats?.current_upload_rate),
     currentDown: toNumber(stats?.current_download_rate),
     client: config.selectedClient || '',
-    clientVersion: config.selectedClientVersion || '',
+    // The version really announced, also when the settings name none
+    clientVersion: effectiveVersion(config.selectedClient, config.selectedClientVersion),
     port: toNumber(config.port, 0),
     vpnPortSync: Boolean(config.vpnPortSync),
     uploadRate: toNumber(config.uploadRate),

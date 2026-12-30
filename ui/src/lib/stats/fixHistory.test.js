@@ -89,3 +89,25 @@ test('the oldest fixes make room when the browser is full', () => {
   assert.deepEqual(loadHistory(storage), kept);
   assert.deepEqual(saveHistory([entry('x')], fakeStorage(10)), []);
 });
+
+test('the client comes back with its version, or not at all', () => {
+  const before = { client_type: 'transmission', client_version: '4.1.0' };
+  const sent = { client_type: 'qbittorrent', client_version: '5.3.2' };
+  const entry = createEntry('x', [recordChange(instance, before, sent)]);
+  assert.deepEqual(planUndo(entry, configs(sent)).restores[0].config, before);
+
+  // Only one of the two changed since: neither is touched
+  for (const now of [
+    { ...sent, client_type: 'deluge' },
+    { ...sent, client_version: '5.1.4' },
+  ]) {
+    const plan = planUndo(entry, configs(now));
+    assert.deepEqual([plan.restores, plan.kept], [[], 1]);
+  }
+
+  // The fix changed the version only, the client was changed by hand since
+  const older = { client_type: 'qbittorrent', client_version: '5.1.4' };
+  const version = createEntry('y', [recordChange(instance, older, sent)]);
+  const plan = planUndo(version, configs({ ...sent, client_type: 'deluge' }));
+  assert.deepEqual([plan.restores, plan.kept], [[], 1]);
+});
