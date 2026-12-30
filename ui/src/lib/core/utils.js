@@ -65,14 +65,42 @@ export function sameId(left, right) {
   return normalizeId(left) === normalizeId(right);
 }
 
+// Selection of a session whose instances are created again: they get new ids, so only their
+// position tells which one was active. Sessions saved without it keep their id.
+export function selectionByPosition(savedSession) {
+  if (savedSession?.activeInstanceIndex == null) return savedSession;
+  return { activeInstanceIndex: savedSession.activeInstanceIndex };
+}
+
+// Instances still known by the backend, or never loaded into it. Returns `current` itself when
+// nothing goes: setting a store notifies its subscribers even for the same list.
+export function keepBackendInstances(current, backendIds, pruneMissingLoaded = false) {
+  const kept = current.filter(inst => {
+    if (backendIds.has(String(inst.id))) return true;
+    if (inst.source === 'watch_folder') return false;
+    return !(pruneMissingLoaded && (inst.torrent || inst.torrentPath));
+  });
+  return kept.length === current.length ? current : kept;
+}
+
+// First instance of each id. Returns `current` itself when there is no duplicate.
+export function dedupeInstances(current) {
+  const seen = new Set();
+  const deduped = current.filter(inst => {
+    const key = String(inst.id);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return deduped.length === current.length ? current : deduped;
+}
+
 export function selectActiveInstanceId(restoredInstances, savedSession = null) {
   const savedActiveId = savedSession?.activeInstanceId;
-  if (
-    savedActiveId !== null &&
-    savedActiveId !== undefined &&
-    restoredInstances.some(inst => String(inst.id) === String(savedActiveId))
-  ) {
-    return restoredInstances.find(inst => String(inst.id) === String(savedActiveId))?.id ?? null;
+  if (savedActiveId !== null && savedActiveId !== undefined) {
+    const active = restoredInstances.find(inst => String(inst.id) === String(savedActiveId));
+    // The position is not tried: the restored list is not in the order of the saved one
+    return (active ?? restoredInstances[0])?.id ?? null;
   }
 
   if (

@@ -63,6 +63,7 @@
   import { viewMode, gridActions, gridInstances } from './lib/grid/gridStore.js';
   import { focusWatchQuery } from './lib/watch/watchViewState.js';
   import { createBatcher } from './lib/core/batcher.js';
+  import { createSessionSaver } from './lib/core/sessionSaver.js';
   import { aggregateInstances, aggregateSummaries } from './lib/core/aggregate.js';
 
   // Import theme store
@@ -146,6 +147,11 @@
   // Debounce timers for syncing config to server, by instance: a change of another instance must
   // not cancel the pending one
   const configSyncTimeouts = new Map();
+  const sessionSaver = createSessionSaver(() => {
+    const insts = get(instances);
+    const active = get(activeInstance);
+    if (insts.length > 0 && active) saveSession(insts, active.id);
+  });
 
   // Beforeunload handler reference for cleanup
   let beforeUnloadHandler = null;
@@ -332,32 +338,11 @@
 
     // Config save is handled by saveSession below, so we don't need a separate subscription
 
-    // Auto-save session when instances change (throttled to prevent infinite loops)
-    // Don't save session if any instance is currently running to avoid saves during faking
-    let saveSessionTimeout = null;
-    let hasCompletedFirstSave = false;
-
+    // Auto-save session when instances change, except while one is running: its stats change all
+    // the time
     unsubSessionSave = instances.subscribe(insts => {
-      if (isInitializing) return;
-
-      // Skip if any instance is running (faking)
-      const hasRunningInstance = insts.some(inst => inst.isRunning);
-      if (hasRunningInstance) return;
-
-      const activeInst = get(activeInstance);
-      if (insts.length > 0 && activeInst) {
-        // Throttle session saves to prevent infinite loops
-        clearTimeout(saveSessionTimeout);
-        saveSessionTimeout = setTimeout(() => {
-          // Skip the first save after initialization - this is just the initial load
-          if (!hasCompletedFirstSave) {
-            hasCompletedFirstSave = true;
-            return;
-          }
-
-          saveSession(insts, activeInst.id);
-        }, 500);
-      }
+      if (isInitializing || insts.some(inst => inst.isRunning)) return;
+      sessionSaver.schedule();
     });
 
     // Re-sync standard store when switching away from grid mode
@@ -394,6 +379,8 @@
     // Transfer live stats polling when the active instance changes
     unsubActiveInstanceId = activeInstanceId.subscribe(newActiveId => {
       if (isInitializing || !newActiveId) return;
+      // Also while an instance is running: selecting one is rare
+      sessionSaver.schedule();
       // Only manage live stats in standard view
       if (get(viewMode) !== 'standard') return;
 
@@ -659,6 +646,7 @@
     if (unsubSessionSave) {
       unsubSessionSave();
     }
+    sessionSaver.stop();
     if (unsubViewMode) {
       unsubViewMode();
     }

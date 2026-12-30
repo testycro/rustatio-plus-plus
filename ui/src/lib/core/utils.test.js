@@ -4,11 +4,14 @@ import test from 'node:test';
 import {
   cn,
   detectOS,
+  dedupeInstances,
   getActiveInstanceIndex,
   getBackendInstanceStateFlags,
   getDownloadType,
+  keepBackendInstances,
   normalizeId,
   sameId,
+  selectionByPosition,
   selectActiveInstanceId,
   serializeSessionInstances,
   shouldRetryDesktopRestore,
@@ -332,6 +335,53 @@ test('selectActiveInstanceId prefers saved id over saved index', () => {
     selectActiveInstanceId(restored, { activeInstanceId: '5', activeInstanceIndex: 0 }),
     '5'
   );
+});
+
+test('selectActiveInstanceId does not take the instance at the old position of a missing one', () => {
+  const restored = [{ id: '2' }, { id: '5' }];
+
+  assert.equal(
+    selectActiveInstanceId(restored, { activeInstanceId: '9', activeInstanceIndex: 1 }),
+    '2'
+  );
+});
+
+test('instances created again are selected by position, their old ids mean nothing', () => {
+  // The newest comes first: 2 was active, and is created again as 1
+  const session = { activeInstanceId: '2', activeInstanceIndex: 0 };
+  const restored = [{ id: '1' }, { id: '2' }];
+
+  assert.equal(selectActiveInstanceId(restored, selectionByPosition(session)), '1');
+  assert.equal(
+    selectActiveInstanceId(restored, selectionByPosition({ activeInstanceId: '2' })),
+    '2'
+  );
+  assert.equal(selectionByPosition(null), null);
+});
+
+test('keepBackendInstances returns the same list when nothing goes', () => {
+  const current = [{ id: 1, torrent: {} }, { id: '2' }];
+
+  assert.equal(keepBackendInstances(current, new Set(['1'])), current);
+  assert.equal(keepBackendInstances(current, new Set(['1']), true), current);
+});
+
+test('keepBackendInstances drops what the backend no longer has', () => {
+  const watched = { id: '1', source: 'watch_folder' };
+  const loaded = { id: '2', torrentPath: '/tmp/a.torrent' };
+  const blank = { id: '3' };
+  const current = [watched, loaded, blank];
+
+  assert.deepEqual(keepBackendInstances(current, new Set()), [loaded, blank]);
+  assert.deepEqual(keepBackendInstances(current, new Set(), true), [blank]);
+});
+
+test('dedupeInstances keeps the first of each id, and the same list without duplicate', () => {
+  const unique = [{ id: '1' }, { id: '2' }];
+  assert.equal(dedupeInstances(unique), unique);
+
+  const first = { id: '1', name: 'first' };
+  assert.deepEqual(dedupeInstances([first, { id: 1, name: 'second' }]), [first]);
 });
 
 test('selectActiveInstanceId matches ids across number and string types', () => {

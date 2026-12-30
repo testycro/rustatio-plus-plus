@@ -21,6 +21,9 @@ import {
   sameId,
   selectActiveInstanceId,
   serializeSessionInstances,
+  selectionByPosition,
+  keepBackendInstances,
+  dedupeInstances,
   shouldRetryDesktopRestore,
 } from '$lib/core/utils.js';
 import { durationSeconds } from './format.js';
@@ -189,6 +192,8 @@ async function buildNewInstanceDefaults(defaults = {}) {
 
 // Global lock to prevent concurrent config saves from different sources
 export let isConfigSaving = false;
+// Last save asked while another one was running
+let nextSave = null;
 
 // Prevent overlapping backend reconciliation runs (avoids duplicate inserts)
 let isReconcilingBackend = false;
@@ -198,8 +203,11 @@ async function saveSession(instances, activeId) {
   // A remote server keeps its own session; a local copy could be restored onto another server
   if (getRemoteServer()) return;
 
-  // Prevent concurrent saves
-  if (isConfigSaving) return;
+  // Prevent concurrent saves: this one runs after the current one
+  if (isConfigSaving) {
+    nextSave = [instances, activeId];
+    return;
+  }
 
   try {
     isConfigSaving = true;
@@ -211,12 +219,14 @@ async function saveSession(instances, activeId) {
 
       config.instances = serializeSessionInstances(instances);
       config.active_instance_id = getActiveInstanceIndex(instances, activeId);
+      config.active_instance_real_id = normalizeId(activeId);
       await api.updateConfig(config);
     } else {
       // Web: Save to localStorage
       const sessionData = {
         instances: serializeSessionInstances(instances),
         active_instance_id: activeId,
+        active_instance_index: getActiveInstanceIndex(instances, activeId),
       };
 
       // Save to localStorage
@@ -226,6 +236,12 @@ async function saveSession(instances, activeId) {
     console.error('Failed to save session:', error);
   } finally {
     isConfigSaving = false;
+  }
+
+  if (nextSave) {
+    const args = nextSave;
+    nextSave = null;
+    await saveSession(...args);
   }
 }
 
@@ -539,6 +555,7 @@ export const instanceActions = {
             savedSession = restored.savedSession;
           } else {
             const serverInstances = await api.listInstances();
+            savedSession = loadSessionFromStorage();
             if (serverInstances && serverInstances.length > 0) {
               restoredInstances = serverInstances.map(serverInst =>
                 buildRestoredInstance(serverInst, 'restored from server')
@@ -612,8 +629,10 @@ export const instanceActions = {
 
         instances.set(restoredInstances);
 
-        // Set active instance based on saved id, then index as a fallback.
-        activeInstanceId.set(selectActiveInstanceId(restoredInstances, savedSession));
+        // The instances were created again, with new ids
+        activeInstanceId.set(
+          selectActiveInstanceId(restoredInstances, selectionByPosition(savedSession))
+        );
 
         updateActiveInstanceStore();
         return restoredInstances[0].id;
@@ -886,34 +905,18 @@ export const instanceActions = {
       const currentActive = get(activeInstanceId);
       const currentActiveKey = currentActive === null ? null : String(currentActive);
       let nextActive = currentActive;
-      let removedAny = false;
 
-      instances.update(current => {
-        const filtered = current.filter(inst => {
-          if (backendIds.has(String(inst.id))) return true;
-
-          const hasLoadedTorrent = Boolean(inst.torrent) || Boolean(inst.torrentPath);
-          if (inst.source === 'watch_folder') {
-            removedAny = true;
-            return false;
-          }
-
-          if (pruneMissingLoaded && hasLoadedTorrent) {
-            removedAny = true;
-            return false;
-          }
-
-          return true;
-        });
-
-        const hasActive =
-          currentActiveKey !== null && filtered.some(inst => String(inst.id) === currentActiveKey);
-        if (!hasActive) {
-          nextActive = filtered[0]?.id ?? null;
-        }
-
-        return filtered;
-      });
+      const current = get(instances);
+      const kept = keepBackendInstances(current, backendIds, pruneMissingLoaded);
+      const removedAny = kept !== current;
+      const hasActive =
+        currentActiveKey !== null && kept.some(inst => String(inst.id) === currentActiveKey);
+      if (!hasActive) {
+        nextActive = kept[0]?.id ?? null;
+      }
+      // Only when something goes: this runs every few seconds, and each notification saves the
+      // session
+      if (removedAny) instances.set(kept);
 
       const nextActiveKey = nextActive === null ? null : String(nextActive);
       if (nextActiveKey !== currentActiveKey) {
@@ -932,23 +935,11 @@ export const instanceActions = {
       }
 
       // Defensive dedupe in case overlapping UI actions inserted same id twice.
-      let dedupedAny = false;
-      instances.update(current => {
-        const seen = new Set();
-        const deduped = [];
-        for (const inst of current) {
-          const key = String(inst.id);
-          if (seen.has(key)) {
-            dedupedAny = true;
-            continue;
-          }
-          seen.add(key);
-          deduped.push(inst);
-        }
-        return deduped;
-      });
+      const known = get(instances);
+      const deduped = dedupeInstances(known);
 
-      if (dedupedAny) {
+      if (deduped !== known) {
+        instances.set(deduped);
         const currentActiveAfterDedup = get(activeInstanceId);
         const hasActive =
           currentActiveAfterDedup !== null &&

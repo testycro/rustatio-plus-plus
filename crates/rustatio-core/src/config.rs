@@ -36,8 +36,13 @@ pub struct AppConfig {
     #[serde(default)]
     pub instances: Vec<InstanceConfig>,
 
+    /// Position of the active instance in `instances`
     #[serde(default)]
     pub active_instance_id: Option<usize>,
+
+    /// Id of the active instance: the desktop app restores its instances in another order
+    #[serde(default)]
+    pub active_instance_real_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -467,6 +472,24 @@ mod tests {
         let text = AppConfig::example_toml();
         let parsed: AppConfig = toml::from_str(&text).map_err(ConfigError::TomlError)?;
         assert_eq!(parsed.client.default_port, 6881);
+        Ok(())
+    }
+
+    #[test]
+    fn test_active_instance_survives_a_save() -> Result<()> {
+        let config = AppConfig {
+            active_instance_id: Some(0),
+            active_instance_real_id: Some("7".to_string()),
+            ..AppConfig::default()
+        };
+        let read: AppConfig = toml::from_str(&toml::to_string_pretty(&config)?)?;
+        assert_eq!(read.active_instance_id, Some(0));
+        assert_eq!(read.active_instance_real_id.as_deref(), Some("7"));
+
+        // Saved by a version that only knew the position
+        let old: AppConfig = toml::from_str("active_instance_id = 1")?;
+        assert_eq!(old.active_instance_id, Some(1));
+        assert!(old.active_instance_real_id.is_none());
         Ok(())
     }
 
