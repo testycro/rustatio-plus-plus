@@ -7,14 +7,15 @@ use super::{
 };
 
 impl RatioFaker {
-    pub(super) fn build_periodic_announce_plan(&self) -> AnnouncePlan {
+    pub(super) fn build_periodic_announce_plan(&mut self) -> AnnouncePlan {
         // "started" until an announce succeeds in this session: also after a restore (resume of
         // a paused torrent, retry), the tracker having received "stopped" at the shutdown
         let started = self.stats.announce_count == 0 || self.stats.last_announce.is_none();
         self.build_announce_plan(if started { TrackerEvent::Started } else { TrackerEvent::None })
     }
 
-    pub(super) fn build_announce_plan(&self, event: TrackerEvent) -> AnnouncePlan {
+    pub(super) fn build_announce_plan(&mut self, event: TrackerEvent) -> AnnouncePlan {
+        self.announced = !matches!(event, TrackerEvent::Stopped);
         AnnouncePlan {
             tracker_client: Arc::clone(&self.tracker_client),
             tracker_url: self.torrent.get_tracker_url().to_string(),

@@ -220,3 +220,19 @@ test('applyPresetToBulkState takes the port of the preset, else the port of its 
   );
   assert.equal(withoutPresetPort.sections.client.value.port, 51413);
 });
+
+test('buildBulkUpdateEntries sends the client only when its section is applied', () => {
+  const { sections } = createBulkEditState([makeInstance()]);
+  const config = client =>
+    buildBulkUpdateEntries(
+      [makeInstance()],
+      { ...sections, client: { ...sections.client, apply: client } },
+      () => ({ client_type: 'qbittorrent', client_version: '5.3.2', upload_rate: 1 })
+    )[0].config;
+  assert.deepEqual(config(true), {
+    client_type: 'qbittorrent',
+    client_version: '5.3.2',
+    upload_rate: 1,
+  });
+  assert.deepEqual(config(false), { upload_rate: 1 });
+});

@@ -1388,6 +1388,9 @@ fn check_update(
     if number.is_some_and(|value| value < 0.0 || percent && value > 100.0) {
         report("odd_value", Severity::Warning, "assign", &rule.assign);
     }
+    if key == "client_type" || key == "client_version" {
+        report("client_change", Severity::Warning, "assign", &rule.assign);
+    }
     false
 }
 

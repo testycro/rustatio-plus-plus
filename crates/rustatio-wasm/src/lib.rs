@@ -47,6 +47,19 @@ impl SharedFaker {
         self.stats.borrow().clone()
     }
 
+    /// Tells the tracker about a client that was just changed, in the background as the other
+    /// builds do: the form does not wait for it.
+    fn announce_client_change(self: Rc<Self>, id: u32) {
+        wasm_bindgen_futures::spawn_local(rustatio_core::logger::with_instance_context(
+            id,
+            async move {
+                let mut faker = self.faker.lock().await;
+                faker.announce_client_change().await;
+                self.publish(&faker);
+            },
+        ));
+    }
+
     async fn start(&self) -> Result<(), FakerError> {
         let mut faker = self.faker.lock().await;
         let result = faker.start().await;
@@ -139,6 +152,8 @@ async fn apply_config(id: u32, config: FakerConfig) -> Result<(), JsValue> {
         .update_config(config.clone(), None)
         .map_err(|e| JsValue::from_str(&format!("Failed to update faker config: {e}")))?;
     shared.publish(&faker);
+    drop(faker);
+    shared.announce_client_change(id);
 
     INSTANCES.with(|instances| {
         if let Some(instance) = instances.borrow_mut().get_mut(&id) {
@@ -825,6 +840,8 @@ async fn update_grid_config(id: u32, changes: &serde_json::Value) -> Result<(), 
     new_config.initial_downloaded = downloaded;
     faker.update_config(new_config, None).map_err(js_error)?;
     shared.publish(&faker);
+    drop(faker);
+    shared.announce_client_change(id);
 
     INSTANCES.with(|instances| {
         if let Some(instance) = instances.borrow_mut().get_mut(&id) {

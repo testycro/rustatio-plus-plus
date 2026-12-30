@@ -427,7 +427,9 @@ impl ClientConfig {
     /// When the client no longer exists, the default client is used at its own default
     /// version: the requested version belongs to the deleted client and would give the
     /// default client a peer ID and User-Agent that never existed.
+    /// An empty version is no version: the forms send it while their list is not loaded.
     pub fn get(client_type: &ClientType, version: Option<String>) -> Self {
+        let version = version.filter(|version| !version.trim().is_empty());
         client_definition(client_type.id()).map_or_else(
             || client_type.definition().to_config(None),
             |definition| definition.to_config(version),

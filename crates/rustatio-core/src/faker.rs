@@ -20,6 +20,7 @@ use tokio::sync::{watch, Mutex};
 
 mod access;
 mod announce;
+mod client_change;
 mod config;
 #[cfg(not(target_arch = "wasm32"))]
 mod handle;
@@ -29,8 +30,13 @@ mod stats;
 mod tests;
 mod tick;
 mod tracker_errors;
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
+pub mod tracker_tests;
 
 pub use config::*;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use handle::Identity;
 #[cfg(not(target_arch = "wasm32"))]
 pub use handle::RatioFakerHandle;
 pub use stats::*;
@@ -81,6 +87,14 @@ pub struct RatioFaker {
     /// Bumped by every start/stop/pause/resume. A tracker answer that comes back after the
     /// session changed is stale and must be ignored.
     epoch: u64,
+
+    /// An announce was made with the current peer ID: the tracker may know it.
+    announced: bool,
+    /// "stopped" announces of the clients replaced while the session ran, still to be sent.
+    left_clients: Vec<AnnouncePlan>,
+    /// The new client still has to say "started". Holds the epoch of the change: a start, a stop
+    /// or a pause asked since then takes over.
+    client_hello: Option<u64>,
 
     /// Restored running session whose first announce is queued (see `mark_pending_start`).
     restore_pending: bool,

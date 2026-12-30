@@ -228,7 +228,7 @@ pub async fn load_instance_torrent(
     path = "/instances/{id}/config",
     tag = "instances",
     summary = "Update instance configuration",
-    description = "Updates the configuration for an existing instance without starting it. Used to persist form changes.",
+    description = "Updates the configuration for an existing instance without starting it. Used to persist form changes. Changing the client of a running instance sends 'stopped' to the tracker with the old client, then 'started' with the new one.",
     security(("bearer_auth" = [])),
     params(
         ("id" = String, Path, description = "Instance ID to update")

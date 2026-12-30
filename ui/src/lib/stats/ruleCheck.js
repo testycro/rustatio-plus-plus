@@ -156,6 +156,15 @@ const TEXTS = {
     }),
     t('A negative rate or a percentage above 100 makes no sense.'),
   ],
+  client_change: ({ rules, values }) => [
+    t('Rule {rules} changes the client of torrents: "{assign}".', {
+      rules: numbers(rules),
+      assign: values.assign,
+    }),
+    t(
+      'On a running torrent, the tracker sees the old client stop, then the new one start. Make sure no other rule changes it back.'
+    ),
+  ],
 };
 
 /** What to show for a problem: { title, help }. An unknown one (newer daemon) shows its code. */

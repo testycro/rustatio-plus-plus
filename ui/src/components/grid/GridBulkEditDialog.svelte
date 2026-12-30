@@ -3,6 +3,9 @@
   import { t, tn } from '$lib/i18n/index.js';
   import { api } from '$lib/api.js';
   import BaseModal from '../common/BaseModal.svelte';
+  import ClientChangeNotice from '../common/ClientChangeNotice.svelte';
+  import { countClientChanges } from '$lib/clients/clientChange.js';
+  import { getInstanceState } from '$lib/core/status.js';
   import Button from '$lib/components/ui/button.svelte';
   import Checkbox from '$lib/components/ui/checkbox.svelte';
   import Input from '$lib/components/ui/input.svelte';
@@ -94,6 +97,25 @@
       !saving &&
       hydratedInstances.length > 0 &&
       Object.values(sections).some(section => section.apply)
+  );
+
+  function stateOf(id) {
+    const same = item => String(item.id) === String(id);
+    const summary = selectedSummaries.find(same);
+    return summary ? summary.state : getInstanceState(fallbackInstances.find(same));
+  }
+
+  let clientChanges = $derived(
+    countClientChanges(
+      hydratedInstances.map(instance => {
+        const merged = mergeBulkSectionsIntoInstance(instance, sections);
+        const client = item => ({
+          client: item.selectedClient,
+          version: item.selectedClientVersion,
+        });
+        return { state: stateOf(instance.id), from: client(instance), to: client(merged) };
+      })
+    )
   );
 
   function applyState(state) {
@@ -526,6 +548,9 @@
                 {/if}
               {/snippet}
             </GridClientConfigFields>
+            {#if clientChanges.running + clientChanges.paused > 0}
+              <div class="mt-3"><ClientChangeNotice {...clientChanges} /></div>
+            {/if}
           </div>
         </section>
 

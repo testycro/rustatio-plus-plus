@@ -768,6 +768,14 @@ export default {
   '{count} torrent(s) already past the limit would stop at once.':
     '{count} torrent уже превысили лимит и сразу остановятся.',
   'Stop these torrents too': 'Остановить и эти торренты',
+  '{count} running torrent(s) will change client: the tracker sees the old client stop, then the new one start.':
+    'Активных торрентов, у которых сменится клиент: {count}. Трекер увидит остановку старого клиента, затем запуск нового.',
+  '{count} paused torrent(s) will change client: the tracker sees the old client stop now, and the new one start on resume.':
+    'Приостановленных торрентов, у которых сменится клиент: {count}. Трекер увидит остановку старого клиента сразу, а запуск нового — при возобновлении.',
+  'Rule {rules} changes the client of torrents: "{assign}".':
+    'Правило {rules} меняет клиент торрентов: «{assign}».',
+  'On a running torrent, the tracker sees the old client stop, then the new one start. Make sure no other rule changes it back.':
+    'У активного торрента трекер видит остановку старого клиента, затем запуск нового. Убедитесь, что другое правило не меняет его обратно.',
   '{count} torrent(s) will be updated:': 'Будет обновлено torrent: {count}',
   'Apply to {count} torrent(s)': 'Применить к {count} torrent',
   'Review {length}': 'Проверить {length}',

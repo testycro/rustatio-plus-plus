@@ -451,6 +451,13 @@ impl FakerConfig {
                     }
                 }
             }
+            // The version belongs to the previous client: another one never had it
+            let client = serde_json::to_value(&self.client_type)?;
+            if changes.get("client_type").is_some_and(|new| *new != client)
+                && !changed("client_version")
+            {
+                fields.insert("client_version".to_string(), serde_json::Value::Null);
+            }
             // The precomputed ratio belongs to the previous settings
             if !changed("effective_stop_at_ratio")
                 && ["stop_at_ratio", "randomize_ratio", "random_ratio_range_percent"]

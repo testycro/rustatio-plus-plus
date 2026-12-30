@@ -622,3 +622,64 @@ fn a_reimported_torrent_goes_on_from_its_current_totals() {
     assert_eq!((config.initial_elapsed_secs, config.initial_seeding_secs), (5_000, 4_000));
     assert_eq!(config.completion_percent, 100.0);
 }
+
+/// A tracker that answers and keeps the event and the client of each announce ("started qB").
+async fn recording_tracker() -> (String, Arc<std::sync::Mutex<Vec<String>>>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let announce = format!("http://{}/announce", listener.local_addr().unwrap());
+    let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let log = Arc::clone(&events);
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let mut buf = [0u8; 4096];
+            let read = socket.read(&mut buf).await.unwrap_or(0);
+            let request = String::from_utf8_lossy(&buf[..read]).to_string();
+            let get = |name: &str| {
+                request
+                    .split(['?', '&', ' '])
+                    .find_map(|part| part.strip_prefix(name)?.strip_prefix('='))
+                    .unwrap_or_default()
+                    .to_string()
+            };
+            let client = get("peer_id").chars().skip(1).take(2).collect::<String>();
+            log.lock().unwrap().push(format!("{} {client}", get("event")));
+            let body = "d8:completei5e10:incompletei5e8:intervali1800e5:peers0:e";
+            let answer = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = socket.write_all(answer.as_bytes()).await;
+        }
+    });
+    (announce, events)
+}
+
+async fn wait_for_events(events: &std::sync::Mutex<Vec<String>>, count: usize) -> Vec<String> {
+    for _ in 0..200 {
+        if events.lock().unwrap().len() >= count {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    events.lock().unwrap().clone()
+}
+
+#[tokio::test]
+async fn the_tracker_is_told_about_a_client_changed_while_running() {
+    let state = app_state();
+    let (announce, events) = recording_tracker().await;
+    let config = FakerConfig::default()
+        .with_changes(&serde_json::json!({ "client_type": "qbittorrent" }))
+        .unwrap();
+    insert_instance(&state, 9, config).await;
+    let faker = Arc::clone(&state.fakers.read().await[&9].faker);
+    faker.set_torrent(Arc::new(TorrentInfo { announce, ..torrent() })).await;
+    faker.start().await.unwrap();
+
+    let other = serde_json::json!({ "client_type": "transmission" });
+    state.change_config(9, &other).await.unwrap();
+    assert_eq!(wait_for_events(&events, 3).await, ["started qB", "stopped qB", "started TR"]);
+    assert_eq!(faker.state(), rustatio_core::FakerState::Running);
+}

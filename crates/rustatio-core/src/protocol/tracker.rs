@@ -637,6 +637,11 @@ impl TrackerClient<ReqwestHttpClient> {
 
         Ok(Self { http: ReqwestHttpClient { client }, client_config })
     }
+
+    /// The client the requests are made as.
+    pub const fn client_config(&self) -> &ClientConfig {
+        &self.client_config
+    }
 }
 
 #[cfg(test)]

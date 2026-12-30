@@ -240,8 +240,8 @@ fn another_client_is_announced_as_a_new_peer() {
     let mut faker = sample_faker(34, FakerConfig::default());
     faker.apply_start_result(Ok(announce_ok()));
     faker.tracker_id = Some("old".to_string());
-    let event = |faker: &RatioFaker| faker.build_periodic_announce_plan().request.event;
-    assert!(matches!(event(&faker), TrackerEvent::None));
+    let event = |faker: &mut RatioFaker| faker.build_periodic_announce_plan().request.event;
+    assert!(matches!(event(&mut faker), TrackerEvent::None));
 
     let config = FakerConfig {
         client_type: ClientType::new("transmission".to_string()),
@@ -249,7 +249,7 @@ fn another_client_is_announced_as_a_new_peer() {
         ..FakerConfig::default()
     };
     faker.update_config(config, None).unwrap();
-    assert!(matches!(event(&faker), TrackerEvent::Started));
+    assert!(matches!(event(&mut faker), TrackerEvent::Started));
     assert_eq!(faker.build_periodic_announce_plan().request.tracker_id, None);
 }
 
@@ -2183,4 +2183,21 @@ fn the_progress_is_known_before_any_start() {
     assert_eq!(faker.stats.upload_progress, 50.0);
     assert_eq!(faker.stats.seed_time_progress, 50.0);
     assert_eq!(faker.stats.eta_seed_time, Some(Duration::from_mins(30)));
+}
+
+#[test]
+fn another_client_does_not_keep_the_version_of_the_previous_one() {
+    let config = FakerConfig {
+        client_type: ClientType::new("qbittorrent"),
+        client_version: Some("5.1.4".to_string()),
+        ..FakerConfig::default()
+    };
+    let version =
+        |changes: serde_json::Value| config.with_changes(&changes).unwrap().client_version;
+    assert_eq!(version(serde_json::json!({ "client_type": "transmission" })), None);
+    let kept = Some("5.1.4".to_string());
+    assert_eq!(version(serde_json::json!({ "client_type": "qbittorrent" })), kept);
+    assert_eq!(version(serde_json::json!({ "upload_rate": 3.0 })), kept);
+    let both = serde_json::json!({ "client_type": "transmission", "client_version": "4.1.0" });
+    assert_eq!(version(both), Some("4.1.0".to_string()));
 }

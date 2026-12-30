@@ -312,6 +312,11 @@ export function buildBulkUpdateEntries(instances, sections, buildConfig) {
     const config = { ...buildConfig(merged) };
     // The progress read when the dialog opened: it would move a running download backwards
     if (!sections.initial.apply) delete config.completion_percent;
+    // Nor a client nobody chose here: on a running torrent, the tracker is told about it
+    if (!sections.client.apply) {
+      delete config.client_type;
+      delete config.client_version;
+    }
     return { id: instance.id, config };
   });
 }

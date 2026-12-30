@@ -2,13 +2,14 @@
 
 use super::{AppState, Arc, FakerInstance, TorrentInfo, TrackerEdit, Value};
 use crate::services::events::{EventBroadcaster, InstanceConfigUpdate, InstanceEvent};
+use crate::services::lifecycle::label_of;
 
 impl AppState {
     /// Change some settings of an instance (all of them with a full configuration).
     pub async fn change_instance_config(&self, id: &str, changes: &Value) -> Result<(), String> {
         let mut instances = self.instances.write().await;
         let instance = instances.get_mut(id).ok_or("Instance not found")?;
-        self.change_config(instance, changes).await?;
+        self.change_config(id, instance, changes).await?;
         drop(instances);
 
         self.save_soon();
@@ -91,6 +92,7 @@ impl AppState {
     /// daemon, the Statistics page and the forms never undo each other's changes.
     pub(super) async fn change_config(
         &self,
+        id: &str,
         instance: &mut FakerInstance,
         changes: &Value,
     ) -> Result<(), String> {
@@ -117,9 +119,10 @@ impl AppState {
             instance.cumulative_uploaded,
             instance.cumulative_downloaded,
         );
-        instance
-            .faker
-            .update_config(faker_config, Some(self.http_client().await))
+        // In its log context: a change of client is told there, and to the tracker
+        let http_client = self.http_client().await;
+        let update = instance.faker.update_config(faker_config, Some(http_client));
+        rustatio_core::logger::with_instance(id, label_of(instance, id), update)
             .await
             .map_err(|e| format!("Failed to update faker config: {e}"))?;
         instance.config = config;
@@ -140,7 +143,7 @@ impl AppState {
                 failed.push((id.clone(), format!("Instance {id} not found")));
                 continue;
             };
-            match self.change_config(instance, &changes).await {
+            match self.change_config(&id, instance, &changes).await {
                 Ok(()) => succeeded.push(id),
                 Err(e) => failed.push((id, e)),
             }

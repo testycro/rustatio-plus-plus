@@ -193,6 +193,8 @@ fn mistakes_in_the_text_are_found() {
     assert_eq!(one("stats.ratio > 1 | update | config.speed = 1"), "unknown_setting");
     assert_eq!(one("stats.ratio > 1 | update | config.port = 70000"), "bad_value");
     assert_eq!(one("stats.ratio > 1 | update | config.upload_rate = fast"), "bad_value");
+    let to_deluge = "config.client_type != deluge | update | config.client_type = deluge";
+    assert_eq!(one(to_deluge), "client_change");
     assert_eq!(
         one("stats.ratio > 1 | update | config.upload_rate = default_config.nope"),
         "missing_default"

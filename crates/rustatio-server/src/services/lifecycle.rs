@@ -7,12 +7,13 @@ use std::sync::Arc;
 
 /// Name shown in the logs for an instance: its torrent name, or its id when it has none.
 pub fn instance_label(instances: &HashMap<String, FakerInstance>, id: &str) -> String {
-    instances
-        .get(id)
-        .map(|instance| instance.summary.name.as_str())
-        .filter(|name| !name.is_empty())
-        .unwrap_or(id)
-        .to_string()
+    instances.get(id).map_or_else(|| id.to_string(), |instance| label_of(instance, id))
+}
+
+/// Same as [`instance_label`], for an instance already at hand.
+pub fn label_of(instance: &FakerInstance, id: &str) -> String {
+    let name = instance.summary.name.as_str();
+    if name.is_empty() { id } else { name }.to_string()
 }
 
 #[async_trait]

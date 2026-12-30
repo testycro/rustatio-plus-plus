@@ -4,8 +4,25 @@
 use super::{
     handle_is_connectable, log_info, peer_id_to_array, watch, AnnouncePlan, AnnounceRequest,
     AnnounceResponse, Arc, FakerConfig, FakerError, FakerState, FakerStats, Instant, Mutex,
-    PostStopAction, RatioFaker, Result, SocketAddr, TorrentInfo, TrackerEvent, UpdateOutcome,
+    PostStopAction, RatioFaker, Result, SocketAddr, TorrentInfo, TrackerClient, TrackerEvent,
+    UpdateOutcome,
 };
+
+/// A client as the trackers see it: one that was replaced can still say it leaves.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone)]
+pub struct Identity {
+    tracker_client: Arc<TrackerClient>,
+    peer_id: String,
+    key: String,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl PartialEq for Identity {
+    fn eq(&self, other: &Self) -> bool {
+        self.peer_id == other.peer_id
+    }
+}
 
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone)]
@@ -13,6 +30,8 @@ pub struct RatioFakerHandle {
     pub(super) inner: Arc<Mutex<RatioFaker>>,
     pub(super) stats_tx: watch::Sender<FakerStats>,
     pub(super) stats_rx: watch::Receiver<FakerStats>,
+    /// The announces of the client changes, one change after the other
+    pub(super) client_changes: Arc<Mutex<()>>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -20,7 +39,12 @@ impl RatioFakerHandle {
     pub fn new(faker: RatioFaker) -> Self {
         let stats = faker.stats_snapshot();
         let (stats_tx, stats_rx) = watch::channel(stats);
-        Self { inner: Arc::new(Mutex::new(faker)), stats_tx, stats_rx }
+        Self {
+            inner: Arc::new(Mutex::new(faker)),
+            stats_tx,
+            stats_rx,
+            client_changes: Arc::default(),
+        }
     }
 
     pub fn stats_snapshot(&self) -> FakerStats {
@@ -138,6 +162,8 @@ impl RatioFakerHandle {
             };
             if let Some(plan) = plan {
                 this.finish_stop(plan).await;
+                // The "stopped" of a client replaced just before must leave too
+                let _sent = this.client_changes.lock().await;
             } else {
                 // Already stopping: done when that stop is
                 let mut stats = this.stats_rx.clone();
@@ -298,7 +324,9 @@ impl RatioFakerHandle {
             if !matches!(guard.stats.state, FakerState::Running) {
                 return Ok(());
             }
-            (guard.tick(now), guard.epoch)
+            let mut outcome = guard.tick(now);
+            outcome.announce_due &= !guard.client_hello_pending();
+            (outcome, guard.epoch)
         };
 
         let announce_due = with_announce && outcome.announce_due;
@@ -386,7 +414,40 @@ impl RatioFakerHandle {
         let mut guard = self.inner.lock().await;
         let result = guard.update_config(config, http_client);
         self.publish(&guard);
+        if guard.client_change_pending() {
+            // Many instances may change at once, under the lock of their list: the trackers are
+            // told in the background
+            let this = self.clone();
+            tokio::spawn(crate::logger::with_current_instance(async move {
+                this.announce_client_change().await;
+            }));
+        }
         result
+    }
+
+    /// See [`RatioFaker::announce_client_change`].
+    async fn announce_client_change(&self) {
+        let _turn = self.client_changes.lock().await;
+        let left = self.inner.lock().await.take_left_clients();
+        for plan in left {
+            let result = plan.execute().await;
+            self.inner.lock().await.apply_left_client_result(result);
+        }
+
+        let (plan, epoch) = {
+            let mut guard = self.inner.lock().await;
+            (guard.begin_client_hello(), guard.epoch)
+        };
+        if let Some(plan) = plan {
+            let result = plan.execute().await;
+            let mut guard = self.inner.lock().await;
+            if guard.epoch != epoch {
+                return;
+            }
+            guard.apply_client_hello(result);
+            guard.forget_left_tracker(&plan.tracker_url);
+            self.publish(&guard);
+        }
     }
 
     pub async fn set_initial_uploaded(&self, uploaded: u64) {
@@ -460,17 +521,32 @@ impl RatioFakerHandle {
         }
     }
 
+    /// Who the torrent is now for the trackers
+    pub async fn identity(&self) -> Identity {
+        let guard = self.inner.lock().await;
+        Identity {
+            tracker_client: Arc::clone(&guard.tracker_client),
+            peer_id: guard.peer_id.clone(),
+            key: guard.key.clone(),
+        }
+    }
+
     /// Announce to another tracker than the first one, without any effect on the session
-    pub async fn announce_to(
+    pub async fn announce_as(
         &self,
+        identity: &Identity,
         tracker_url: &str,
         event: TrackerEvent,
     ) -> std::result::Result<AnnounceResponse, crate::protocol::TrackerError> {
         let (client, request) = {
             let guard = self.inner.lock().await;
-            let request =
-                AnnounceRequest { tracker_id: None, ..guard.build_announce_request(event) };
-            (Arc::clone(&guard.tracker_client), request)
+            let request = AnnounceRequest {
+                tracker_id: None,
+                peer_id: identity.peer_id.clone(),
+                key: Some(identity.key.clone()),
+                ..guard.build_announce_request(event)
+            };
+            (Arc::clone(&identity.tracker_client), request)
         };
         let _slot = crate::tracker_gate::acquire(tracker_url).await;
         client.announce(tracker_url, &request).await

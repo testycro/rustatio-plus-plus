@@ -1105,3 +1105,98 @@ fn a_save_without_seeding_time_takes_the_run_time_of_a_complete_torrent() {
     // A current save is kept
     assert_eq!(runtime(2, 0, Some(60)).0, Some(60));
 }
+
+/// A tracker that answers and keeps the event and the client of each announce ("started qB").
+async fn recording_tracker() -> (String, Arc<std::sync::Mutex<Vec<String>>>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let announce = format!("http://{}/announce", listener.local_addr().unwrap());
+    let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let log = Arc::clone(&events);
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let mut buf = [0u8; 4096];
+            let read = socket.read(&mut buf).await.unwrap_or(0);
+            let request = String::from_utf8_lossy(&buf[..read]).to_string();
+            let get = |name: &str| {
+                request
+                    .split(['?', '&', ' '])
+                    .find_map(|part| part.strip_prefix(name)?.strip_prefix('='))
+                    .unwrap_or_default()
+                    .to_string()
+            };
+            let client = get("peer_id").chars().skip(1).take(2).collect::<String>();
+            log.lock().unwrap().push(format!("{} {client}", get("event")));
+            let body = "d8:completei5e10:incompletei5e8:intervali1800e5:peers0:e";
+            let answer = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = socket.write_all(answer.as_bytes()).await;
+        }
+    });
+    (announce, events)
+}
+
+async fn wait_for_events(events: &std::sync::Mutex<Vec<String>>, count: usize) -> Vec<String> {
+    for _ in 0..200 {
+        if events.lock().unwrap().len() >= count {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    events.lock().unwrap().clone()
+}
+
+#[tokio::test]
+async fn the_tracker_is_told_about_a_client_changed_while_running() {
+    let temp = tempfile::tempdir().unwrap();
+    let state = AppState::new(&temp.path().to_string_lossy());
+    let (announce, events) = recording_tracker().await;
+    let torrent = TorrentInfo { announce, ..torrent() };
+    let config = FakerConfig::default()
+        .with_changes(&serde_json::json!({ "client_type": "qbittorrent" }))
+        .unwrap();
+    state.create_instance("a", torrent, config).await.unwrap();
+    state.start_instance("a").await.unwrap();
+
+    // Another setting, with or without the version in use: nothing is said
+    let version = rustatio_core::client_definitions()
+        .into_iter()
+        .find(|client| client.id == "qbittorrent")
+        .unwrap()
+        .default_version;
+    let same = serde_json::json!({ "upload_rate": 12.0, "client_version": version });
+    state.change_instance_config("a", &same).await.unwrap();
+    assert_eq!(wait_for_events(&events, 1).await, ["started qB"]);
+
+    let other = serde_json::json!({ "client_type": "transmission" });
+    let (done, failed) = state.bulk_update_configs(vec![("a".to_string(), other)]).await;
+    assert_eq!((done.len(), failed.len()), (1, 0));
+    assert_eq!(wait_for_events(&events, 3).await, ["started qB", "stopped qB", "started TR"]);
+    let instances = state.instances.read().await;
+    assert_eq!(instances["a"].faker.state(), FakerState::Running);
+}
+
+#[tokio::test]
+async fn a_silent_tracker_does_not_hold_a_client_change() -> Result<(), Box<dyn std::error::Error>>
+{
+    let temp = tempfile::tempdir()?;
+    let state = AppState::new(&temp.path().to_string_lossy());
+    let (announce, tracker) = silent_tracker().await?;
+    let mut entries = Vec::new();
+    for byte in 1..=20 {
+        let id = byte.to_string();
+        let torrent = TorrentInfo { announce: announce.clone(), ..torrent_with_hash(byte) };
+        state.create_instance(&id, torrent, FakerConfig::default()).await?;
+        set_instance_state(&state, &id, FakerState::Running).await;
+        entries.push((id, serde_json::json!({ "client_type": "deluge" })));
+    }
+    let change = state.bulk_update_configs(entries);
+    let (done, _) = tokio::time::timeout(std::time::Duration::from_secs(3), change).await?;
+    assert_eq!(done.len(), 20);
+    assert_eq!(state.list_instances().await.len(), 20);
+    tracker.abort();
+    Ok(())
+}

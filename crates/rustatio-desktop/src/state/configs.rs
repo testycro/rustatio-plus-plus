@@ -89,9 +89,13 @@ impl AppState {
         let mut faker_config = config.clone();
         faker_config.initial_uploaded = instance.cumulative_uploaded;
         faker_config.initial_downloaded = instance.cumulative_downloaded;
-        instance
-            .faker
-            .update_config(faker_config, Some(self.http_client().await))
+        // In its log context: a change of client is told there, and to the tracker
+        let id = instance_id.to_string();
+        let name = &instance.summary.name;
+        let label = if name.is_empty() { id.clone() } else { name.clone() };
+        let http_client = self.http_client().await;
+        let update = instance.faker.update_config(faker_config, Some(http_client));
+        rustatio_core::logger::with_instance(&id, label, update)
             .await
             .map_err(|e| format!("Failed to update faker config: {e}"))?;
         instance.config = config;

@@ -2,6 +2,7 @@
 //! that the peer exchange brings the peers of all of them together. The first tracker, its
 //! statistics and its errors stay with the faker: nothing here changes them.
 
+use crate::faker::Identity;
 use crate::peer_listener::PeerLookup;
 use crate::peer_sharing::PeerSharing;
 use crate::protocol::{AnnounceResponse, TrackerEvent};
@@ -30,9 +31,11 @@ struct Extra {
     faker: Arc<RatioFakerHandle>,
     next: Instant,
     failures: u32,
-    /// The tracker knows this session
-    started: bool,
+    /// The client the tracker knows, once it answered: the session is started there
+    started: Option<Identity>,
     busy: bool,
+    /// Busy with the "stopped" of the client before a change
+    leaving: bool,
     /// Paused torrent: no announce until it runs again
     paused: bool,
 }
@@ -40,6 +43,8 @@ struct Extra {
 struct Done {
     key: Key,
     faker: Arc<RatioFakerHandle>,
+    /// The client that made this announce
+    identity: Identity,
     stopping: bool,
     result: Result<AnnounceResponse, String>,
 }
@@ -51,12 +56,41 @@ struct Extras {
 }
 
 impl Extras {
-    fn send(&mut self, key: Key, faker: Arc<RatioFakerHandle>, event: TrackerEvent) {
+    /// `identity`: the client the tracker knows, or `None` for a session it does not know yet.
+    fn send(
+        &mut self,
+        key: Key,
+        faker: Arc<RatioFakerHandle>,
+        identity: Option<Identity>,
+        event: TrackerEvent,
+    ) {
         let stopping = matches!(event, TrackerEvent::Stopped);
         self.running.spawn(async move {
-            let result = faker.announce_to(&key.1, event).await.map_err(|e| e.to_string());
-            Done { key, faker, stopping, result }
+            let identity = match identity {
+                Some(identity) => identity,
+                None => faker.identity().await,
+            };
+            let result =
+                faker.announce_as(&identity, &key.1, event).await.map_err(|e| e.to_string());
+            Done { key, faker, identity, stopping, result }
         });
+    }
+
+    /// The client of a torrent was changed: the old one says it leaves, then the new one starts.
+    async fn follow_clients(&mut self) {
+        let mut left = Vec::new();
+        for (key, extra) in &mut self.trackers {
+            let Some(known) = extra.started.as_ref().filter(|_| !extra.busy) else { continue };
+            if *known != extra.faker.identity().await {
+                // Until the answer, the new one waits
+                extra.busy = true;
+                extra.leaving = true;
+                left.push((key.clone(), Arc::clone(&extra.faker), extra.started.take()));
+            }
+        }
+        for (key, faker, identity) in left {
+            self.send(key, faker, identity, TrackerEvent::Stopped);
+        }
     }
 
     /// Follows the torrents that run and their lists of trackers
@@ -81,8 +115,8 @@ impl Extras {
         for key in gone {
             if let Some(extra) = self.trackers.remove(&key) {
                 // An announce on its way is ended when it comes back
-                if extra.started && !extra.busy {
-                    self.send(key, extra.faker, TrackerEvent::Stopped);
+                if extra.started.is_some() && !extra.busy {
+                    self.send(key, extra.faker, extra.started, TrackerEvent::Stopped);
                 }
             }
         }
@@ -95,8 +129,9 @@ impl Extras {
                     faker,
                     next: now + wait,
                     failures: 0,
-                    started: false,
+                    started: None,
                     busy: false,
+                    leaving: false,
                     paused,
                 })
                 .paused = paused;
@@ -108,25 +143,35 @@ impl Extras {
         for (key, extra) in &mut self.trackers {
             if !extra.busy && !extra.paused && now >= extra.next {
                 extra.busy = true;
-                let event = if extra.started { TrackerEvent::None } else { TrackerEvent::Started };
-                due.push((key.clone(), Arc::clone(&extra.faker), event));
+                let event = if extra.started.is_some() {
+                    TrackerEvent::None
+                } else {
+                    TrackerEvent::Started
+                };
+                due.push((key.clone(), Arc::clone(&extra.faker), extra.started.clone(), event));
             }
         }
-        for (key, faker, event) in due {
-            self.send(key, faker, event);
+        for (key, faker, identity, event) in due {
+            self.send(key, faker, identity, event);
         }
     }
 
     async fn finish(&mut self, done: Done, now: Instant) {
         let host = crate::primary_tracker_host(&done.key.1).unwrap_or_default();
+        let extra =
+            self.trackers.get_mut(&done.key).filter(|extra| Arc::ptr_eq(&extra.faker, &done.faker));
         if done.stopping {
+            // Still followed: this was the client before a change (see `follow_clients`)
+            if let Some(extra) = extra.filter(|extra| extra.leaving) {
+                extra.leaving = false;
+                extra.busy = false;
+                extra.next = now;
+            }
             return;
         }
-        let Some(extra) =
-            self.trackers.get_mut(&done.key).filter(|extra| Arc::ptr_eq(&extra.faker, &done.faker))
-        else {
+        let Some(extra) = extra else {
             // The torrent stopped meanwhile
-            self.send(done.key, done.faker, TrackerEvent::Stopped);
+            self.send(done.key, done.faker, Some(done.identity), TrackerEvent::Stopped);
             return;
         };
         extra.busy = false;
@@ -134,7 +179,7 @@ impl Extras {
             Ok(response) => {
                 log_debug!("Extra tracker {}: {} peers", host, response.peers.len());
                 extra.failures = 0;
-                extra.started = true;
+                extra.started = Some(done.identity);
                 let interval = Duration::from_secs(u64::try_from(response.interval).unwrap_or(0));
                 extra.next = now + interval.clamp(MIN_INTERVAL, MAX_INTERVAL);
                 done.faker.set_extra_peers(&done.key.1, response.peers).await;
@@ -200,6 +245,7 @@ pub async fn run(
             let now = Instant::now();
             let wanted = if enabled { wanted(lookup.as_ref()).await } else { HashMap::new() };
             extras.follow(wanted, now);
+            extras.follow_clients().await;
             extras.announce_due(now);
         }
     }
@@ -213,7 +259,8 @@ pub async fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{FakerConfig, RatioFaker, TorrentInfo};
+    use crate::faker::tracker_tests::{client, Recorder};
+    use crate::{RatioFaker, TorrentInfo};
 
     fn handle() -> Arc<RatioFakerHandle> {
         let torrent = TorrentInfo {
@@ -224,7 +271,7 @@ mod tests {
             num_pieces: 4,
             ..Default::default()
         };
-        let faker = RatioFaker::new(Arc::new(torrent), FakerConfig::default(), None).unwrap();
+        let faker = RatioFaker::new(Arc::new(torrent), client("qbittorrent", None), None).unwrap();
         Arc::new(RatioFakerHandle::new(faker))
     }
 
@@ -238,7 +285,7 @@ mod tests {
         let later = now + Duration::from_hours(3);
 
         extras.follow_with(wanted(), now, |_| true);
-        extras.trackers.get_mut(&key).unwrap().started = true;
+        extras.trackers.get_mut(&key).unwrap().started = Some(faker.identity().await);
         extras.announce_due(later);
         assert!(extras.running.is_empty(), "no announce while paused");
 
@@ -252,5 +299,39 @@ mod tests {
         extras.announce_due(later);
         assert_eq!(extras.running.len(), 1);
         assert!(extras.trackers[&key].busy);
+    }
+
+    #[tokio::test]
+    async fn another_client_leaves_and_starts_on_the_extra_trackers_too() {
+        let (tracker, url) = Recorder::start(Duration::from_millis(1)).await;
+        let faker = handle();
+        let key: Key = ([7; 20], url);
+        let wanted = || HashMap::from([(key.clone(), Arc::clone(&faker))]);
+        let mut extras = Extras::default();
+        let mut now = Instant::now();
+        let mut turn = async |extras: &mut Extras| {
+            now += Duration::from_hours(3);
+            extras.follow_with(wanted(), now, |_| false);
+            extras.follow_clients().await;
+            extras.announce_due(now);
+            while let Some(done) = extras.running.join_next().await {
+                extras.finish(done.unwrap(), now).await;
+            }
+        };
+
+        // Followed first, announced at the next turn: the first announces are spread
+        turn(&mut extras).await;
+        turn(&mut extras).await;
+        faker.update_config(client("transmission", None), None).await.unwrap();
+        turn(&mut extras).await;
+        turn(&mut extras).await;
+        turn(&mut extras).await;
+        assert_eq!(tracker.events(), ["started qB", "stopped qB", "started TR", " TR"]);
+
+        // The torrent stops: the client the tracker knows leaves
+        faker.update_config(client("qbittorrent", None), None).await.unwrap();
+        extras.follow_with(HashMap::new(), Instant::now(), |_| false);
+        while extras.running.join_next().await.is_some() {}
+        assert_eq!(tracker.events()[4..], ["stopped TR"]);
     }
 }

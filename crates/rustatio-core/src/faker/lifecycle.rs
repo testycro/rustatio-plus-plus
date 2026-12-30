@@ -185,6 +185,9 @@ impl RatioFaker {
             scrape_soon: false,
             stop_ratio_base,
             epoch: 0,
+            announced: false,
+            left_clients: Vec::new(),
+            client_hello: None,
             restore_pending: false,
             known_peers: Vec::new(),
             extra_peers: Vec::new(),
@@ -479,7 +482,7 @@ impl RatioFaker {
         // A scrape error may have stopped the faker (TrackerErrorAction::Stop)
         let stopped = matches!(self.stats.state, FakerState::Stopped);
 
-        if with_announce && outcome.announce_due && !stopped {
+        if with_announce && outcome.announce_due && !stopped && !self.client_hello_pending() {
             let result = self.build_periodic_announce_plan().execute().await;
             self.apply_periodic_announce_result(result);
         }
