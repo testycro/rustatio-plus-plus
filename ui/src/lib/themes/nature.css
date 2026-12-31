@@ -56,6 +56,22 @@ html.crazy-nature {
   --cx-jolt: cn-jolt;
   --cx-option: cn-option;
 }
+/* Texts laid straight on the leaves stay readable */
+html.crazy-nature #app {
+  text-shadow:
+    0 0 2px #000,
+    0 1px 5px #000c;
+}
+html.crazy-nature #app :is(h1, h2) {
+  color: #fff;
+  text-shadow:
+    0 0 3px #000,
+    0 0 7px #000,
+    0 0 14px #000;
+}
+html.crazy-nature #app :is(h1, h2) svg {
+  filter: drop-shadow(0 0 3px #000);
+}
 /* The other Crazy themes bounce: this one takes its time */
 html.crazy-nature #app :is(button, input, select, textarea) {
   transition:

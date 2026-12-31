@@ -13,6 +13,7 @@ import galaxy from './galaxy.js';
 import ice from './ice.js';
 import nature from './nature.js';
 import plus from './plus.js';
+import sakura from './sakura.js';
 import water from './water.js';
 import wind from './wind.js';
 
@@ -26,6 +27,7 @@ export const CRAZY_SCHEMAS = {
   'crazy-ice': ice,
   'crazy-electric': electric,
   'crazy-nature': nature,
+  'crazy-sakura': sakura,
 };
 
 export const rowsOf = schema => schema.groups.flatMap(([, rows]) => rows);

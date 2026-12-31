@@ -210,6 +210,10 @@ const EFFECTS = {
     const { startNatureEffects } = await import('./natureEffects.js');
     return settings => [startNatureEffects(settings)];
   },
+  'crazy-sakura': async () => {
+    const { startSakuraEffects } = await import('./sakuraEffects.js');
+    return settings => [startSakuraEffects(settings)];
+  },
 };
 let stopCrazy = [];
 let crazyWanted = null;

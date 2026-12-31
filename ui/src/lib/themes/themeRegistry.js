@@ -79,6 +79,7 @@ export const THEME_CATEGORIES = {
       'crazy-ice',
       'crazy-electric',
       'crazy-nature',
+      'crazy-sakura',
     ],
   },
   catppuccin: {
@@ -258,6 +259,16 @@ export const THEMES = {
     category: 'plus-plus',
     icon: 'leaf',
     color: '#8fe3a6', // Young leaf
+    pair: 'plus-light',
+  },
+  'crazy-sakura': {
+    id: 'crazy-sakura',
+    name: 'Crazy Sakura',
+    description: t('Cherry trees before Mount Fuji, with a paper crane and a lucky cat'),
+    isDark: true,
+    category: 'plus-plus',
+    icon: 'flower',
+    color: '#ffa9c6', // Blossom
     pair: 'plus-light',
   },
   // Catppuccin themes

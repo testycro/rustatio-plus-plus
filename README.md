@@ -122,10 +122,10 @@ The images follow the light or dark theme of your browser.
 
 ### Crazy themes
 
-Nine animated themes for those who find the others too quiet. Each one has its own settings, behind the button next to the theme menu.
+Ten animated themes for those who find the others too quiet. Each one has its own settings, behind the button next to the theme menu.
 
 <details>
-<summary><b>Show the collection</b> (18 screenshots)</summary>
+<summary><b>Show the collection</b> (20 screenshots)</summary>
 
 <table>
   <tr>
@@ -216,6 +216,16 @@ Nine animated themes for those who find the others too quiet. Each one has its o
     <td width="50%">
       <a href="screenshots/themes/nature-instance.webp"><img src="screenshots/themes/nature-instance.webp" alt="Crazy Nature, instance view"></a>
       <p align="center"><em>Crazy Nature, instance view</em></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <a href="screenshots/themes/sakura-grid.webp"><img src="screenshots/themes/sakura-grid.webp" alt="Crazy Sakura, instances grid"></a>
+      <p align="center"><em>Crazy Sakura, instances grid</em></p>
+    </td>
+    <td width="50%">
+      <a href="screenshots/themes/sakura-instance.webp"><img src="screenshots/themes/sakura-instance.webp" alt="Crazy Sakura, instance view"></a>
+      <p align="center"><em>Crazy Sakura, instance view</em></p>
     </td>
   </tr>
 </table>

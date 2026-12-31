@@ -6,6 +6,7 @@
     Coffee,
     Droplet,
     Flame,
+    Flower2,
     Leaf,
     Monitor,
     Moon,
@@ -47,6 +48,7 @@
     snowflake: Snowflake,
     cable: Cable,
     leaf: Leaf,
+    flower: Flower2,
   };
 
   let info = $derived(THEMES[theme]);

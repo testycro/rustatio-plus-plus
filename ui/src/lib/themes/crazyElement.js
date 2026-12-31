@@ -4,6 +4,7 @@
  * The styles they share are in crazyElements.css.
  */
 import { glProgram, hsl, startKit } from './crazyKit.js';
+import { createScene } from './crazyScene.js';
 
 export const between = (a, b) => a + Math.random() * (b - a);
 export const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -75,13 +76,15 @@ function createPicture(canvas, fragment) {
  * @param {object} settings read at every frame. Every element has: hue, hue2, panel, light, grow, lean
  * @param {(kit: object) => object} make returns the handlers of crazyKit.js, plus:
  *   fragment, the shader of the picture, and uniforms(), its own values
+ *   scenery, only for a painted landscape, see crazyScene.js
  *   button(g, w, h, t, age), draws in the hovered button
  *   paint(g, dt, t), draws above the interface
  *   styles(), values for the stylesheet
  *   actions, the methods of the settings panel
  */
 export function startElement(settings, make) {
-  const waves = [],
+  const lights = new Map(),
+    waves = [],
     timers = new Set();
   let picture = null,
     inside = null;
@@ -89,6 +92,11 @@ export function startElement(settings, make) {
   const theme = {
     id: 'cx',
     lean: () => settings.lean,
+    /** Painted landscapes are sharp, but not beyond what a graphics card fills with ease. */
+    get scale() {
+      if (!element.scenery) return element.scale ?? 1;
+      return Math.min(1, Math.sqrt(2.8e6 / (kit.w * kit.h * kit.dpr ** 2)));
+    },
     inside(button) {
       const canvas = document.createElement('canvas');
       const w = button.offsetWidth,
@@ -119,7 +127,7 @@ export function startElement(settings, make) {
       const goal = Math.min(3, k.view) / 3;
       k.level = still ? goal : k.level + (goal - k.level) * Math.min(1, dt * 2.6);
 
-      const px = k.dpr * (element.scale ?? 1);
+      const px = k.back.width / k.w;
       const list = new Float32Array(20);
       for (let i = 0; i < 5; i++) list.set([0, 0, 9, 0], i * 4);
       waves.forEach((v, i) => {
@@ -128,7 +136,7 @@ export function startElement(settings, make) {
       });
       while (waves[0]?.age > 1.8) waves.shift();
       const at = k.pointer ?? { x: -9999, y: -9999 };
-      picture?.draw({
+      const values = {
         res: [k.back.width, k.back.height],
         ptr: [at.x * px, at.y * px],
         t: still ? 20 : t % 3600,
@@ -140,7 +148,8 @@ export function startElement(settings, make) {
         c2: hsl(settings.hue2, 0.85, 0.6),
         waves: list,
         ...element.uniforms?.(),
-      });
+      };
+      picture?.draw(values, dt);
       if (still) return;
       if (inside && inside.button === k.lit) {
         inside.age += dt;
@@ -161,6 +170,29 @@ export function startElement(settings, make) {
     boost: 0,
     floor: innerHeight,
     dim: 1,
+    /** A soft light. One picture is kept per hue: much faster than a blur. */
+    glow(g, x, y, r, hue, alpha) {
+      const key = Math.round((((hue % 360) + 360) % 360) / 6);
+      let light = lights.get(key);
+      if (!light) {
+        light = document.createElement('canvas');
+        light.width = light.height = 64;
+        const l = light.getContext('2d');
+        const fill = l.createRadialGradient(32, 32, 0, 32, 32, 32);
+        fill.addColorStop(0, `hsl(${key * 6} 100% 94%)`);
+        fill.addColorStop(0.12, `hsl(${key * 6} 100% 78% / 0.9)`);
+        fill.addColorStop(0.4, `hsl(${key * 6} 95% 60% / 0.24)`);
+        fill.addColorStop(1, `hsl(${key * 6} 95% 55% / 0)`);
+        l.fillStyle = fill;
+        l.fillRect(0, 0, 64, 64);
+        lights.set(key, light);
+      }
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = clamp(alpha) * kit.dim;
+      g.drawImage(light, x - r, y - r, r * 2, r * 2);
+      g.globalAlpha = kit.dim;
+      g.globalCompositeOperation = 'source-over';
+    },
     /** A shock wave through the picture behind the interface. */
     wave(x, y, power = 1) {
       waves.push({ x, y, age: 0, power: Math.min(2.4, power) });
@@ -190,7 +222,9 @@ export function startElement(settings, make) {
   for (const [name, value] of Object.entries(element)) theme[name] ??= value;
 
   try {
-    picture = createPicture(kit.back, element.fragment);
+    picture = element.scenery
+      ? createScene(kit.back, { vertex: SCREEN, common: COMMON, ...element })
+      : createPicture(kit.back, element.fragment);
   } catch (error) {
     console.warn('Crazy theme: the background could not start:', error);
   }

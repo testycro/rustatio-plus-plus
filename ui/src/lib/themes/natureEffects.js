@@ -1,87 +1,12 @@
 /**
- * Effects of the Crazy Nature theme: an enchanted clearing, the quiet one of the family. The moon
- * rises from one view to the next, a meadow sways at the bottom, fireflies gather around a pointer at
- * rest. Nothing shakes here: everything opens, drifts and fades.
- * The styles are in nature.css. Loaded by themeStore only while the theme is selected.
+ * Effects of the Crazy Nature theme: waterfalls in an enchanted clearing, the quiet one of the family.
+ * Summer turns to autumn from one view to the next, a meadow sways at the bottom, fireflies gather
+ * around a pointer at rest. Nothing shakes here: everything opens, drifts and fades.
+ * The landscape is in natureScene.js, the styles in nature.css. Loaded by themeStore only while the theme is selected.
  */
 import { between, clamp, startElement } from './crazyElement.js';
-
-const CLEARING = `
-uniform float mist, rays, moon, drift, breeze;
-// Height of a row of fir trees
-float firs(float x, float w, float seed) {
-  float v = 0.;
-  for (int i = 0; i < 2; i++) {
-    float u = x / w + float(i) * .5, q = abs(fract(u) - .5);
-    float k = 1. - q * 3.1;
-    k -= .09 * fract(k * 8.);
-    v = max(v, k * (.45 + .55 * hash(vec2(floor(u), seed + float(i) * 9.))));
-  }
-  return max(0., v);
-}
-vec3 picture(vec2 s, vec2 p, float shock, float near) {
-  float wide = res.x / res.y;
-  vec3 high = c1 * .05 + vec3(.035, .04, .13);
-  vec3 low = c1 * .24 + vec3(.05, .1, .19) + c2 * .2 * (1. - view * .75);
-  float shore = .8;
-  // Below the shore, the pond mirrors what is above
-  float depth = max(0., p.y - shore);
-  vec2 q = p;
-  if (depth > 0.) {
-    q.y = shore - depth * 1.5;
-    q.x += (noise(vec2(p.x * 5., p.y * 80. - t * .7)) - .5) * (.012 + depth * .12);
-  }
-  vec3 c = mix(high, low, smoothstep(-.05, .75, q.y));
-
-  vec2 g = q * 30., cell = floor(g), f = fract(g) - .2 - .6 * hash2(cell);
-  c += step(.84, hash(cell)) * exp(-dot(f, f) * 300.) * smoothstep(.55, .1, q.y)
-    * (.45 + .4 * sin(t * .9 + hash(cell) * 50.));
-
-  vec2 m = q - vec2(wide * .76 - drift * .01, .36 - view * .16);
-  float far = length(m), r = .07 * moon;
-  vec3 pale = mix(vec3(1., .97, .88), c2, .18);
-  c += pale * (exp(-far * 3.2) * .24 + exp(-far * 11.) * .3) * min(1., moon);
-  float disc = smoothstep(r + .002, r - .002, far) * step(.01, moon);
-  c = mix(c, pale * (1.5 - .75 * smoothstep(.4, .68, fbm(m * 30. / max(.3, moon) + 3.))), disc);
-
-  // Hills covered with firs, the mist lies between them
-  for (int i = 0; i < 4; i++) {
-    float n = float(i), k = n / 3.;
-    float x = q.x + drift * (.01 + .03 * k) + n * 3.7;
-    float ridge = .56 + k * .2 - (noise(vec2(x * (1.3 + k), n)) - .3) * .16;
-    float top = ridge - firs(x, .06 + .055 * k, n) * (.07 + .13 * k);
-    float in_ = smoothstep(top - .0015, top + .003, q.y);
-    vec3 tone = mix(low * .72, c1 * .05 + vec3(.004, .014, .018), .25 + k * .75);
-    c = mix(c, tone, in_);
-    float veil = fbm(vec2(q.x * 2.2 - t * .018 * (1. + breeze) * (1. + k) + n * 5., q.y * 7. + n));
-    float lies = exp(-pow((q.y - ridge - .05) * 11., 2.));
-    c = mix(c, low * 1.15 + pale * .07, clamp(veil * 1.5 - .25, 0., 1.) * lies * mist * (1. - k * .35));
-  }
-
-  // Moonbeams through the branches
-  float angle = atan(m.x, m.y + .12);
-  float beam = smoothstep(.42, .8, fbm(vec2(angle * 7., t * .03)));
-  c += pale * beam * exp(-far * 1.5) * smoothstep(-.1, .25, m.y) * rays * .42;
-
-  if (depth > 0.) {
-    c = c * .62 + c1 * .02;
-    // The moon breaks into flakes on the water, and each click makes it ripple
-    float path = exp(-pow((p.x - wide * .76) * (7. - depth * 12.), 2.));
-    c += pale * path * smoothstep(.62, .9, noise(vec2(p.x * 26., p.y * 130. - t * 1.1))) * .5 * min(1., moon);
-    c += low * exp(-depth * 60.) * .12;
-  }
-  c += pale * abs(shock) * .07;
-
-  // Leaves of the great trees, in the upper corners
-  vec2 side = vec2(min(p.x, wide - p.x) + sin(t * .5 + p.y * 7.) * .004 * breeze, p.y);
-  float leaves = fbm(side * 9. + 4.) * .5 + noise(side * vec2(70., 48.)) * .2 + noise(side.yx * 95.) * .1;
-  float shade = smoothstep(.0, .05, leaves - .14 - side.x * 1.5 - side.y * .55);
-  c = mix(c, c1 * .045 + vec3(.005, .014, .018), shade * .92);
-
-  c += (c2 * .6 + c1 * .4) * near * (.06 + .1 * awake);
-  c *= .25 + light * .95 + awake * .12;
-  return c / (1. + max(vec3(0.), c - .7));
-}`;
+import { maple } from './crazyPlants.js';
+import { CLEARING, clearing, crowns } from './natureScene.js';
 
 const TAU = Math.PI * 2;
 /** Slows down towards the end. */
@@ -99,33 +24,66 @@ export function startNatureEffects(settings) {
     let gust = 0,
       gustAt = 0,
       drift = 0,
+      season = settings.season,
+      turned = false,
       rested = 0;
 
-    // ----- Lights: one picture per hue, much faster than a blur -----
-    const lights = new Map();
-    const glow = (g, x, y, r, hue, alpha) => {
-      const key = Math.round((((hue % 360) + 360) % 360) / 6);
-      let light = lights.get(key);
-      if (!light) {
-        light = document.createElement('canvas');
-        light.width = light.height = 64;
-        const l = light.getContext('2d');
-        const fill = l.createRadialGradient(32, 32, 0, 32, 32, 32);
-        fill.addColorStop(0, `hsl(${key * 6} 100% 94%)`);
-        fill.addColorStop(0.12, `hsl(${key * 6} 100% 78% / 0.9)`);
-        fill.addColorStop(0.4, `hsl(${key * 6} 95% 60% / 0.24)`);
-        fill.addColorStop(1, `hsl(${key * 6} 95% 55% / 0)`);
-        l.fillStyle = fill;
-        l.fillRect(0, 0, 64, 64);
-        lights.set(key, light);
-      }
-      g.globalCompositeOperation = 'lighter';
-      g.globalAlpha = clamp(alpha) * kit.dim;
-      g.drawImage(light, x - r, y - r, r * 2, r * 2);
-      g.globalAlpha = kit.dim;
-      g.globalCompositeOperation = 'source-over';
-    };
+    const { glow } = kit;
 
+    /** From summer (0) to autumn (1): each view is later, unless the season was changed by hand. */
+    const seasonOf = () => {
+      const now = settings.season + kit.level * (1 - settings.season);
+      return turned ? 1 - now : now;
+    };
+    /** The hue of the interface goes through yellow, down to the brown of the dead leaves. */
+    const forestHue = () => settings.hue - Math.round((kit.still() ? seasonOf() : season) * 26) * 5;
+
+    // ----- Leaves carried by the breeze: pictures dyed again as the season turns -----
+    let dyed = null,
+      leaves = [];
+    const dye = () => {
+      const step = Math.round(season * 12) / 12,
+        key = `${step} ${settings.hue}`;
+      if (key === dyed) return;
+      dyed = key;
+      const turn = settings.hue - 156;
+      leaves = [
+        [92, 60, 44, 24],
+        [76, 66, 50, 42],
+        [108, 48, 34, 10],
+        [84, 70, 56, 34],
+      ].map(([green, rich, light, gold], i) => {
+        const leaf = document.createElement('canvas');
+        leaf.width = leaf.height = 48;
+        const g = leaf.getContext('2d');
+        // Each of them turns in its own time
+        const k = clamp(step * 1.6 - i * 0.2);
+        const h = turn + green + (gold - green) * k,
+          s = rich + (92 - rich) * k;
+        g.translate(4, 24);
+        const fill = g.createLinearGradient(0, -14, 30, 14);
+        fill.addColorStop(0, `hsl(${h + 6} ${s}% ${light + 20}%)`);
+        fill.addColorStop(1, `hsl(${h - 6} ${s}% ${light}%)`);
+        g.fillStyle = fill;
+        maple(g, 40);
+        g.fill();
+        g.strokeStyle = `hsl(${h} ${s}% ${light + 30}% / 0.7)`;
+        g.lineWidth = 1;
+        g.beginPath();
+        for (const [x, y] of [
+          [38, 0],
+          [17, 20],
+          [17, -20],
+          [5, 12],
+          [5, -12],
+        ]) {
+          g.moveTo(1, 0);
+          g.lineTo(x, y);
+        }
+        g.stroke();
+        return leaf;
+      });
+    };
     /** Gold, pink, lilac and sky blue with the default hue. */
     const TINTS = [0, 278, 218, 152];
     const tint = () => TINTS[(Math.random() * TINTS.length) | 0];
@@ -185,10 +143,12 @@ export function startNatureEffects(settings) {
       blades = [];
       plants = [];
       if (!settings.meadow) return;
-      for (let x = -6; x < kit.w + 6; x += between(4, 8))
+      for (let x = -6; x < kit.w + 6; x += between(1.8, 4.6))
         blades.push({
           x,
-          h: between(0.35, 1) ** 1.3,
+          h:
+            between(0.42, 1) ** 1.3 *
+            (0.84 + 0.16 * Math.sin(x * 0.021) * Math.sin(x * 0.0073 + 2)),
           lean: between(-0.35, 0.35),
           tone: blades.length % 3,
         });
@@ -215,15 +175,20 @@ export function startNatureEffects(settings) {
     const drawBlades = (g, t, tone) => {
       const high = settings.meadow,
         floor = kit.floor + 2;
-      g.fillStyle = `hsl(${settings.hue - 22 + tone * 9} ${46 + tone * 4}% ${13 + tone * 7}%)`;
+      // Dark at the foot, the moon on the tips
+      const fill = g.createLinearGradient(0, floor - high, 0, floor);
+      fill.addColorStop(0, `hsl(${forestHue() - 34} 34% ${62 - tone * 12}%)`);
+      fill.addColorStop(0.45, `hsl(${forestHue() - 22} 40% ${32 - tone * 7}%)`);
+      fill.addColorStop(1, `hsl(${forestHue()} 45% ${10 - tone * 2}%)`);
+      g.fillStyle = fill;
       g.beginPath();
       for (const b of blades) {
         if (b.tone !== tone) continue;
         const h = b.h * high * (1 - tone * 0.16),
           push = (breeze(b.x, t) * 0.24 + b.lean + parting(b.x, floor - h * 0.6)) * h;
-        g.moveTo(b.x - 1.7, floor);
+        g.moveTo(b.x - 1.3, floor);
         g.quadraticCurveTo(b.x - 0.6, floor - h * 0.6, b.x + push, floor - h);
-        g.quadraticCurveTo(b.x + 1.4, floor - h * 0.5, b.x + 1.7, floor);
+        g.quadraticCurveTo(b.x + 1, floor - h * 0.5, b.x + 1.3, floor);
       }
       g.fill();
     };
@@ -269,14 +234,14 @@ export function startNatureEffects(settings) {
         }
         return;
       }
-      g.strokeStyle = `hsl(${settings.hue - 24} 42% 34%)`;
-      g.lineWidth = 1.5;
+      g.strokeStyle = `hsl(${forestHue() - 24} 34% 30%)`;
+      g.lineWidth = 1.3;
       g.beginPath();
       g.moveTo(p.x, floor);
       g.quadraticCurveTo(p.x, floor - h * 0.6, x, y);
       g.stroke();
       if (p.kind === 'fern') {
-        const green = `hsl(${settings.hue - 16} 46% 32%)`;
+        const green = `hsl(${forestHue() - 16} 38% 25%)`;
         for (let i = 1; i < 8; i++) {
           const k = i / 8,
             fx = p.x + (x - p.x) * k * k,
@@ -418,7 +383,7 @@ export function startNatureEffects(settings) {
       a: Math.random() * TAU,
       flip: Math.random() * TAU,
       s: between(0.7, 1.35),
-      tint: between(-26, 18),
+      kind: (Math.random() * 4) | 0,
       fall: between(14, 27),
       side: 0,
       ...extra,
@@ -479,12 +444,23 @@ export function startNatureEffects(settings) {
         g.globalAlpha = kit.dim;
       }
     };
+    /** A leaf that comes off one of the near trees. */
+    const fallen = (extra = {}) => {
+      const from = crowns[(Math.random() * crowns.length) | 0];
+      return petal({
+        ...(from ? { x: from[0] * kit.w, y: from[1] * kit.h } : { y: -12 }),
+        born: 0,
+        ...extra,
+      });
+    };
     const breathe = (power = 1) => {
       gust = Math.min(1.6, power);
       gustAt = -300;
       for (let i = 0; i < 26 * power && petals.length < 200; i++)
         petals.push(
-          petal({ x: between(-380, -10), brief: between(5, 9), side: between(120, 260) })
+          i % 2
+            ? fallen({ brief: between(5, 9), side: between(60, 160) })
+            : petal({ x: between(-380, -10), brief: between(5, 9), side: between(120, 260) })
         );
     };
 
@@ -548,7 +524,7 @@ export function startNatureEffects(settings) {
       const beat = Math.sin(t * 26) * 0.24;
       g.lineWidth = 0.6;
       g.strokeStyle = '#ffffffd0';
-      g.fillStyle = `hsl(${settings.hue + 24} 80% 88% / 0.5)`;
+      g.fillStyle = `hsl(${forestHue() + 24} 80% 88% / 0.5)`;
       for (const s of [-1, 1])
         for (const [a, long] of [
           [-0.62, 12],
@@ -577,7 +553,7 @@ export function startNatureEffects(settings) {
      */
     const ivy = (g, place, long, size, t, gap = 24) => {
       const wave = d => Math.sin(d * 0.045) * 2.2 * size;
-      g.strokeStyle = `hsl(${settings.hue - 20} 42% 38%)`;
+      g.strokeStyle = `hsl(${forestHue() - 20} 42% 38%)`;
       g.lineWidth = 1.5 * size;
       g.beginPath();
       for (let d = 0; d <= long; d += 9) {
@@ -603,7 +579,7 @@ export function startNatureEffects(settings) {
           py,
           a,
           9.5 * size * k,
-          `hsl(${settings.hue - 24 + (i % 3) * 9} 48% ${34 + (i % 4) * 5}%)`
+          `hsl(${forestHue() - 24 + (i % 3) * 9} 48% ${34 + (i % 4) * 5}%)`
         );
       }
     };
@@ -716,15 +692,21 @@ export function startNatureEffects(settings) {
 
     return {
       fragment: CLEARING,
-      scale: 0.5,
+      scenery: clearing,
       uniforms: () => ({
         mist: settings.mist,
         rays: settings.rays,
         moon: settings.moon,
         breeze: settings.breeze,
         drift,
+        season: kit.still() ? seasonOf() : season,
+        night: settings.night,
+        falls: settings.falls,
+        dye: ((settings.hue - 156) * Math.PI) / 180,
+        gust: kit.still() ? 0 : gust,
+        gustAt: gustAt / kit.h,
       }),
-      styles: () => ({ breath: settings.breath }),
+      styles: () => ({ breath: settings.breath, hue: forestHue() }),
       onPress(x, y, target) {
         const power = settings.click * (target.closest?.('button') ? 1 : 0.75);
         if (!power) return;
@@ -756,8 +738,8 @@ export function startNatureEffects(settings) {
       onLogo: bloom,
       button(g, w, h, t, age) {
         const fill = g.createLinearGradient(0, 0, 0, h);
-        fill.addColorStop(0, `hsl(${settings.hue} 45% 24%)`);
-        fill.addColorStop(1, `hsl(${settings.hue - 24} 52% 34%)`);
+        fill.addColorStop(0, `hsl(${forestHue()} 45% 24%)`);
+        fill.addColorStop(1, `hsl(${forestHue() - 24} 52% 34%)`);
         g.fillStyle = fill;
         g.fillRect(0, 0, w, h);
         // Flowers come up one after the other
@@ -768,7 +750,7 @@ export function startNatureEffects(settings) {
             tall = h * (0.3 + ((i * 0.37) % 0.42)) * k,
             sway = Math.sin(t * 1.3 + i * 1.7) * 2.4;
           if (k <= 0) continue;
-          g.strokeStyle = `hsl(${settings.hue - 26} 50% 52%)`;
+          g.strokeStyle = `hsl(${forestHue() - 26} 50% 52%)`;
           g.lineWidth = 1.2;
           g.beginPath();
           g.moveTo(x, h);
@@ -799,6 +781,7 @@ export function startNatureEffects(settings) {
       },
       paint(g, dt, t) {
         rested += dt;
+        season += clamp(seasonOf() - season, -dt * 0.22, dt * 0.22);
         gustAt += dt * 620;
         if (gustAt > kit.w + 700) gust = 0;
         const goal = kit.pointer ? kit.pointer.x / kit.w - 0.5 : 0;
@@ -822,7 +805,9 @@ export function startNatureEffects(settings) {
 
         // ----- Petals -----
         let steady = petals.filter(p => !p.brief).length;
-        for (; steady < settings.petals; steady++) petals.push(petal());
+        dye();
+        const wanted = Math.round(settings.petals * (0.5 + season));
+        for (; steady < wanted; steady++) petals.push(petal());
         for (let i = petals.length - 1; i >= 0; i--) {
           const p = petals[i];
           p.side += (breeze(p.x, t) * 34 + 8 - p.side) * Math.min(1, dt * 0.5);
@@ -831,24 +816,19 @@ export function startNatureEffects(settings) {
           p.a += dt * 0.5;
           if (p.brief) p.brief -= dt;
           const out = p.y > kit.floor || p.x > kit.w + 20 || p.x < -400;
-          if ((p.brief && (p.brief < 0 || out)) || (!p.brief && steady > settings.petals)) {
+          if ((p.brief && (p.brief < 0 || out)) || (!p.brief && steady > wanted)) {
             if (!p.brief) steady--;
             petals.splice(i, 1);
             continue;
           }
-          if (out) Object.assign(p, petal({ y: -12 }));
+          if (out) Object.assign(p, Math.random() < 0.7 ? fallen() : petal({ y: -12 }));
+          p.born = Math.min(1, (p.born ?? 1) + dt * 1.5);
           g.save();
-          g.globalAlpha = Math.min(1, p.brief ?? 1, (kit.floor - p.y) / 40) * 0.85 * kit.dim;
+          g.globalAlpha = Math.min(p.born, p.brief ?? 1, (kit.floor - p.y) / 40) * 0.95 * kit.dim;
           g.translate(p.x, p.y);
           g.rotate(p.a);
           g.scale(p.s, p.s * (0.35 + 0.65 * Math.abs(Math.cos(t * 0.8 + p.flip))));
-          g.fillStyle = `hsl(${settings.hue2 + p.tint} 78% 82%)`;
-          g.beginPath();
-          g.moveTo(-5, 0);
-          g.quadraticCurveTo(0, -5.5, 5.5, -1);
-          g.quadraticCurveTo(3.5, 0, 5.5, 1);
-          g.quadraticCurveTo(0, 5.5, -5, 0);
-          g.fill();
+          g.drawImage(leaves[p.kind], -9, -9, 18, 18);
           g.restore();
         }
 
@@ -885,7 +865,14 @@ export function startNatureEffects(settings) {
           if (f.x > kit.w + 20) f.x = -15;
           const lit = clamp(0.5 + 0.75 * Math.sin(t * 1.1 + f.seed * 7));
           if (lit > 0.02)
-            glow(g, f.x, f.y, f.r * (0.8 + 0.4 * lit), settings.hue2 + (f.seed % 14), lit * 0.9);
+            glow(
+              g,
+              f.x,
+              f.y,
+              f.r * (0.8 + 0.4 * lit),
+              settings.hue2 + (f.seed % 14),
+              lit * (0.62 + 0.38 * settings.night)
+            );
         }
 
         // ----- Butterflies: up, towards the moon -----
@@ -928,6 +915,11 @@ export function startNatureEffects(settings) {
       },
       actions: {
         breath: () => breathe(1.6),
+        turn() {
+          turned = !turned;
+          breathe(1.4);
+          kit.after(1600, () => breathe(1));
+        },
         wake: rouse,
         bloom,
       },

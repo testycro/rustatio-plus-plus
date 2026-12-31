@@ -1,4 +1,4 @@
-/* Styles shared by the themes of the elements: water, fire, wind, ice, electricity and nature.
+/* Styles shared by the themes of the elements: water, fire, wind, ice, electricity, nature and sakura.
    Each theme sets the variables and adds what is its own in its file. The empty weight of :where()
    lets it override anything here. */
 @property --cx-a {
