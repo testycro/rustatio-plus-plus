@@ -66,7 +66,10 @@ impl RatioFaker {
     ) {
         match result {
             Ok(scrape_response) => {
-                self.clear_tracker_error();
+                // Stopped by a tracker error: its automatic recovery is still to come
+                if !matches!(self.stats.state, FakerState::Stopped) {
+                    self.clear_tracker_error();
+                }
                 self.stats.seeders = scrape_response.complete;
                 self.stats.leechers = scrape_response.incomplete;
                 self.stats.seeders_known = true;
@@ -138,6 +141,14 @@ impl RatioFaker {
             self.stats.left
         );
 
+        // The setting left as it is: as many peers as the emulated client asks for
+        let client = self.tracker_client.client_config();
+        let num_want = if self.config.num_want == super::DEFAULT_NUM_WANT {
+            client.num_want
+        } else {
+            self.config.num_want
+        };
+
         AnnounceRequest {
             info_hash: self.torrent.info_hash,
             peer_id: self.peer_id.clone(),
@@ -145,11 +156,11 @@ impl RatioFaker {
             uploaded: self.stats.uploaded,
             downloaded: self.stats.downloaded,
             left: self.stats.left,
-            compact: true,
+            compact: client.supports_compact,
             no_peer_id: false,
             event,
             ip: None,
-            numwant: Some(self.config.num_want),
+            numwant: Some(num_want),
             key: Some(self.key.clone()),
             tracker_id: self.tracker_id.clone(),
         }

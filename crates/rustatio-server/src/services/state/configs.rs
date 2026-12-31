@@ -1,8 +1,29 @@
 //! Changes of the configuration of instances (one or several, trackers included).
 
-use super::{AppState, Arc, FakerInstance, TorrentInfo, TrackerEdit, Value};
+use super::{AppState, Arc, FakerConfig, FakerInstance, TorrentInfo, TrackerEdit, Value};
 use crate::services::events::{EventBroadcaster, InstanceConfigUpdate, InstanceEvent};
 use crate::services::lifecycle::label_of;
+
+/// Refuses the values that no torrent can have. Only the settings that change are checked: a value
+/// saved by an older version never blocks the change of another one.
+#[allow(clippy::float_cmp)] // Changed or not, whatever the difference
+fn check_changes(before: &FakerConfig, after: &FakerConfig) -> Result<(), String> {
+    use rustatio_core::validation::{validate_percentage, validate_port, validate_rate};
+    if after.port != before.port {
+        validate_port(after.port).map_err(|e| e.to_string())?;
+    }
+    if after.upload_rate != before.upload_rate {
+        validate_rate(after.upload_rate, "upload_rate").map_err(|e| e.to_string())?;
+    }
+    if after.download_rate != before.download_rate {
+        validate_rate(after.download_rate, "download_rate").map_err(|e| e.to_string())?;
+    }
+    if after.completion_percent != before.completion_percent {
+        validate_percentage(after.completion_percent, "completion_percent")
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
 
 impl AppState {
     /// Change some settings of an instance (all of them with a full configuration).
@@ -100,6 +121,7 @@ impl AppState {
         current.completion_percent = instance.faker.with_stats(|stats| stats.torrent_completion);
         let mut config =
             current.with_changes(changes).map_err(|e| format!("Invalid config: {e}"))?;
+        check_changes(&current, &config)?;
         self.apply_forwarded_port_to_config(&mut config);
 
         // The initial upload is a starting point: it can be chosen until something is sent

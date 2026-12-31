@@ -579,3 +579,11 @@ fn an_eta_is_a_known_field_with_or_without_secs() {
     }
     assert_eq!(fields("stats.eta_nope.secs < 60 | pause |\n", Some(&sample)), 1);
 }
+
+#[test]
+fn a_condition_on_a_short_word_is_not_always_true() {
+    for condition in ["torrent.name ~ the", "torrent.name ~ o", "torrent.name = other"] {
+        let found = codes(&format!("{condition} | delete | instance"));
+        assert!(!found.iter().any(|(code, _)| *code == "always_true"), "{condition}: {found:?}");
+    }
+}

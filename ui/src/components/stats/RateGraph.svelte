@@ -352,16 +352,15 @@
       devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
     });
 
-    chart.on('dataZoom', params => {
+    chart.on('dataZoom', () => {
       const option = chart.getOption();
       if (option.dataZoom && option.dataZoom[0]) {
         currentZoom = {
           start: option.dataZoom[0].start,
           end: option.dataZoom[0].end,
         };
-        if (params.batch && params.batch.length > 0) {
-          userHasZoomed = true;
-        }
+        // Wheel (sent as a batch) or slider: only the user sends this event
+        userHasZoomed = true;
       }
     });
   }

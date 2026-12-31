@@ -3,6 +3,19 @@ use clap_complete::{generate, Shell};
 use std::io;
 use std::path::PathBuf;
 
+fn number(text: &str) -> Result<f64, String> {
+    text.parse::<f64>().map_err(|e| e.to_string())
+}
+
+fn rate(text: &str) -> Result<f64, String> {
+    rustatio_core::validation::validate_rate(number(text)?, "rate").map_err(|e| e.to_string())
+}
+
+fn percent(text: &str) -> Result<f64, String> {
+    rustatio_core::validation::validate_percentage(number(text)?, "percentage")
+        .map_err(|e| e.to_string())
+}
+
 #[derive(Parser, Debug)]
 #[command(name = "rustatio")]
 #[command(author, version, about = "BitTorrent ratio faker CLI", long_about = None)]
@@ -37,11 +50,11 @@ pub enum Commands {
         client_version: Option<String>,
 
         /// Upload rate in KB/s [default: from the config file, or 50]
-        #[arg(short, long, value_name = "KB/s")]
+        #[arg(short, long, value_name = "KB/s", value_parser = rate)]
         upload_rate: Option<f64>,
 
         /// Download rate in KB/s [default: from the config file, or 100]
-        #[arg(short, long, value_name = "KB/s")]
+        #[arg(short, long, value_name = "KB/s", value_parser = rate)]
         download_rate: Option<f64>,
 
         /// Port to announce [default: from the config file, or 6881]
@@ -49,7 +62,7 @@ pub enum Commands {
         port: Option<u16>,
 
         /// Initial completion percentage (0-100) [default: from the session with --resume, or 0]
-        #[arg(long, value_name = "PERCENT")]
+        #[arg(long, value_name = "PERCENT", value_parser = percent)]
         completion: Option<f64>,
 
         /// Initial uploaded bytes [default: the total of the saved session of this torrent, or 0]
@@ -89,7 +102,7 @@ pub enum Commands {
         no_randomize: bool,
 
         /// Randomization range percentage (default: 20%)
-        #[arg(long, default_value = "20.0", value_name = "PERCENT")]
+        #[arg(long, default_value = "20.0", value_name = "PERCENT", value_parser = percent)]
         random_range: f64,
 
         /// Randomize the stop ratio target within a percentage range
@@ -97,7 +110,7 @@ pub enum Commands {
         randomize_ratio: bool,
 
         /// Randomization range percentage for stop ratio (default: 10%)
-        #[arg(long, default_value = "10.0", value_name = "PERCENT")]
+        #[arg(long, default_value = "10.0", value_name = "PERCENT", value_parser = percent)]
         random_ratio_range: f64,
 
         /// Action to take when stop conditions are met
@@ -109,11 +122,11 @@ pub enum Commands {
         progressive: bool,
 
         /// Target upload rate for progressive mode (KB/s)
-        #[arg(long, value_name = "KB/s")]
+        #[arg(long, value_name = "KB/s", value_parser = rate)]
         target_upload: Option<f64>,
 
         /// Target download rate for progressive mode (KB/s)
-        #[arg(long, value_name = "KB/s")]
+        #[arg(long, value_name = "KB/s", value_parser = rate)]
         target_download: Option<f64>,
 
         /// Duration to reach target rates (hours)
@@ -157,11 +170,11 @@ pub enum Commands {
         info_hash: String,
 
         /// Override upload rate (KB/s)
-        #[arg(short, long, value_name = "KB/s")]
+        #[arg(short, long, value_name = "KB/s", value_parser = rate)]
         upload_rate: Option<f64>,
 
         /// Override download rate (KB/s)
-        #[arg(short, long, value_name = "KB/s")]
+        #[arg(short, long, value_name = "KB/s", value_parser = rate)]
         download_rate: Option<f64>,
 
         /// Stop when session ratio reaches this value

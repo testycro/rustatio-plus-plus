@@ -251,7 +251,26 @@ impl AppConfig {
     /// Save configuration to a TOML file
     pub fn save<P: AsRef<Path>>(&self, path: P) -> Result<()> {
         let toml_string = toml::to_string_pretty(self)?;
-        fs::write(path, toml_string)?;
+        // In one step: an interrupted write never leaves a truncated file. Through a link, the
+        // file it points to is replaced, not the link
+        let target = path.as_ref().canonicalize().unwrap_or_else(|_| path.as_ref().to_path_buf());
+        let path = target.as_path();
+        let mut temporary = path.as_os_str().to_owned();
+        temporary.push(format!(".{}.tmp", std::process::id()));
+        let temporary = PathBuf::from(temporary);
+        let written = fs::write(&temporary, &toml_string)
+            .and_then(|()| {
+                fs::metadata(path).map_or(Ok(()), |current| {
+                    fs::set_permissions(&temporary, current.permissions())
+                })
+            })
+            .and_then(|()| fs::rename(&temporary, path));
+        if written.is_err() {
+            let _ = fs::remove_file(&temporary);
+            // A file mounted alone in a container, or in a read-only folder, can only be written
+            // in place
+            fs::write(path, toml_string)?;
+        }
         Ok(())
     }
 

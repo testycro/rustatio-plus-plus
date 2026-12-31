@@ -2,10 +2,10 @@
 
 use super::{
     app_defaults, builtin_defaults, default_config_of, default_keys_of, get_path,
-    global_rust_log_level, json, lock, parse_rules, parse_watch_rules, Arc, AtomicBool, Backend,
-    CancellationToken, ConfigManager, DaemonLog, Duration, Engine, HashSet, Level, Mutex, Params,
-    Path, RandomCache, Rule, RuleProblem, RuleTimes, Value, WatcherState, DEFAULT_ANNOUNCE,
-    DEFAULT_WATCH_RULES, INITIAL_INTERVAL, RETIRED_WATCHER_KEYS,
+    global_rust_log_level, json, lock, moved_rules, parse_rules, parse_watch_rules, Arc,
+    AtomicBool, Backend, CancellationToken, ConfigManager, DaemonLog, Duration, Engine, HashSet,
+    Level, Mutex, Params, Path, RandomCache, Rule, RuleProblem, RuleTimes, Value, WatcherState,
+    DEFAULT_ANNOUNCE, DEFAULT_WATCH_RULES, INITIAL_INTERVAL, RETIRED_WATCHER_KEYS,
 };
 
 impl Engine {
@@ -202,7 +202,16 @@ impl Engine {
             &format!("{} watcher rule(s) loaded from {}", rules.len(), path.display()),
             "start",
         );
-        *lock(&self.watch_rules) = Arc::new(rules);
+        let moved = {
+            let mut current = lock(&self.watch_rules);
+            // Nothing to follow at the first reading
+            let moved = (!current.is_empty()).then(|| moved_rules(&current, &rules));
+            *current = Arc::new(rules);
+            moved
+        };
+        if moved.is_some_and(|moved| lock(&self.watcher).renumber(&moved)) {
+            self.save_watcher_state();
+        }
     }
 
     pub(super) fn save_watcher_state(&self) {

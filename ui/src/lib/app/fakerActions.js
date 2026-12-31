@@ -6,13 +6,14 @@ import {
   activeInstance,
   activeInstanceId,
   instanceActions,
+  buildNewInstanceDefaults,
   getStatsSeedSeconds,
   getStatsSeedingSeconds,
 } from '$lib/core/instanceStore.js';
 import { viewMode, gridActions } from '$lib/grid/gridStore.js';
 import { getPausedStatus, getRunningStatus, getStatusFromStats } from '$lib/core/status.js';
 import { sameId } from '$lib/core/utils.js';
-import { buildFakerConfig, getCalculatedInitialDownloaded } from '$lib/core/fakerConfig.js';
+import { buildFakerConfig, forgetProgress, sameTorrent } from '$lib/core/fakerConfig.js';
 import { ratioOf } from '$lib/core/aggregate.js';
 import { devLog } from '$lib/core/devLog.js';
 
@@ -81,9 +82,21 @@ export function createFakerActions({ polling, getClientVersions, isServerMode, s
 
       // Update instance with torrent info
       const summary = await api.getInstanceSummary(id).catch(() => null);
+      const loaded = summary || torrent;
+
+      // The session that ran was ended by the backend, whatever the torrent
+      clearInstanceIntervals(id);
+      // Another torrent: the totals, times and completion of the previous one are not its own
+      const fresh =
+        active.torrent && !sameTorrent(active.torrent, loaded)
+          ? forgetProgress(await buildNewInstanceDefaults().catch(() => ({})))
+          : {};
 
       instanceActions.updateInstance(id, {
-        torrent: summary || torrent,
+        ...fresh,
+        isRunning: false,
+        isPaused: false,
+        torrent: loaded,
         torrentPath,
         statusMessage: t('Torrent loaded successfully'),
         statusType: 'success',
@@ -133,7 +146,7 @@ export function createFakerActions({ polling, getClientVersions, isServerMode, s
     try {
       // Calculate downloaded from completion percentage and torrent size
       const torrentSize = active.torrent?.total_size || 0;
-      const calculatedDownloaded = getCalculatedInitialDownloaded(active);
+      const completed = Math.floor((parseFloat(active.completionPercent ?? 0) / 100) * torrentSize);
 
       // For display purposes (placeholder stats), use cumulative values if available
       // This ensures the UI shows the correct totals immediately while starting
@@ -143,11 +156,11 @@ export function createFakerActions({ polling, getClientVersions, isServerMode, s
         : parseInt(active.initialUploaded ?? 0) * 1024 * 1024;
       const displayDownloaded = hasCumulativeStats
         ? parseInt(active.cumulativeDownloaded ?? 0) * 1024 * 1024
-        : calculatedDownloaded;
+        : 0;
 
       // Preserve cumulative stats display while starting
       // Create initial stats object to show cumulative values immediately
-      const calculatedLeft = torrentSize - calculatedDownloaded;
+      const calculatedLeft = torrentSize - completed;
 
       // Ratio progress is based on session ratio (starts at 0), not cumulative ratio
       // So initial ratio progress should always be 0 when starting a new session
@@ -157,7 +170,7 @@ export function createFakerActions({ polling, getClientVersions, isServerMode, s
             // Cumulative (from previous sessions)
             uploaded: displayUploaded,
             downloaded: displayDownloaded,
-            ratio: ratioOf(displayUploaded, calculatedDownloaded),
+            ratio: ratioOf(displayUploaded, completed),
 
             // Torrent state
             left: calculatedLeft,
@@ -205,7 +218,6 @@ export function createFakerActions({ polling, getClientVersions, isServerMode, s
 
       const fakerConfig = buildFakerConfig(active, getClientVersions(), {
         isServerMode: isServerMode(),
-        useCalculatedInitialDownloaded: true,
         // Browser-only build: the totals live in the page, the module forgets them on a reload
         keptTotals: getRunMode() === 'wasm',
       });
@@ -391,12 +403,46 @@ export function createFakerActions({ polling, getClientVersions, isServerMode, s
     }
   }
 
+  // Browser-only build: after a reload of the page the module knows none of the instances, their
+  // torrents and totals are in the page. Each one is started as from its own page.
+  async function startAllInBrowser(list) {
+    await Promise.all(
+      list.map(async instance => {
+        const { id } = instance;
+        const config = buildFakerConfig(instance, getClientVersions(), { keptTotals: true });
+        try {
+          await api.startFaker(id, instance.torrent, config);
+          instanceActions.updateInstance(id, {
+            isRunning: true,
+            isPaused: false,
+            stats: await api.getStats(id),
+            statusMessage: t('Actively faking ratio...'),
+            statusType: 'running',
+            statusIcon: 'rocket',
+          });
+          startPollingForInstance(id, instance.updateIntervalSeconds ?? 5);
+        } catch (error) {
+          instanceActions.updateInstance(id, {
+            statusMessage: t('Failed to start: ') + error,
+            statusType: 'error',
+          });
+        }
+      })
+    );
+    if (get(viewMode) === 'grid') await gridActions.fetchSummaries();
+  }
+
   // Start all instances with torrents loaded (bulk)
   async function startAllInstances() {
     const currentInstances = get(instances);
     const instancesToStart = currentInstances.filter(inst => inst.torrent && !inst.isRunning);
 
     if (instancesToStart.length === 0) return;
+
+    if (getRunMode() === 'wasm') {
+      await startAllInBrowser(instancesToStart);
+      return;
+    }
 
     // Build per-instance configs and sync to backend
     const configEntries = instancesToStart.map(instance => ({

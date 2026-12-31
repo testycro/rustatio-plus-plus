@@ -202,11 +202,12 @@ impl AppState {
             if is_running {
                 instance.faker.set_runtime_port(port).await;
             } else {
-                instance
-                    .faker
-                    .update_config(faker_config, Some(self.http_client().await))
-                    .await
-                    .map_err(|e| format!("Failed to update synced port: {e}"))?;
+                let http_client = Some(self.http_client().await);
+                if let Err(e) = instance.faker.update_config(faker_config, http_client).await {
+                    // The other instances must take the new port all the same
+                    tracing::warn!("Failed to update the synced port of instance {id}: {e}");
+                    continue;
+                }
             }
 
             instance.config = config;

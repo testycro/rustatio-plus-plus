@@ -1,5 +1,7 @@
 use rustatio_core::validation;
-use rustatio_core::{FakerConfig, FakerStats, RatioFaker, RatioFakerHandle, TorrentInfo};
+use rustatio_core::{
+    FakerConfig, FakerState, FakerStats, RatioFaker, RatioFakerHandle, TorrentInfo,
+};
 use rustatio_watch::InstanceSource;
 use std::sync::Arc;
 use tauri::{AppHandle, State};
@@ -127,7 +129,7 @@ pub async fn start_faker(
         // reach this session
         let faker = Arc::new(RatioFakerHandle::new(faker));
         let mut fakers = state.fakers.write().await;
-        fakers.insert(
+        let replaced = fakers.insert(
             instance_id,
             FakerInstance {
                 faker: Arc::clone(&faker),
@@ -142,6 +144,13 @@ pub async fn start_faker(
             },
         );
         drop(fakers);
+
+        // Started again while it ran, or with another torrent: the tracker is told that the
+        // previous session, another peer for it, stops. Not waited for: a stop asked meanwhile
+        // must reach the new session. Nothing is sent for one not running.
+        if let Some(replaced) = replaced {
+            tokio::spawn(async move { replaced.faker.stop().await });
+        }
 
         // HTTP happens here — no HashMap lock held
         faker.start().await.map_err(|e| {
@@ -211,7 +220,11 @@ pub async fn stop_faker(
 }
 
 #[tauri::command]
-pub async fn update_faker(instance_id: u32, state: State<'_, AppState>) -> Result<(), String> {
+pub async fn update_faker(
+    instance_id: u32,
+    state: State<'_, AppState>,
+    app: AppHandle,
+) -> Result<(), String> {
     let label = instance_label(&state, instance_id, None);
     rustatio_core::logger::with_instance(&instance_id.to_string(), label, async {
         let faker = {
@@ -221,7 +234,12 @@ pub async fn update_faker(instance_id: u32, state: State<'_, AppState>) -> Resul
                 .ok_or_else(|| format!("Instance {instance_id} not found"))?;
             Arc::clone(&instance.faker)
         };
+        let running = faker.state() == FakerState::Running;
         faker.update().await.map_err(|e| format!("Failed to update faker: {e}"))?;
+        // The limit reached by this update: the scheduler only looks at the running ones
+        if running {
+            crate::scheduler::delete_if_over(&state, &app, instance_id, &faker).await;
+        }
         Ok(())
     })
     .await

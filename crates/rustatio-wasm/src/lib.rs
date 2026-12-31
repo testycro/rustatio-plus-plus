@@ -60,6 +60,16 @@ impl SharedFaker {
         ));
     }
 
+    /// Tells the tracker, in the background, that a session deleted or replaced has stopped.
+    fn leave(self: Rc<Self>, id: u32) {
+        wasm_bindgen_futures::spawn_local(rustatio_core::logger::with_instance_context(
+            id,
+            async move {
+                let _ = self.stop().await;
+            },
+        ));
+    }
+
     async fn start(&self) -> Result<(), FakerError> {
         let mut faker = self.faker.lock().await;
         let result = faker.start().await;
@@ -193,10 +203,11 @@ pub fn create_instance() -> u32 {
 
 #[wasm_bindgen]
 pub fn delete_instance(id: u32) -> Result<(), JsValue> {
-    INSTANCES.with(|instances| {
-        instances.borrow_mut().remove(&id);
-        Ok(())
-    })
+    let removed = INSTANCES.with(|instances| instances.borrow_mut().remove(&id));
+    if let Some(removed) = removed {
+        removed.faker.leave(id);
+    }
+    Ok(())
 }
 
 #[wasm_bindgen]
@@ -244,7 +255,7 @@ pub fn load_instance_torrent(id: u32, file_bytes: &[u8]) -> Result<JsValue, JsVa
     let faker = RatioFaker::new(Arc::clone(&torrent), config.clone(), None)
         .map_err(|e| JsValue::from_str(&e.to_string()))?;
 
-    INSTANCES.with(|instances| {
+    let replaced = INSTANCES.with(|instances| {
         instances.borrow_mut().insert(
             id,
             WasmFakerInstance {
@@ -258,8 +269,11 @@ pub fn load_instance_torrent(id: u32, file_bytes: &[u8]) -> Result<JsValue, JsVa
                 tags: Vec::new(),
                 created_at: now_millis(),
             },
-        );
+        )
     });
+    if let Some(replaced) = replaced {
+        replaced.faker.leave(id);
+    }
 
     rustatio_core::log_info!(
         "Torrent loaded for instance {}: {} ({} bytes)",
@@ -377,7 +391,7 @@ pub async fn start_faker(
 
         // Registered before the announce: a stop or delete received while it is pending must
         // reach this session (the stop waits for its turn)
-        INSTANCES.with(|instances| {
+        let replaced = INSTANCES.with(|instances| {
             instances.borrow_mut().insert(
                 id,
                 WasmFakerInstance {
@@ -391,8 +405,12 @@ pub async fn start_faker(
                     tags,
                     created_at,
                 },
-            );
+            )
         });
+        // Started again while it ran: the previous session, another peer for the tracker, stops
+        if let Some(replaced) = replaced {
+            replaced.faker.leave(id);
+        }
 
         faker.start().await.map_err(js_error)
     })
@@ -788,7 +806,8 @@ pub fn grid_delete(ids_json: JsValue) -> Result<JsValue, JsValue> {
     INSTANCES.with(|instances| {
         let mut instances_ref = instances.borrow_mut();
         for id in ids {
-            if instances_ref.remove(&id).is_some() {
+            if let Some(removed) = instances_ref.remove(&id) {
+                removed.faker.leave(id);
                 succeeded.push(id.to_string());
             } else {
                 failed.push(serde_json::json!({ "id": id.to_string(), "error": format!("Instance {} not found", id) }));
@@ -870,14 +889,12 @@ pub fn grid_tag(
         let mut instances_ref = instances.borrow_mut();
         for id in ids {
             if let Some(instance) = instances_ref.get_mut(&id) {
-                for tag in &remove {
-                    instance.tags.retain(|t| t != tag);
-                }
                 for tag in &add {
                     if !instance.tags.contains(tag) {
                         instance.tags.push(tag.clone());
                     }
                 }
+                instance.tags.retain(|t| !remove.contains(t));
                 updated += 1;
             }
         }

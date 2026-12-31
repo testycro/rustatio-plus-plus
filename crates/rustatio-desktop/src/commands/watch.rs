@@ -156,6 +156,7 @@ pub async fn set_watch_config(
             let mut watch_guard = state.watch.write().await;
             *watch_guard = Some(previous_watch);
         }
+        *state.watch_settings.write().await = Some(prior);
 
         return Err(format!("Failed to start watch service with new settings: {e}"));
     }

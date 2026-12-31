@@ -580,7 +580,8 @@ fn a_save_without_seeding_time_takes_the_run_time_of_a_complete_torrent() {
             "next_instance_id": 2,
             "version": version,
         });
-        let state = persistence::parse_state(&file.to_string()).unwrap_or_else(|e| panic!("{e}"));
+        let (state, _) =
+            persistence::parse_state(&file.to_string()).unwrap_or_else(|e| panic!("{e}"));
         state.instances[&1].config.initial_seeding_secs
     };
     assert_eq!(instance(1, 100.0, None), 7_200, "complete: all of its time");
@@ -682,4 +683,56 @@ async fn the_tracker_is_told_about_a_client_changed_while_running() {
     state.change_config(9, &other).await.unwrap();
     assert_eq!(wait_for_events(&events, 3).await, ["started qB", "stopped qB", "started TR"]);
     assert_eq!(faker.state(), rustatio_core::FakerState::Running);
+}
+
+#[tokio::test]
+async fn another_torrent_starts_without_the_totals_of_the_previous_one() {
+    use crate::commands::place_torrent;
+
+    let state = app_state();
+    let config = FakerConfig {
+        upload_rate: 77.0,
+        completion_percent: 100.0,
+        initial_uploaded: 400,
+        initial_seeding_secs: 60,
+        ..FakerConfig::default()
+    };
+    insert_instance(&state, 5, config).await;
+    if let Some(instance) = state.fakers.write().await.get_mut(&5) {
+        instance.cumulative_uploaded = 500;
+        instance.cumulative_downloaded = 300;
+    }
+
+    let other = TorrentInfo { info_hash: [9u8; 20], ..torrent() };
+    assert!(place_torrent(&state, 5, other).await.is_ok());
+
+    let fakers = state.fakers.read().await;
+    let instance = fakers.get(&5).unwrap_or_else(|| unreachable!());
+    assert_eq!((instance.cumulative_uploaded, instance.cumulative_downloaded), (0, 0));
+    assert_eq!(instance.config.upload_rate, 77.0, "the settings stay");
+    let stats = instance.faker.stats_snapshot();
+    assert_eq!((stats.uploaded, stats.downloaded, stats.seeding_time.as_secs()), (0, 0, 0));
+    assert_eq!(stats.torrent_completion, 0.0);
+}
+
+#[test]
+fn one_unreadable_instance_does_not_hide_the_others() {
+    let config = serde_json::to_value(FakerConfig::default()).unwrap_or_default();
+    let instance = |id: u32| {
+        serde_json::json!({
+            "id": id, "torrent": torrent().summary(), "config": config,
+            "cumulative_uploaded": 1, "cumulative_downloaded": 0, "state": "Stopped",
+            "created_at": 0, "updated_at": 0,
+        })
+    };
+    let mut bad = instance(2);
+    bad["config"]["port"] = serde_json::json!("not a port");
+    let file = serde_json::json!({
+        "instances": { "1": instance(1), "2": bad }, "next_instance_id": 3, "version": 1,
+    });
+    let (state, lost) =
+        persistence::parse_state(&file.to_string()).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(state.instances.keys().collect::<Vec<_>>(), [&1]);
+    assert_eq!(lost.len(), 1);
+    assert!(lost[0].starts_with("2: "), "{lost:?}");
 }

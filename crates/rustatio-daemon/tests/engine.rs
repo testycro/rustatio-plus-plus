@@ -441,6 +441,20 @@ async fn the_preview_uses_the_thresholds_of_the_daemon() {
     assert_eq!(rustatio_daemon::rule_check::thresholds(rules, &[])[0]["value"], Value::Null);
 }
 
+#[tokio::test]
+async fn the_preview_counts_two_torrents_of_the_same_name() {
+    let instances = vec![
+        instance("a", "Ubuntu", "Running", "http://x/1", 3.0),
+        instance("b", "Ubuntu", "Running", "http://x/1", 3.0),
+        instance("c", "Debian", "Running", "http://x/1", 1.0),
+    ];
+    let s = setup("stats.ratio >= 2 | delete | instance\n", json!([]));
+    let config = ConfigManager::new(&DaemonPaths::in_data_dir(s.dir.path()), &BTreeMap::new());
+    let seen = rustatio_daemon::preview::preview(instances, &config, &[], &json!({})).await;
+    let expected = json!({ "count": 2, "names": ["Ubuntu", "Ubuntu"] });
+    assert_eq!(seen["sure"]["delete"], expected);
+}
+
 /// A stopped torrent whose file is in the watch folder, and the rule that archives it.
 fn archiving(dry_run: bool) -> Setup {
     let s = setup_with(
@@ -487,6 +501,15 @@ async fn a_file_that_could_not_be_archived_is_kept() {
     s.engine.process_rules().await;
     assert!(writes(&s.fake).iter().any(|(_, e, _)| e == "watch/files"));
     assert!(!file_deleted(&s));
+    // The instance neither: without it, no rule would find the file again
+    assert!(!writes(&s.fake).iter().any(|(method, _, _)| method == "DELETE"));
+
+    // Tried again once the folder can be created
+    std::fs::remove_file(s.dir.path().join("archived")).unwrap();
+    s.engine.process_rules().await;
+    assert!(s.dir.path().join("archived").join("a.torrent").exists());
+    assert!(writes(&s.fake).iter().any(|(_, e, _)| e.starts_with("instances/a")));
+    assert!(file_deleted(&s));
 }
 
 #[tokio::test]
@@ -832,4 +855,42 @@ async fn a_rule_on_the_secs_of_an_eta_acts_only_on_the_torrents_that_have_one() 
     assert_eq!(calls.len(), 1, "{calls:?}");
     assert_eq!(calls[0].1, "grid/pause");
     assert_eq!(calls[0].2.as_ref().map(|body| body["ids"].clone()), Some(json!(["b"])));
+}
+
+#[tokio::test]
+async fn a_resume_that_failed_is_not_forgotten() {
+    use std::sync::atomic::Ordering;
+
+    let mut paused = instance("a", "Ubuntu", "Paused", "http://x/1", 1.0);
+    paused["tags"] = json!(["Err 5h"]);
+    let s = setup("", json!([paused]));
+    let saved = json!({ "a": {
+        "name": "Ubuntu", "counts": {}, "action": 1.0, "last_count_time": 1.0, "window": 0.0,
+        "active": { "action": "pause", "tags": ["Err 5h"], "duration": 10.0, "rule": 1 },
+    }});
+    let file = s.dir.path().join("check_logs.json");
+    std::fs::write(&file, saved.to_string()).unwrap();
+    let config = ConfigManager::new(&DaemonPaths::in_data_dir(s.dir.path()), &BTreeMap::new());
+    let backend: Arc<dyn Backend> = Arc::<Fake>::clone(&s.fake);
+    let engine = Engine::new(backend, Arc::new(config), Arc::new(DaemonLog::new(Level::Error)));
+    engine.process_rules().await;
+
+    s.fake.failing.store(true, Ordering::Relaxed);
+    engine.check_expirations().await;
+    assert!(writes(&s.fake).iter().any(|(_, e, _)| e == "grid/resume"));
+    let state = engine.watcher_snapshot();
+    assert_eq!(state["state"]["a"]["status"], "paused");
+    assert_eq!(state["state"]["a"]["action_tags"], json!(["Err 5h"]));
+    assert!(std::fs::read_to_string(file).unwrap().contains("Err 5h"));
+}
+
+#[tokio::test]
+async fn an_update_with_an_unknown_default_changes_nothing() {
+    // A typing error: `null` would remove the limit of the torrent
+    let s = setup(
+        "stats.ratio >= 2 | update | config.stop_at_ratio = default_config.stop_at_ratioo\n",
+        json!([instance("a", "A", "Running", "http://x/1", 3.0)]),
+    );
+    s.engine.process_rules().await;
+    assert_eq!(writes(&s.fake), Vec::<Call>::new());
 }

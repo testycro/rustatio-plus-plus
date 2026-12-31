@@ -108,7 +108,8 @@ fn the_default_file_matches_the_former_watcher() {
         vec![Revert {
             torrent: "T".into(),
             action: WatchAction::Pause,
-            tags: vec![err_tag(141.0)]
+            tags: vec![err_tag(141.0)],
+            rule: 1,
         }]
     );
 }
@@ -342,7 +343,8 @@ fn strikes_and_pauses_expire() {
         vec![Revert {
             torrent: "T".into(),
             action: WatchAction::Pause,
-            tags: vec![err_tag(1000.0)]
+            tags: vec![err_tag(1000.0)],
+            rule: 0,
         }]
     );
     assert!(state.tags.is_empty());
@@ -369,6 +371,7 @@ fn the_state_file_round_trips_without_the_announce() {
             announcing_time: 7.0,
             announces: [(1, 7.0)].into(),
             window: 60.0,
+            matches: [(1, (6.0, 60.0))].into(),
             active: Some(Active {
                 action: WatchAction::AddTags,
                 tags: vec!["X".into()],
@@ -388,6 +391,7 @@ fn the_state_file_round_trips_without_the_announce() {
     assert!((back.tags["T"].action - 5.0).abs() < f64::EPSILON);
     assert_eq!(back.tags["T"].active, state.tags["T"].active);
     assert!((back.tags["T"].window - 60.0).abs() < f64::EPSILON);
+    assert_eq!(back.tags["T"].matches, state.tags["T"].matches);
 }
 
 #[test]
@@ -416,4 +420,89 @@ fn the_snapshot_names_the_status() {
     assert_eq!(value["state"]["S"]["status"], "stopped");
     assert_eq!(value["state"]["S"]["time_left"], 100);
     assert_eq!(value["state"]["S"]["rule"], 1);
+}
+
+#[test]
+fn an_action_that_was_not_undone_is_undone_later() {
+    let known: HashSet<String> = ["T".to_string()].into();
+    for action in [WatchAction::Pause, WatchAction::Stop, WatchAction::AddTags] {
+        let mut state = WatcherState::default();
+        let revert = Revert { torrent: "T".into(), action, tags: vec!["Bad".into()], rule: 2 };
+        state.revert_failed(revert.clone(), "T", 100.0);
+        // A restart in between changes nothing
+        let mut state = WatcherState::from_json(&state.to_json());
+        assert_eq!(state.expire(&known, &PARAMS, 100.0 + REVERT_RETRY).revert, []);
+        assert_eq!(state.expire(&known, &PARAMS, 101.0 + REVERT_RETRY).revert, [revert]);
+        assert!(state.tags.is_empty());
+    }
+}
+
+#[test]
+fn strikes_and_tags_follow_their_rule() {
+    use crate::watch_rules::moved_rules;
+
+    let pause = "log.message ~ boom | pause | | strikes=3";
+    let tag = "log.message ~ boom | addtags | Bad | strikes=1";
+    let old = rules(&format!("{pause}\n{tag}"));
+    let mut state = WatcherState::default();
+    let line = event("ERROR", "[T] boom");
+    state.on_event(&line, &running, &old, &PARAMS, 1.0);
+    state.on_event(&line, &running, &old, &PARAMS, 2.0);
+
+    // Another order: still two strikes for the pause, the tags still belong to the other rule
+    let new = rules(&format!("{tag}\n{pause}"));
+    assert!(state.renumber(&moved_rules(&old, &new)));
+    assert_eq!(state.tags["T"].counts, [("R2: boom".to_string(), 2)].into());
+    assert_eq!(state.tags["T"].tagged[0].rule, 1);
+    let out = state.on_event(&line, &running, &new, &PARAMS, 3.0);
+    assert_eq!(out.tagging, []);
+    assert_eq!(out.trigger.map(|trigger| trigger.rule), Some(2));
+
+    // A rule edited in place keeps its strikes, those of a deleted one are forgotten
+    assert_eq!(moved_rules(&old, &rules(&format!("{pause} window=2h\n{tag}")))[&1], 1);
+    assert_eq!(moved_rules(&old, &rules(tag)), [(2, 1)].into());
+}
+
+#[test]
+fn the_window_of_a_rule_does_not_shorten_the_one_of_another() {
+    let rules = rules(
+        "log.message ~ unregistered | pause | | strikes=3 window=1d\n\
+         log.message ~ timeout | pause | | strikes=5 window=60",
+    );
+    let known: HashSet<String> = ["T".to_string()].into();
+    let mut state = WatcherState::default();
+    let slow = event("ERROR", "[T] unregistered torrent");
+    state.on_event(&slow, &running, &rules, &PARAMS, 100.0);
+    state.on_event(&slow, &running, &rules, &PARAMS, 200.0);
+    state.on_event(&event("ERROR", "[T] timeout"), &running, &rules, &PARAMS, 300.0);
+    let day = 24.0 * 3600.0;
+    assert_eq!(state.snapshot(&PARAMS, 300.0)["state"]["T"]["time_left"], json!(86_300));
+
+    // Only the strike of the short window is forgotten, also after a restart
+    let mut state = WatcherState::from_json(&state.to_json());
+    assert!(state.expire(&known, &PARAMS, 400.0).save);
+    assert_eq!(state.tags["T"].counts, [("R1: unregistered torrent".to_string(), 2)].into());
+    assert!(!state.expire(&known, &PARAMS, 200.0 + day).save);
+    assert!(state.on_event(&slow, &running, &rules, &PARAMS, 500.0).trigger.is_some());
+}
+
+#[test]
+fn a_keyword_in_the_name_of_the_torrent_does_not_count() {
+    let mut state = WatcherState::default();
+    let name = "[The Complete Series]";
+    for n in 0..3 {
+        let now = f64::from(n).mul_add(10.0, 100.0);
+        feed(&mut state, "INFO", &format!("{name} Announcing to tracker: https://a"), now);
+        let out = feed(&mut state, "WARN", &format!("{name} tracker error"), now + 1.0);
+        // An INFO line that is not a success keeps the strikes
+        feed(&mut state, "INFO", &format!("{name} Scraping tracker: https://a"), now + 2.0);
+        assert_eq!(out.trigger.is_some(), n == 2);
+    }
+    // A success still forgets them
+    let mut state = WatcherState::default();
+    feed(&mut state, "INFO", "[T] announcing", 1.0);
+    assert!(feed(&mut state, "WARN", "[T] boom", 2.0).save);
+    assert!(feed(&mut state, "INFO", "[T] Scrape complete", 3.0).save);
+    // A bracket never closed: the whole line is kept
+    assert_eq!(without_name("[a [b] Scrape complete", ""), "[a [b] Scrape complete");
 }

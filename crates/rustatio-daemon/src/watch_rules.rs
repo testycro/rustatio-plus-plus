@@ -25,6 +25,8 @@
 //!   option takes the built-in value below, which is what the former watcher did; nothing
 //!   comes from the settings of the daemon, which only turn the watcher on or off.
 
+use std::collections::BTreeMap;
+
 use crate::rules::{parse_condition, Expr, RuleProblem};
 
 /// Rules a new installation starts with: the behaviour of the former watcher.
@@ -275,6 +277,25 @@ pub fn parse_watch_rules(text: &str) -> (Vec<WatchRule>, Vec<RuleProblem>) {
         }
     }
     (rules, problems)
+}
+
+/// The new number of each rule of `old` that is still in `new`: found by its text first, else a
+/// rule edited in place keeps its number.
+pub fn moved_rules(old: &[WatchRule], new: &[WatchRule]) -> BTreeMap<usize, usize> {
+    let mut free: Vec<&WatchRule> = new.iter().collect();
+    let mut moved = BTreeMap::new();
+    for rule in old {
+        if let Some(found) = free.iter().position(|other| other.raw == rule.raw) {
+            moved.insert(rule.number, free.remove(found).number);
+        }
+    }
+    for rule in old {
+        let edited = free.iter().any(|other| other.number == rule.number);
+        if edited && !moved.contains_key(&rule.number) {
+            moved.insert(rule.number, rule.number);
+        }
+    }
+    moved
 }
 
 #[cfg(test)]

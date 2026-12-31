@@ -271,6 +271,18 @@ mod native {
         builder(settings)?.build().map_err(|e| format!("Failed to build HTTP client: {e}"))
     }
 
+    /// A client whose requests all fail, for a saved proxy that cannot be used: the trackers must
+    /// not see the address the proxy was hiding.
+    pub fn blocked_client() -> Result<reqwest::Client, String> {
+        // Nothing can listen on port 0
+        let settings = ProxySettings {
+            enabled: true,
+            url: "socks5h://127.0.0.1:0".to_string(),
+            ..ProxySettings::default()
+        };
+        build_client(Some(&settings))
+    }
+
     /// Fetch the public egress IP, optionally through the configured proxy.
     pub async fn fetch_public_ip(settings: Option<&ProxySettings>) -> Result<String, String> {
         let client = builder(settings)?
@@ -330,7 +342,7 @@ mod native {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use native::{build_client, builder, fetch_public_ip, fetch_public_ip_info};
+pub use native::{blocked_client, build_client, builder, fetch_public_ip, fetch_public_ip_info};
 
 #[cfg(test)]
 mod tests {

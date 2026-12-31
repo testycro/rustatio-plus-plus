@@ -158,6 +158,7 @@
 
   // Track previous client to detect changes
   let previousClient = null;
+  let previousPort = null;
   let previousClientInstanceId = null;
 
   // Global error handler
@@ -324,7 +325,9 @@
         clientDefaultPorts[inst.selectedClient] &&
         sameId(previousClientInstanceId, inst.id) &&
         previousClient !== null &&
-        previousClient !== inst.selectedClient
+        previousClient !== inst.selectedClient &&
+        // A port chosen together with the client (edit dialog) stays
+        previousPort === inst.port
       ) {
         instanceActions.updateInstance(inst.id, {
           port: clientDefaultPorts[inst.selectedClient],
@@ -333,6 +336,7 @@
 
       // Track current client for next comparison
       previousClient = inst.selectedClient;
+      previousPort = get(activeInstance)?.port ?? inst.port;
       previousClientInstanceId = inst.id;
     });
 
@@ -356,18 +360,16 @@
       }
 
       if (mode === 'watch' || mode === 'daemon' || mode === 'stats') {
+        // Nothing else updates and announces the torrents of the browser-only build, such as the
+        // ones started from the grid
+        if (getRunMode() === 'wasm') startMissingPolling();
         stopLiveStats();
         return;
       }
 
       // Leaving grid mode: reconcile instances and restart polling
       instanceActions.reconcileWithBackend().then(() => {
-        const currentInstances = get(instances);
-        for (const inst of currentInstances) {
-          if (inst.isRunning && !inst.updateInterval) {
-            startPollingForInstance(inst.id, inst.updateIntervalSeconds ?? 5);
-          }
-        }
+        startMissingPolling();
         // Start live stats for the active instance
         const currentActiveId = get(activeInstanceId);
         if (currentActiveId) {
@@ -430,14 +432,7 @@
     // Changes made while the connection to the remote server was lost were never pushed
     let wasConnected = true;
     unsubRemoteConnected = remoteConnected.subscribe(connected => {
-      if (connected && !wasConnected) {
-        instanceActions.reconcileWithBackend({ pruneMissingLoaded: true });
-        api
-          .listInstances()
-          .then(applyRemoteConfigs)
-          .catch(error => console.warn('Failed to refresh instance settings:', error));
-        if (get(viewMode) === 'grid') gridActions.fetchSummaries();
-      }
+      if (connected && !wasConnected) resyncAfterReconnect();
       wasConnected = connected;
     });
 
@@ -555,6 +550,9 @@
           if (runMode !== 'server') return;
 
           createdInstances.add(event.id);
+        } else if (event.type === 'reconnected') {
+          // The connection to a remote server is followed by `remoteConnected`
+          if (!getRemoteServer()) resyncAfterReconnect();
         } else if (event.type === 'updated') {
           // Settings changed by another client of the server
           applyRemoteConfigs(event.instances);
@@ -584,6 +582,24 @@
     isInitialized = true;
   }
 
+  function startMissingPolling() {
+    for (const inst of get(instances)) {
+      if (inst.isRunning && !inst.updateInterval) {
+        startPollingForInstance(inst.id, inst.updateIntervalSeconds ?? 5);
+      }
+    }
+  }
+
+  // Created, deleted or changed while the connection was lost: no event told it
+  function resyncAfterReconnect() {
+    instanceActions.reconcileWithBackend({ pruneMissingLoaded: true });
+    api
+      .listInstances()
+      .then(applyRemoteConfigs)
+      .catch(error => console.warn('Failed to refresh instance settings:', error));
+    if (get(viewMode) === 'grid') gridActions.fetchSummaries();
+  }
+
   // Created instances are fetched together: a bulk import sends one event per torrent, and each
   // fetch returns the whole list
   const createdInstances = createBatcher(async ids => {
@@ -601,7 +617,7 @@
           (newInstance.stats.state === 'Running' || newInstance.stats.state === 'Starting')
         ) {
           // Start polling for the new running instance
-          startPollingForInstance(id, newInstance.config.update_interval || 5);
+          startPollingForInstance(id, newInstance.config.update_interval_seconds || 5);
         }
       }
     } catch (error) {
@@ -777,6 +793,7 @@
     instanceActions.applyConfigs(updates.filter(({ id }) => !configSyncTimeouts.has(String(id))));
     const active = get(activeInstance);
     previousClient = active?.selectedClient ?? null;
+    previousPort = active?.port ?? null;
     previousClientInstanceId = active?.id ?? null;
   }
 
@@ -800,7 +817,6 @@
         // Build FakerConfig from instance state
         const config = buildFakerConfig(instance, clientVersions, {
           isServerMode,
-          useCalculatedInitialDownloaded: true,
         });
 
         await api.updateInstanceConfig(instanceId, config);

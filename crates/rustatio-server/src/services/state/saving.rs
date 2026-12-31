@@ -45,7 +45,16 @@ impl AppState {
                     tracing::info!("Restored proxy settings from saved state");
                 }
                 Err(err) => {
-                    tracing::warn!("Ignoring invalid saved proxy settings: {err}");
+                    // Kept and shown as they are, to be corrected: the traffic that must go
+                    // through the proxy never leaves without it
+                    tracing::error!(
+                        "The saved proxy cannot be used, no tracker is contacted until its \
+                         settings are corrected or it is turned off: {err}"
+                    );
+                    rustatio_core::proxy::set_in_use(&settings);
+                    *self.http_client.write().await = rustatio_core::proxy::blocked_client()
+                        .expect("a client with a constant proxy");
+                    *self.proxy_settings.write().await = Some(settings);
                 }
             }
         }

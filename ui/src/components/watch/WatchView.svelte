@@ -317,7 +317,16 @@
     }
 
     const watchInstances = (summaries || []).filter(s => s.source === 'watch_folder');
-    const targets = watchInstances.map(s => String(s.id)).filter(id => id.length > 0);
+    // Paused on purpose, or already running: left as they are
+    const targets = watchInstances
+      .filter(
+        s =>
+          !['running', 'starting', 'stopping', 'paused'].includes(
+            String(s.state || '').toLowerCase()
+          )
+      )
+      .map(s => String(s.id))
+      .filter(id => id.length > 0);
 
     if (next) {
       if (targets.length > 0) {

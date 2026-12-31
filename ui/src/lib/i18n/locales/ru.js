@@ -324,6 +324,7 @@ export default {
   'Mixed current values across selection': 'В выборке разные текущие значения',
   'Same current value across selection': 'Одно и то же текущее значение во всей выборке',
   'Will apply': 'Будет применено',
+  'Will apply (only the settings of the preset)': 'Будет применено (только настройки пресета)',
   Skipped: 'Пропущено',
   'VPN sync is disabled on the server.': 'Синхронизация VPN отключена на сервере.',
   'Gluetun status is unavailable.': 'Статус Gluetun недоступен.',

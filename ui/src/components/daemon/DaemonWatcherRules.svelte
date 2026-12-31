@@ -95,6 +95,11 @@
 
   function setMode(next) {
     if (next === mode) return;
+    // The text of the graph leaves out the rules with a problem: they would be lost
+    if (mode === 'graph' && graphDirty && graphIssues.length) {
+      notify(t('wf_issues', { n: graphIssues.length }), 'error');
+      return;
+    }
     const text = currentText();
     rawText = text;
     if (next === 'list') resetList(text);

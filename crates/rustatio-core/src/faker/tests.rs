@@ -2201,3 +2201,57 @@ fn another_client_does_not_keep_the_version_of_the_previous_one() {
     let both = serde_json::json!({ "client_type": "transmission", "client_version": "4.1.0" });
     assert_eq!(version(both), Some("4.1.0".to_string()));
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+fn faker_with(config: FakerConfig) -> RatioFaker {
+    let torrent = TorrentInfo {
+        info_hash: [21u8; 20],
+        announce: "https://tracker.test/announce".to_string(),
+        announce_list: None,
+        name: "sample".to_string(),
+        total_size: 1024,
+        piece_length: 256,
+        num_pieces: 4,
+        creation_date: None,
+        comment: None,
+        created_by: None,
+        is_single_file: true,
+        private: None,
+        file_count: 1,
+        files: Vec::new(),
+    };
+    let Ok(faker) = RatioFaker::new(Arc::new(torrent), config, None) else {
+        unreachable!("valid faker")
+    };
+    faker
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn the_emulated_client_chooses_how_many_peers_are_asked() {
+    let asked = |config| faker_with(config).build_announce_request(TrackerEvent::Started).numwant;
+    let client = |id: &str| FakerConfig {
+        client_type: ClientType::from_id(id).unwrap_or_default(),
+        ..FakerConfig::default()
+    };
+    assert_eq!(asked(client("qbittorrent")), Some(200));
+    assert_eq!(asked(client("transmission")), Some(80));
+    // A number chosen is kept
+    assert_eq!(asked(FakerConfig { num_want: 12, ..client("qbittorrent") }), Some(12));
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn a_scrape_does_not_cancel_the_recovery_of_a_stopped_faker() {
+    let mut faker = faker_with(FakerConfig {
+        tracker_error_action: TrackerErrorAction::Stop,
+        ..FakerConfig::default()
+    });
+    faker.mark_tracker_invalid("Tracker unavailable");
+    let scrape =
+        crate::protocol::ScrapeResponse { complete: 3, incomplete: 2, downloaded: 0, name: None };
+    faker.apply_scrape_result(&Ok(scrape), Instant::now());
+    assert_eq!(faker.stats.seeders, 3);
+    assert!(faker.can_retry_tracker());
+    assert!(faker.stats.tracker_retry_at_ms.is_some());
+}

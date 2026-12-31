@@ -236,3 +236,41 @@ test('buildBulkUpdateEntries sends the client only when its section is applied',
   });
   assert.deepEqual(config(false), { upload_rate: 1 });
 });
+
+test('a preset leaves the settings it does not hold as they are on each instance', () => {
+  const first = makeInstance({
+    id: 'a',
+    initialUploaded: 500,
+    downloadRate: 10,
+    postStopAction: 'delete_instance',
+  });
+  const second = makeInstance({
+    id: 'b',
+    initialUploaded: 0,
+    downloadRate: 20,
+    postStopAction: 'idle',
+    effectiveStopAtRatio: 1.9,
+  });
+  const { sections } = applyPresetToBulkState(createBulkEditState([first, second]), {
+    id: 'balanced',
+    settings: { uploadRate: 500, completionPercent: 80, stopAtUploadedEnabled: true },
+  });
+
+  const merged = mergeBulkSectionsIntoInstance(second, sections);
+  assert.equal(merged.uploadRate, 500);
+  assert.equal(merged.completionPercent, 80);
+  assert.equal(merged.stopAtUploadedEnabled, true);
+  assert.equal(merged.downloadRate, 20);
+  assert.equal(merged.initialUploaded, 0);
+  assert.equal(merged.postStopAction, 'idle');
+  assert.equal(merged.effectiveStopAtRatio, 1.9);
+});
+
+test('a section ticked by hand stays applied as a whole after a preset', () => {
+  const state = createBulkEditState([makeInstance({ downloadRate: 10 })]);
+  state.sections.rates.apply = true;
+  const { sections } = applyPresetToBulkState(state, { id: 'p', settings: { uploadRate: 5 } });
+  const merged = mergeBulkSectionsIntoInstance(makeInstance({ downloadRate: 20 }), sections);
+  assert.equal(merged.uploadRate, 5);
+  assert.equal(merged.downloadRate, 10);
+});

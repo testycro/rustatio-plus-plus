@@ -351,8 +351,15 @@ impl RatioFakerHandle {
         announce_due: bool,
         epoch: u64,
     ) {
-        if outcome.completed {
-            let plan = self.inner.lock().await.build_announce_plan(TrackerEvent::Completed);
+        let completed = if outcome.completed {
+            let mut guard = self.inner.lock().await;
+            // Stopped since: the tracker already knows that this session left
+            (!matches!(guard.stats.state, FakerState::Stopping | FakerState::Stopped))
+                .then(|| guard.build_announce_plan(TrackerEvent::Completed))
+        } else {
+            None
+        };
+        if let Some(plan) = completed {
             let result = plan.execute().await;
             let mut guard = self.inner.lock().await;
             guard.apply_completed_announce_result(result);

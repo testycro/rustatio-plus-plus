@@ -109,3 +109,51 @@ fn the_info_hash_is_hex() {
 fn file_names_are_quoted() {
     assert_eq!(quote("a b/ç.torrent"), "a%20b/%C3%A7.torrent");
 }
+
+/// An app whose log stream ends after a time.
+struct CutStream {
+    lasts: Duration,
+    opened: Mutex<Vec<tokio::time::Instant>>,
+}
+
+#[async_trait::async_trait]
+impl Backend for CutStream {
+    async fn health(&self) -> bool {
+        true
+    }
+
+    async fn request(&self, _: Method, _: &str, _: Option<Value>) -> Option<Value> {
+        None
+    }
+
+    async fn logs(&self) -> Result<crate::backend::LogLines, String> {
+        lock(&self.opened).push(tokio::time::Instant::now());
+        let lasts = self.lasts;
+        let end = futures_util::stream::once(async move {
+            tokio::time::sleep(lasts).await;
+            Err("cut".to_string())
+        });
+        Ok(end.boxed())
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_log_stream_that_was_cut_is_opened_again_at_once() {
+    // Not when it is cut again and again: the app would be called without a pause
+    for (lasts, delay) in [(30, 0), (0, 5)] {
+        let lasts = Duration::from_secs(lasts);
+        let app = Arc::new(CutStream { lasts, opened: Mutex::new(Vec::new()) });
+        let dir = tempfile::tempdir().unwrap();
+        let paths = crate::config::DaemonPaths::in_data_dir(dir.path());
+        let config = Arc::new(ConfigManager::new(&paths, &std::collections::BTreeMap::new()));
+        let backend: Arc<dyn Backend> = Arc::<CutStream>::clone(&app);
+        let engine = Engine::new(backend, config, Arc::new(DaemonLog::new(Level::Off)));
+        engine.start_watcher();
+        tokio::time::sleep(lasts * 2 + Duration::from_secs(delay + 1)).await;
+        engine.stop_watcher().await;
+
+        let opened = lock(&app.opened);
+        let wait = opened[1].duration_since(opened[0]).checked_sub(lasts).unwrap();
+        assert_eq!(wait.as_secs(), delay);
+    }
+}

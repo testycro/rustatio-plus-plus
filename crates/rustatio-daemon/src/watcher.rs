@@ -14,6 +14,9 @@ use serde_json::{json, Value};
 use crate::rules::{EvalContext, RandomCache};
 use crate::watch_rules::{WatchAction, WatchRule, DEFAULT_DURATION, DEFAULT_WINDOW};
 
+/// Seconds before an action that could not be undone is undone again.
+pub const REVERT_RETRY: f64 = 60.0;
+
 /// A line of the log stream of the app.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct LogEvent {
@@ -75,6 +78,9 @@ pub struct TagState {
     pub announces: BTreeMap<usize, f64>,
     /// Strike window of the rule that matched last (seconds), 0 = the built-in value.
     pub window: f64,
+    /// Last match of each rule (by number) and its own strike window. A rule that is not there
+    /// (state of an earlier version) uses `last_count_time` and `window`.
+    pub matches: BTreeMap<usize, (f64, f64)>,
     /// What was done. `None` with `action > 0` comes from an earlier version: a pause with an
     /// `Err` tag.
     pub active: Option<Active>,
@@ -95,6 +101,15 @@ impl TagState {
         self.counts.clear();
         self.last_count_time = 0.0;
         self.window = 0.0;
+        self.matches.clear();
+    }
+
+    /// When the strikes of a counter are forgotten.
+    fn strikes_end(&self, counter: &str) -> f64 {
+        let (time, window) = split_counter(counter)
+            .and_then(|(rule, _)| self.matches.get(&rule).copied())
+            .unwrap_or_else(|| (self.last_count_time, self.window()));
+        time + window
     }
 
     fn window(&self) -> f64 {
@@ -144,6 +159,8 @@ pub struct Revert {
     pub torrent: String,
     pub action: WatchAction,
     pub tags: Vec<String>,
+    /// Number of the rule, 0 when it is not known.
+    pub rule: usize,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -179,6 +196,16 @@ pub fn extract_bracket(message: &str) -> Option<(String, String)> {
     }
     // Never closed: everything is the tag
     Some((message[start..].to_string(), String::new()))
+}
+
+/// The line without the name of the torrent: the keywords of a rule are not looked for in it.
+fn without_name(message: &str, rest: &str) -> String {
+    // A bracket never closed: where the name ends is not known
+    if rest.is_empty() && !message.trim_end().ends_with(']') {
+        return message.to_string();
+    }
+    let start = message.find('[').unwrap_or(0);
+    format!("{}{rest}", &message[..start])
 }
 
 /// `1h05`, `3h`, `42min`.
@@ -228,6 +255,12 @@ fn normalize_error(rest: &str) -> String {
     }
     out.push_str(remaining);
     out
+}
+
+/// `R<rule>: <error>` → the number of the rule and the error.
+fn split_counter(counter: &str) -> Option<(usize, &str)> {
+    let (rule, error) = counter.strip_prefix('R')?.split_once(": ")?;
+    Some((rule.parse().ok()?, error))
 }
 
 /// What the rules read: the torrent (when known) and the line under `log`.
@@ -298,7 +331,7 @@ impl WatcherState {
 
         let state = self.tags.entry(key.clone()).or_default();
         state.name.clone_from(&tag);
-        let lower = event.message.to_lowercase();
+        let lower = without_name(&event.message, &rest).to_lowercase();
         let is_info = event.level.to_lowercase().contains("info");
 
         let mut ctx_data = context(torrent, event, &tag, &rest, false);
@@ -343,6 +376,7 @@ impl WatcherState {
             };
             state.last_count_time = now;
             state.window = rule.window;
+            state.matches.insert(rule.number, (now, rule.window));
             outcome.save = true;
             // An error ends the announce it belongs to
             Self::end_announce(state, rule.number);
@@ -435,14 +469,25 @@ impl WatcherState {
                 state.announces.clear();
             }
 
-            if state.action == 0.0
-                && state.last_count_time > 0.0
-                && now - state.last_count_time > state.window()
-            {
-                state.counts.clear();
-                state.last_count_time = 0.0;
-                state.window = 0.0;
-                outcome.save = true;
+            if state.action == 0.0 && state.last_count_time > 0.0 {
+                // Each rule has its own window
+                let over: Vec<String> = state
+                    .counts
+                    .keys()
+                    .filter(|counter| now > state.strikes_end(counter))
+                    .cloned()
+                    .collect();
+                for counter in &over {
+                    state.counts.remove(counter);
+                }
+                let last_over = now - state.last_count_time > state.window();
+                if state.counts.is_empty() && (last_over || !over.is_empty()) {
+                    state.last_count_time = 0.0;
+                    state.window = 0.0;
+                    state.matches.clear();
+                    outcome.save = true;
+                }
+                outcome.save |= !over.is_empty();
             }
 
             let before = state.tagged.len();
@@ -453,6 +498,7 @@ impl WatcherState {
                         torrent: tag.clone(),
                         action: WatchAction::AddTags,
                         tags: tagged.tags.clone(),
+                        rule: tagged.rule,
                     });
                 }
                 !over
@@ -466,11 +512,13 @@ impl WatcherState {
                         torrent: tag.clone(),
                         action: WatchAction::Pause,
                         tags: vec![err_tag(state.action)],
+                        rule: 0,
                     },
                     |active| Revert {
                         torrent: tag.clone(),
                         action: active.action,
                         tags: active.tags.clone(),
+                        rule: active.rule,
                     },
                 );
                 outcome.revert.push(revert);
@@ -513,6 +561,56 @@ impl WatcherState {
         state.counts.insert(trigger.counter.clone(), trigger.strikes);
         state.last_count_time = now;
         state.window = trigger.window;
+        state.matches.insert(trigger.rule, (now, trigger.window));
+    }
+
+    /// An action could not be undone (the app did not answer): it goes on for [`REVERT_RETRY`],
+    /// then [`Self::expire`] asks for it again.
+    pub fn revert_failed(&mut self, revert: Revert, name: &str, now: f64) {
+        let Revert { torrent, action, tags, rule } = revert;
+        let state = self.tags.entry(torrent).or_default();
+        state.name = name.to_string();
+        if action == WatchAction::AddTags {
+            state.tagged.push(Tagged { rule, time: now, tags, duration: REVERT_RETRY });
+        } else if state.action == 0.0 {
+            state.action = now;
+            state.active = Some(Active { action, tags, duration: REVERT_RETRY, rule });
+        }
+    }
+
+    /// The rules changed place: what is kept under the number of a rule follows it. `moved` gives
+    /// the new number of each rule that still exists; the strikes of the others are forgotten,
+    /// what they did is still undone in time. `true` when something changed.
+    pub fn renumber(&mut self, moved: &BTreeMap<usize, usize>) -> bool {
+        let mut changed = false;
+        for state in self.tags.values_mut() {
+            let before = state.clone();
+            let counts = std::mem::take(&mut state.counts);
+            state.counts = counts
+                .into_iter()
+                .filter_map(|(counter, count)| {
+                    // Not one of ours (an earlier version): kept as it is
+                    let Some((rule, error)) = split_counter(&counter) else {
+                        return Some((counter, count));
+                    };
+                    Some((format!("R{}: {error}", moved.get(&rule)?), count))
+                })
+                .collect();
+            state.matches = std::mem::take(&mut state.matches)
+                .into_iter()
+                .filter_map(|(rule, last)| Some((*moved.get(&rule)?, last)))
+                .collect();
+            state.announces = std::mem::take(&mut state.announces)
+                .into_iter()
+                .filter_map(|(rule, start)| Some((*moved.get(&rule)?, start)))
+                .collect();
+            let rules = state.tagged.iter_mut().map(|tagged| &mut tagged.rule);
+            for rule in rules.chain(state.active.as_mut().map(|active| &mut active.rule)) {
+                *rule = moved.get(rule).copied().unwrap_or(0);
+            }
+            changed |= *state != before;
+        }
+        changed
     }
 
     /// Files under its id what was kept under the name of a torrent (state of an earlier version).
@@ -549,7 +647,9 @@ impl WatcherState {
             } else if state.announcing_time > 0.0 {
                 ("announce", left(state.announcing_time + params.announce_timeout))
             } else if state.last_count_time > 0.0 {
-                ("observing", left(state.last_count_time + state.window()))
+                let last = state.last_count_time + state.window();
+                let ends = state.counts.keys().map(|counter| state.strikes_end(counter));
+                ("observing", left(ends.reduce(f64::max).unwrap_or(last)))
             } else {
                 ("observing", 0)
             };
@@ -586,6 +686,9 @@ impl WatcherState {
                     "last_count_time": state.last_count_time,
                     "window": state.window,
                 });
+                if !state.matches.is_empty() {
+                    data["matches"] = json!(state.matches);
+                }
                 if !state.tagged.is_empty() {
                     data["tagged"] = json!(state
                         .tagged
@@ -657,6 +760,10 @@ impl WatcherState {
                     announcing_time: 0.0,
                     announces: BTreeMap::new(),
                     window: number("window"),
+                    matches: data
+                        .get("matches")
+                        .and_then(|matches| BTreeMap::deserialize(matches).ok())
+                        .unwrap_or_default(),
                     active,
                     tagged,
                 },

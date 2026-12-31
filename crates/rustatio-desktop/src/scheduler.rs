@@ -223,6 +223,15 @@ async fn delete(state: &AppState, id: u32) -> bool {
     true
 }
 
+/// After a manual update: deletes the instance that has just reached its limit, when that is what
+/// must be done then.
+pub async fn delete_if_over(state: &AppState, app: &AppHandle, id: u32, faker: &RatioFakerHandle) {
+    let stats = faker.stats_snapshot();
+    if stats.state == FakerState::Stopped && should_delete(&stats) && delete(state, id).await {
+        publish(state, app, true, &[], &[id]).await;
+    }
+}
+
 async fn archive_files(state: &AppState, hash: &[u8; 20], dir: &str) -> Result<(), String> {
     let guard = state.watch.read().await;
     let Some(watch) = guard.as_ref() else {

@@ -5,8 +5,8 @@ use rustatio_core::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 #[cfg(test)]
 use std::sync::{Mutex, OnceLock};
 
@@ -208,7 +208,9 @@ pub fn set_test_state_file_path(path: Option<PathBuf>) {
 
 /// Reads a state file. The seeding time of older saves is missing or started from 0: it is
 /// repaired by [`rustatio_core::saved_seeding_secs`] before the instances are read.
-pub fn parse_state(contents: &str) -> serde_json::Result<PersistedState> {
+///
+/// The instances that cannot be read are left out; the second value says which ones, and why.
+pub fn parse_state(contents: &str) -> serde_json::Result<(PersistedState, Vec<String>)> {
     let mut value: serde_json::Value = serde_json::from_str(contents)?;
     let version = value
         .get("version")
@@ -228,7 +230,28 @@ pub fn parse_state(contents: &str) -> serde_json::Result<PersistedState> {
             );
         }
     }
-    serde_json::from_value(value)
+    // One unreadable instance must not hide all the others
+    let mut lost = Vec::new();
+    let state = match PersistedState::deserialize(&value) {
+        Ok(state) => state,
+        Err(error) => {
+            let Some(instances) = value.get_mut("instances").and_then(|i| i.as_object_mut()) else {
+                return Err(error);
+            };
+            instances.retain(|id, instance| {
+                let readable = PersistedInstance::deserialize(&*instance);
+                if let Err(e) = &readable {
+                    lost.push(format!("{id}: {e}"));
+                }
+                readable.is_ok()
+            });
+            if lost.is_empty() {
+                return Err(error);
+            }
+            PersistedState::deserialize(&value)?
+        }
+    };
+    Ok((state, lost))
 }
 
 pub fn load_state() -> PersistedState {
@@ -239,34 +262,67 @@ pub fn load_state() -> PersistedState {
         return PersistedState::new();
     }
 
-    match std::fs::read_to_string(&path) {
-        Ok(contents) => match parse_state(&contents) {
-            Ok(state) => {
-                let state: PersistedState = state;
-                log::info!(
-                    "Loaded saved state from {} ({} instances)",
-                    path.display(),
-                    state.instances.len()
+    let parsed = std::fs::read_to_string(&path)
+        .map_err(|e| format!("Failed to read state file: {e}"))
+        .and_then(|contents| {
+            parse_state(&contents).map_err(|e| format!("Failed to parse state file: {e}"))
+        });
+    match parsed {
+        Ok((state, lost)) => {
+            if !lost.is_empty() {
+                let backup = backup_path(&path);
+                let kept = std::fs::copy(&path, &backup);
+                log::error!(
+                    "{} instance(s) of the state file cannot be read and are left out ({}). {}",
+                    lost.len(),
+                    lost.join("; "),
+                    kept.map_or_else(
+                        |e| format!("The file could not be copied to {}: {e}", backup.display()),
+                        |_| format!("The file as it was is kept in {}", backup.display()),
+                    )
                 );
-                state
             }
-            Err(e) => {
-                log::error!("Failed to parse state file: {e}");
-                let backup = path.with_extension("json.corrupted");
-                let _ = std::fs::rename(&path, &backup);
-                log::warn!("Backed up corrupted state to {}", backup.display());
-                PersistedState::new()
-            }
-        },
+            log::info!(
+                "Loaded saved state from {} ({} instances)",
+                path.display(),
+                state.instances.len()
+            );
+            state
+        }
         Err(e) => {
-            log::error!("Failed to read state file: {e}");
+            log::error!("{e}");
+            let backup = backup_path(&path);
+            match std::fs::rename(&path, &backup) {
+                Ok(()) => log::warn!("Backed up corrupted state to {}", backup.display()),
+                Err(e) => {
+                    READ_ONLY.store(true, Ordering::Relaxed);
+                    log::error!(
+                        "Failed to back up corrupted state to {}: {e}. Nothing will be saved \
+                         until the state file is repaired or removed and the app restarted.",
+                        backup.display()
+                    );
+                }
+            }
             PersistedState::new()
         }
     }
 }
 
+/// Set when the state file could neither be read nor set aside: a save would replace the only
+/// copy of the instances.
+static READ_ONLY: AtomicBool = AtomicBool::new(false);
+
+/// Where an unusable state file is kept, one name each time: a second one never replaces the first.
+fn backup_path(path: &Path) -> PathBuf {
+    path.with_extension(format!("json.corrupted.{}", crate::state::now_secs()))
+}
+
 pub fn save_state(state: &PersistedState) -> Result<(), String> {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    if READ_ONLY.load(Ordering::Relaxed) {
+        return Err("the state file could not be read nor set aside".to_string());
+    }
 
     let path = state_file_path();
 

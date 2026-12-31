@@ -2,6 +2,7 @@ import { writable, derived, get } from 'svelte/store';
 import { api, getRunMode } from '$lib/api';
 import { normalizeViewMode } from '$lib/core/viewMode.js';
 import { instanceActions } from '$lib/core/instanceStore.js';
+import { keepExisting } from '$lib/grid/selection.js';
 import { recordActionErrors } from '$lib/grid/actionErrors.js';
 import {
   applyAllGridFilters,
@@ -112,6 +113,14 @@ export const filteredGridInstances = derived(
     return result;
   }
 );
+
+// Instances deleted elsewhere (daemon, stop condition, sidebar, another browser) leave the
+// selection: they were still counted, and made the actions on it fail.
+function pruneSelection(summaries) {
+  const selected = get(selectedIds);
+  const kept = keepExisting(selected, summaries);
+  if (kept !== selected) selectedIds.set(kept);
+}
 
 // Polling interval reference
 let pollInterval = null;
@@ -243,22 +252,48 @@ async function syncImportedInstances(imported, importConfig = {}) {
   }
 }
 
+/** Starts imported torrents one after the other, `delay` seconds apart, in the background. */
+async function startSpaced(imported, delay) {
+  for (const [index, { id }] of imported.entries()) {
+    if (index > 0) await new Promise(resolve => setTimeout(resolve, delay * 1000));
+    try {
+      await runAction('start', [id]);
+    } catch (error) {
+      // Deleted while waiting for its turn, or refused: shown in the grid
+      console.warn(`Failed to start imported instance ${id}:`, error);
+    }
+  }
+}
+
+// Browser-only build: instances whose update still waits for their tracker
+const updating = new Set();
+
 export const gridActions = {
   fetchSummaries: async () => {
     if (isFetching) return;
     isFetching = true;
     try {
       // Desktop and server advance fakers in backend schedulers. WASM has no
-      // scheduler, so its grid still advances running fakers before reading.
+      // scheduler, so its grid still advances running fakers before reading: also the idle
+      // ones, that only leave this state when they are updated, and with their announces when
+      // due, since a torrent started from the grid has no other timer.
       if (getRunMode() === 'wasm') {
-        const running = get(gridInstances).filter(i => i.state === 'running');
-        await Promise.allSettled(running.map(i => api.updateStatsOnly(i.id)));
+        const running = get(gridInstances).filter(i => ['running', 'idle'].includes(i.state));
+        // Not waited for: a tracker that does not answer must not freeze the whole grid
+        for (const { id } of running) {
+          if (updating.has(id)) continue;
+          updating.add(id);
+          Promise.resolve(api.updateFaker(id))
+            .catch(error => console.warn(`Failed to update instance ${id}:`, error))
+            .finally(() => updating.delete(id));
+        }
       }
       const summaries = await api.listSummaries();
       if (!summaries) return;
 
       // Reconcile pending optimistic states with backend reality
       gridInstances.set(summaries.map(reconcileSummary));
+      pruneSelection(summaries);
     } catch (error) {
       console.error('Failed to fetch summaries:', error);
     } finally {
@@ -362,9 +397,13 @@ export const gridActions = {
   },
 
   import: async (files, config = {}) => {
+    // The browser-only build starts nothing by itself later: the starts are spaced from here
+    const delay = getRunMode() === 'wasm' && config.autoStart ? config.staggerStartSecs || 0 : 0;
+    if (delay > 0) config = { ...config, autoStart: false };
     const result = await api.gridImport(files, config);
     if (result?.imported?.length > 0) {
       await syncImportedInstances(result.imported, config);
+      if (delay > 0) startSpaced(result.imported, delay);
     }
     await gridActions.fetchSummaries();
     return result;

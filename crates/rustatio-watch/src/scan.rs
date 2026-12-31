@@ -6,7 +6,7 @@ pub fn is_torrent_file(path: &Path) -> bool {
 }
 
 pub fn has_torrent_extension(path: &Path) -> bool {
-    path.extension().is_some_and(|ext| ext == "torrent")
+    path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("torrent"))
 }
 
 pub fn scan_torrent_paths(
