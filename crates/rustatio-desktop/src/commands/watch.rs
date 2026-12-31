@@ -1,6 +1,5 @@
 use rustatio_core::{FakerConfig, PresetSettings};
 use rustatio_watch::{WatchStatus, WatchedFile};
-use std::sync::Arc;
 use tauri::State;
 
 use crate::persistence::WatchSettings;
@@ -103,8 +102,6 @@ pub async fn set_watch_config(
         watch_dir: merged_watch_dir,
     };
 
-    let defaults = Arc::clone(&state.default_config);
-
     {
         let mut settings = state.watch_settings.write().await;
         *settings = Some(merged.clone());
@@ -146,7 +143,7 @@ pub async fn set_watch_config(
     }
 
     let state_clone = state.inner().clone();
-    let mut next_watch = crate::watch::build_watch_service(state_clone, defaults, Some(merged));
+    let mut next_watch = crate::watch::build_watch_service(state_clone, Some(merged));
     if let Err(e) = next_watch.start().await {
         if let Some(mut previous_watch) = old_watch {
             if let Err(restore_err) = previous_watch.start().await {

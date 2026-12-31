@@ -1,12 +1,13 @@
 use crate::data_dir;
 use rustatio_core::{
-    AppConfig, ClientDefinition, FakerConfig, FakerState, PeerSharing, ProxySettings,
-    TorrentSummary,
+    AppConfig, ClientDefinition, FakerConfig, FakerState, PeerSharing, PostStopAction,
+    ProxySettings, RatioFakerHandle, TorrentInfo, TorrentSummary,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
 #[cfg(test)]
 use std::sync::{Mutex, OnceLock};
 
@@ -24,6 +25,55 @@ pub struct PersistedInstance {
     pub tags: Vec<String>,
     #[serde(default)]
     pub from_watch_folder: bool,
+    /// Kept for a torrent stopped by an error of its tracker: it goes on trying after a restart
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tracker_error: Option<String>,
+    /// The tracker was not told yet that the download ended
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub completion_due: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stop_condition_met: bool,
+}
+
+impl PersistedInstance {
+    /// Whether it is started again with the app: it was running, or the app ended while the last
+    /// announce of an instance that its limit deletes was on its way (its limit then deletes it).
+    pub fn starts_again(&self) -> bool {
+        match self.state {
+            FakerState::Starting | FakerState::Running => true,
+            FakerState::Stopping => {
+                self.stop_condition_met
+                    && self.config.post_stop_action == PostStopAction::DeleteInstance
+            }
+            _ => false,
+        }
+    }
+
+    /// The faker as it was, except that a running one is still to be started.
+    pub async fn restore(
+        &self,
+        torrent: Arc<TorrentInfo>,
+        http_client: rustatio_core::reqwest::Client,
+    ) -> Result<RatioFakerHandle, String> {
+        let mut config = self.config.clone();
+        config.initial_uploaded = self.cumulative_uploaded;
+        config.initial_downloaded = self.cumulative_downloaded;
+        let faker = RatioFakerHandle::new(
+            rustatio_core::RatioFaker::new(torrent, config, Some(http_client))
+                .map_err(|e| e.to_string())?,
+        );
+
+        let mut stats = faker.stats_snapshot();
+        match self.state {
+            // Paused before closing: put back in pause (the resume announces "started")
+            FakerState::Paused => stats.state = FakerState::Paused,
+            FakerState::Stopped => stats.tracker_error.clone_from(&self.tracker_error),
+            _ => {}
+        }
+        stats.completion_due = self.completion_due;
+        faker.restore_snapshot(stats).await;
+        Ok(faker)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

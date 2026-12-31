@@ -38,6 +38,9 @@ impl AppState {
                         instance.source,
                         rustatio_watch::InstanceSource::WatchFolder
                     ),
+                    tracker_error: stats.tracker_error,
+                    completion_due: stats.completion_due,
+                    stop_condition_met: stats.stop_condition_met,
                 },
             );
         }
@@ -95,6 +98,9 @@ impl AppState {
                         instance.source,
                         rustatio_watch::InstanceSource::WatchFolder
                     ),
+                    tracker_error: stats.tracker_error,
+                    completion_due: stats.completion_due,
+                    stop_condition_met: stats.stop_condition_met,
                 },
             );
         }

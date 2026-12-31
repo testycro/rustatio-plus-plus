@@ -643,6 +643,12 @@ impl TrackerClient<ReqwestHttpClient> {
         Ok(Self { http: ReqwestHttpClient { client }, client_config })
     }
 
+    /// The same connections, with the requests made as another client.
+    #[must_use]
+    pub fn impersonating(&self, client_config: ClientConfig) -> Self {
+        Self { http: ReqwestHttpClient { client: self.http.client.clone() }, client_config }
+    }
+
     /// The client the requests are made as.
     pub const fn client_config(&self) -> &ClientConfig {
         &self.client_config

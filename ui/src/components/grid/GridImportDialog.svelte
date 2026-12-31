@@ -11,6 +11,7 @@
   import BaseModal from '../common/BaseModal.svelte';
   import { gridActions } from '$lib/grid/gridStore.js';
   import { api, getRunMode } from '$lib/api.js';
+  import { PORT_MAX, PORT_MIN, RATE_MAX, clampNumber } from '$lib/core/configLimits.js';
   import FolderBrowser from './FolderBrowser.svelte';
   import { builtInPresets } from '$lib/presets/index.js';
   import { getDefaultPreset, refreshDefaultPreset } from '$lib/presets/defaultPreset.js';
@@ -121,7 +122,7 @@
   }
 
   let completionPercent = $derived(
-    mode === 'seed' ? 100 : mode === 'leech' ? 0 : parseFloat(customPercent) || 50
+    mode === 'seed' ? 100 : mode === 'leech' ? 0 : clampNumber(customPercent, 0, 100, 50)
   );
 
   // Folder import uses browser webkitdirectory in WASM and server local modes
@@ -336,18 +337,13 @@
       .filter(Boolean);
     const tags = [...new Set(entered)];
 
-    const resolvedUploadRate = parseNumber(uploadRate, 50);
-    const resolvedDownloadRate = parseNumber(downloadRate, 0);
+    const resolvedUploadRate = clampNumber(uploadRate, 0, RATE_MAX, 50);
+    const resolvedDownloadRate = clampNumber(downloadRate, 0, RATE_MAX, 0);
 
     const config = {
       tags,
       autoStart,
-      mode:
-        mode === 'seed'
-          ? 'seed'
-          : mode === 'leech'
-            ? 'leech'
-            : { custom: parseFloat(customPercent) },
+      mode: mode === 'seed' ? 'seed' : mode === 'leech' ? 'leech' : { custom: completionPercent },
     };
 
     if (autoStart && staggerSecs > 0) {
@@ -363,7 +359,7 @@
     config.baseConfig = {
       uploadRate: resolvedUploadRate,
       downloadRate: resolvedDownloadRate,
-      port: parseInt(port) || 6881,
+      port: Math.trunc(clampNumber(port, PORT_MIN, PORT_MAX, 6881)),
       vpnPortSync,
       selectedClient: selectedClient || undefined,
       selectedClientVersion: selectedVersion || undefined,

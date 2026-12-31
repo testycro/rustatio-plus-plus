@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { buildFakerConfig } from '../core/fakerConfig.js';
 import {
   applyPresetToBulkState,
   buildBulkUpdateEntries,
@@ -232,9 +233,37 @@ test('buildBulkUpdateEntries sends the client only when its section is applied',
   assert.deepEqual(config(true), {
     client_type: 'qbittorrent',
     client_version: '5.3.2',
-    upload_rate: 1,
   });
-  assert.deepEqual(config(false), { upload_rate: 1 });
+  assert.deepEqual(config(false), {});
+});
+
+test('the settings of the other sections are not sent', () => {
+  const { sections } = createBulkEditState([makeInstance()]);
+  const send = applied =>
+    Object.keys(
+      buildBulkUpdateEntries([makeInstance()], { ...sections, ...applied }, buildFakerConfig)[0]
+        .config
+    ).sort();
+  // The target goes with the rate: sent alone, the rate would move it
+  assert.deepEqual(send({ rates: { ...sections.rates, apply: true } }), [
+    'download_rate',
+    'target_download_rate',
+    'target_upload_rate',
+    'upload_rate',
+  ]);
+  assert.deepEqual(send({ rates: { ...sections.rates, apply: true, keys: ['uploadRate'] } }), [
+    'target_upload_rate',
+    'upload_rate',
+  ]);
+
+  // Every setting of the dialog has its place in the config
+  const all = Object.fromEntries(
+    Object.entries(sections).map(([name, section]) => [name, { ...section, apply: true }])
+  );
+  const config = buildFakerConfig(makeInstance());
+  for (const key of ['num_want', 'initial_downloaded', 'initial_elapsed_secs']) delete config[key];
+  delete config.initial_seeding_secs;
+  assert.deepEqual(send(all), Object.keys(config).sort());
 });
 
 test('a preset leaves the settings it does not hold as they are on each instance', () => {

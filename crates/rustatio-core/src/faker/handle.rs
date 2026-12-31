@@ -356,9 +356,11 @@ impl RatioFakerHandle {
         let completed = if outcome.completed {
             let mut guard = self.inner.lock().await;
             // Stopped since: the tracker already knows that this session left
-            (!matches!(guard.stats.state, FakerState::Stopping | FakerState::Stopped)
+            let plan = (!matches!(guard.stats.state, FakerState::Stopping | FakerState::Stopped)
                 && !guard.completed_must_wait(now))
-            .then(|| guard.build_announce_plan(TrackerEvent::Completed))
+            .then(|| guard.begin_completed());
+            self.publish(&guard);
+            plan
         } else {
             None
         };

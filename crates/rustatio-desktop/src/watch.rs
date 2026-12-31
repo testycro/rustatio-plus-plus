@@ -6,18 +6,16 @@ use rustatio_watch::{
 };
 use std::path::PathBuf;
 use std::sync::Arc;
-use tokio::sync::RwLock;
 
 pub type DesktopWatchService = WatchService<DesktopWatchEngine>;
 
 pub struct DesktopWatchEngine {
     state: AppState,
-    default_config: Arc<RwLock<Option<FakerConfig>>>,
 }
 
 impl DesktopWatchEngine {
-    pub const fn new(state: AppState, default_config: Arc<RwLock<Option<FakerConfig>>>) -> Self {
-        Self { state, default_config }
+    pub const fn new(state: AppState) -> Self {
+        Self { state }
     }
 }
 
@@ -192,13 +190,7 @@ impl WatchEngine for DesktopWatchEngine {
     }
 
     async fn default_config(&self) -> Option<FakerConfig> {
-        // The default preset is resolved now (default client, its version and its port)
-        let preset = self.state.default_preset_settings.read().await.clone();
-        if let Some(settings) = preset {
-            return Some(settings.into());
-        }
-        let config = self.default_config.read().await;
-        config.clone()
+        Some(self.state.new_instance_config().await)
     }
 
     fn next_instance_id(&self) -> String {
@@ -236,7 +228,6 @@ pub fn default_watch_dir(settings: Option<&WatchSettings>) -> PathBuf {
 
 pub fn build_watch_service(
     state: AppState,
-    defaults: Arc<RwLock<Option<FakerConfig>>>,
     settings: Option<WatchSettings>,
 ) -> DesktopWatchService {
     let watch_dir = default_watch_dir(settings.as_ref());
@@ -248,5 +239,5 @@ pub fn build_watch_service(
         max_depth: watch_settings.max_depth,
     };
 
-    WatchService::new(config, Arc::new(DesktopWatchEngine::new(state, defaults)))
+    WatchService::new(config, Arc::new(DesktopWatchEngine::new(state)))
 }

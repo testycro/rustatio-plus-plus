@@ -61,7 +61,8 @@ pub enum Commands {
         #[arg(short, long)]
         port: Option<u16>,
 
-        /// Initial completion percentage (0-100) [default: from the session with --resume, or 0]
+        /// Initial completion percentage (0-100) [default: the one of the saved session of this
+        /// torrent, or 0]
         #[arg(long, value_name = "PERCENT", value_parser = percent)]
         completion: Option<f64>,
 
@@ -133,6 +134,33 @@ pub enum Commands {
         #[arg(long, default_value = "1.0", value_name = "HOURS")]
         progressive_duration: f64,
 
+        /// SOCKS proxy for the trackers, such as `socks5h://user:password@host:1080` (or in the
+        /// `RUSTATIO_PROXY` environment variable). UDP trackers are not contacted through a proxy
+        #[arg(long, value_name = "URL")]
+        proxy: Option<String>,
+
+        /// Contact the tracker directly, even if the saved session of this torrent ran through a
+        /// proxy
+        #[arg(long, conflicts_with = "proxy")]
+        no_proxy: bool,
+
+        /// Announce to this tracker instead of those of the torrent (repeat it for several)
+        #[arg(long = "tracker", value_name = "URL")]
+        trackers: Vec<String>,
+
+        /// What to do when the tracker returns an error
+        #[arg(long, value_enum, default_value = "retry")]
+        tracker_error_action: TrackerErrorActionArg,
+
+        /// Seconds between two requests of the peer counts to the tracker
+        #[arg(
+            long,
+            default_value = "60",
+            value_name = "SECONDS",
+            value_parser = clap::value_parser!(u64).range(10..=3600)
+        )]
+        scrape_interval: u64,
+
         /// Path to config file
         #[arg(long, value_name = "FILE")]
         config: Option<PathBuf>,
@@ -150,8 +178,8 @@ pub enum Commands {
         )]
         interval: u64,
 
-        /// Resume from saved session (if exists for this torrent)
-        #[arg(long)]
+        /// Kept for older scripts: the saved session of a torrent is always continued
+        #[arg(long, hide = true)]
         resume: bool,
 
         /// Save session progress on exit (enabled by default)
@@ -184,6 +212,15 @@ pub enum Commands {
         /// Stop after uploading this many gigabytes
         #[arg(long, value_name = "GB")]
         stop_uploaded: Option<f64>,
+
+        /// SOCKS proxy for the trackers, such as `socks5h://user:password@host:1080` (or in the
+        /// `RUSTATIO_PROXY` environment variable). UDP trackers are not contacted through a proxy
+        #[arg(long, value_name = "URL")]
+        proxy: Option<String>,
+
+        /// Resume without the proxy the session ran through
+        #[arg(long, conflicts_with = "proxy")]
+        no_proxy: bool,
 
         /// Output JSON Lines instead of TUI
         #[arg(long)]
@@ -284,6 +321,27 @@ impl From<PostStopActionArg> for rustatio_core::PostStopAction {
             PostStopActionArg::Idle => Self::Idle,
             PostStopActionArg::StopSeeding => Self::StopSeeding,
             PostStopActionArg::DeleteInstance => Self::DeleteInstance,
+        }
+    }
+}
+
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, ValueEnum, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum TrackerErrorActionArg {
+    /// Keep running at 0 KB/s and announce again every 30 seconds (default)
+    #[default]
+    Retry,
+    /// Stop. An unavailable tracker is tried again with a growing delay, another error ends the run
+    Stop,
+}
+
+impl From<TrackerErrorActionArg> for rustatio_core::TrackerErrorAction {
+    fn from(action: TrackerErrorActionArg) -> Self {
+        match action {
+            TrackerErrorActionArg::Retry => Self::Retry,
+            TrackerErrorActionArg::Stop => Self::Stop,
         }
     }
 }

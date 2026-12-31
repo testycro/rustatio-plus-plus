@@ -49,6 +49,7 @@ test('every code sent by the daemon has an English text', () => {
     'invalid_json',
     'log_not_found',
   ];
-  codes.push('env_reset', 'env_updated', 'readonly_keys', 'invalid_value', 'invalid_log_level');
+  codes.push('env_reset', 'env_updated', 'readonly_keys', 'invalid_value', 'not_saved');
+  codes.push('invalid_log_level');
   for (const code of codes) assert.ok(en[`reply_${code}`], code);
 });

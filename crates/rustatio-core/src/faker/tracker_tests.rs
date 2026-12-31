@@ -445,6 +445,72 @@ async fn a_download_that_ends_with_a_pause_or_a_stop_is_still_told_completed() {
 }
 
 #[tokio::test]
+async fn completed_is_still_told_after_a_restart() {
+    for (state, expected) in [
+        // Server: the running session is taken back
+        (FakerState::Running, ["started qB", "started qB", "completed qB"]),
+        // Desktop: it is started again
+        (FakerState::Stopped, ["started qB", "started qB", "completed qB"]),
+    ] {
+        let (handle, tracker) = running(FAST).await;
+        let mut saved = {
+            let mut guard = handle.inner.lock().await;
+            // The tracker did not get the announce of the end of the download
+            guard.stats.left = 0;
+            guard.apply_completed_announce_result(Err(TrackerError::HttpError("x".into()).into()));
+            guard.stats_snapshot()
+        };
+        assert!(saved.completion_due);
+        saved.state = state;
+        let url = handle.inner.lock().await.torrent.announce.clone();
+        let again = RatioFakerHandle::new(faker_for(&url, client("qbittorrent", None)));
+        again.restore_snapshot(saved).await;
+        again.start_or_restore().await.unwrap();
+        if state == FakerState::Running {
+            again.restore_running().await.unwrap();
+        }
+        again.update().await.unwrap();
+        again.update().await.unwrap();
+        assert_eq!(tracker.wait_for(3).await, expected);
+        assert!(!again.stats_snapshot().completion_due);
+    }
+}
+
+#[tokio::test]
+async fn completed_on_its_way_is_kept_by_a_save() {
+    let (handle, _tracker) = running(SLOW).await;
+    {
+        let mut guard = handle.inner.lock().await;
+        guard.config.download_rate = 1000.0;
+        guard.stats.left = 100 * 1024;
+        guard.last_update = Instant::now().checked_sub(Duration::from_secs(5)).unwrap();
+    }
+    let updating = handle.clone();
+    let update = tokio::spawn(async move { updating.update().await });
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    assert!(handle.stats_snapshot().completion_due);
+    update.await.unwrap().unwrap();
+    assert!(!handle.stats_snapshot().completion_due);
+}
+
+#[tokio::test]
+async fn a_client_deleted_while_stopped_gives_way_to_the_default_one() {
+    let (recorder, url) = Recorder::start(FAST).await;
+    let mut definition = crate::client_definition("transmission").unwrap();
+    definition.id = "to_delete".to_string();
+    definition.is_default = false;
+    crate::upsert_client_definition(definition).unwrap();
+    let handle = RatioFakerHandle::new(faker_for(&url, client("to_delete", None)));
+    handle.start().await.unwrap();
+    handle.stop().await.unwrap();
+    crate::remove_client_definition("to_delete").unwrap();
+    handle.start().await.unwrap();
+    assert_eq!(recorder.wait_for(3).await, ["started TR", "stopped TR", "started qB"]);
+    let last = recorder.announces().pop().unwrap();
+    assert!(last.user_agent.starts_with("qBittorrent"), "{}", last.user_agent);
+}
+
+#[tokio::test]
 async fn a_tracker_down_for_long_gets_started_again() {
     for (minutes, event) in [(65, " qB"), (67, "started qB")] {
         let (handle, tracker) = running(FAST).await;

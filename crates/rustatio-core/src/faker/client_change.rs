@@ -70,6 +70,24 @@ impl RatioFaker {
         Ok(())
     }
 
+    /// A new session takes the client as its definition is now: a client deleted while the torrent
+    /// was stopped gives way to the default one, as after a restart of the application.
+    pub(super) fn refresh_client(&mut self) {
+        let wanted =
+            ClientConfig::get(&self.config.client_type, self.config.client_version.clone());
+        let current = self.tracker_client.client_config();
+        if wanted.peer_id_prefix == current.peer_id_prefix
+            && wanted.user_agent == current.user_agent
+        {
+            return;
+        }
+        log_info!("The client is now {} {}", wanted.client_type, wanted.version);
+        self.peer_id = wanted.generate_peer_id();
+        self.key = ClientConfig::generate_key();
+        self.tracker_client = Arc::new(self.tracker_client.impersonating(wanted));
+        self.tracker_id = None;
+    }
+
     /// The "started" of the new client is on its way or about to be sent: no other announce.
     pub(super) fn client_hello_pending(&self) -> bool {
         self.client_hello == Some(self.epoch)

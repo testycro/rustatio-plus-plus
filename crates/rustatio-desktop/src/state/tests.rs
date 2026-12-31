@@ -2,8 +2,8 @@ use crate::persistence;
 use crate::persistence::{DaemonSettings, PersistedState};
 use crate::state::{AppState, FakerInstance, InstanceInfo};
 use rustatio_core::{
-    AppConfig, FakerConfig, PeerListenerStatus, ProxySettings, RatioFaker, RatioFakerHandle,
-    TorrentInfo,
+    AppConfig, FakerConfig, FakerState, PeerListenerStatus, ProxySettings, RatioFaker,
+    RatioFakerHandle, TorrentInfo,
 };
 use rustatio_watch::InstanceSource;
 use std::collections::HashMap;
@@ -54,6 +54,7 @@ fn app_state() -> AppState {
         peer_listener_status: Arc::new(RwLock::new(PeerListenerStatus::default())),
         final_state_saved: Arc::default(),
         config_changes: Arc::default(),
+        changed_configs: Arc::default(),
         save_lock: Arc::default(),
     }
 }
@@ -314,7 +315,7 @@ async fn apply_instance_config_saves_updated_state_immediately() {
         ..FakerConfig::default()
     };
 
-    let result = state.apply_instance_config(5, updated.clone()).await;
+    let result = state.apply_instance_config(5, &serde_json::json!(updated)).await;
     assert!(result.is_ok());
 
     let persisted = persistence::load_state();
@@ -346,7 +347,7 @@ async fn apply_instance_config_rolls_back_when_save_fails() {
 
     let updated = FakerConfig { upload_rate: 444.0, port: 51413, ..FakerConfig::default() };
 
-    let result = state.apply_instance_config(5, updated).await;
+    let result = state.apply_instance_config(5, &serde_json::json!(updated)).await;
     assert!(result.is_err());
 
     let fakers = state.fakers.read().await;
@@ -501,7 +502,7 @@ async fn the_form_sets_the_initial_upload_of_a_new_instance() {
     let state = app_state();
     insert_instance(&state, 5, FakerConfig::default()).await;
     let config = FakerConfig { initial_uploaded: 42, ..FakerConfig::default() };
-    assert!(state.apply_instance_config(5, config).await.is_ok());
+    assert!(state.apply_instance_config(5, &serde_json::json!(config)).await.is_ok());
     let fakers = state.fakers.read().await;
     assert_eq!((fakers[&5].cumulative_uploaded, uploaded_of(&fakers[&5].faker)), (42, 42));
     drop(fakers);
@@ -526,8 +527,7 @@ async fn deleting_several_instances_frees_their_watch_folder_files() {
     .unwrap_or_else(|_| unreachable!());
 
     let state = app_state();
-    let engine =
-        crate::watch::DesktopWatchEngine::new(state.clone(), Arc::clone(&state.default_config));
+    let engine = crate::watch::DesktopWatchEngine::new(state.clone());
     let config = rustatio_watch::EngineConfig {
         watch_dir: folder,
         auto_start: false,
@@ -750,4 +750,78 @@ async fn a_value_no_torrent_can_have_is_refused() {
     }
     assert!(state.change_config(7, &serde_json::json!({ "upload_rate": 0.0 })).await.is_ok());
     assert_eq!(state.fakers.read().await[&7].config.port, FakerConfig::default().port);
+}
+
+#[tokio::test]
+async fn a_restart_keeps_the_tracker_retries_and_what_is_still_to_be_told() {
+    let state = app_state();
+    insert_instance(&state, 1, FakerConfig::default()).await;
+    let saved = |state: PersistedState| state.instances[&1].clone();
+    {
+        let faker = Arc::clone(&state.fakers.read().await[&1].faker);
+        let mut stats = faker.stats_snapshot();
+        stats.left = 0;
+        stats.completion_due = true;
+        stats.stop_condition_met = true;
+        stats.tracker_error = Some("Tracker unavailable".to_string());
+        faker.restore_snapshot(stats).await;
+    }
+    let mut instance = saved(state.build_persisted_state().await);
+    let json = serde_json::to_string(&instance).unwrap();
+    let state = Arc::new(state);
+    let same = Arc::clone(&state);
+    let blocking = tokio::task::spawn_blocking(move || same.build_persisted_state_blocking());
+    assert_eq!(serde_json::to_string(&saved(blocking.await.unwrap())).unwrap(), json);
+    instance.config.completion_percent = 100.0;
+    instance.config.post_stop_action = rustatio_core::PostStopAction::DeleteInstance;
+
+    for (before, retries, starts, after) in [
+        (FakerState::Stopped, true, false, FakerState::Stopped),
+        (FakerState::Running, false, true, FakerState::Stopped),
+        // The app was closed before the instance that reached its limit was deleted
+        (FakerState::Stopping, false, true, FakerState::Stopped),
+        (FakerState::Paused, false, false, FakerState::Paused),
+    ] {
+        instance.state = before;
+        let client = rustatio_core::reqwest::Client::new();
+        let faker = instance.restore(Arc::new(torrent()), client).await.unwrap();
+        assert_eq!(faker.can_retry_tracker().await, retries, "{before:?}");
+        assert_eq!(instance.starts_again(), starts, "{before:?}");
+        let stats = faker.stats_snapshot();
+        assert_eq!(stats.tracker_retry_at_ms.is_some(), retries, "{before:?}");
+        assert_eq!(stats.state, after, "{before:?}");
+        assert!(stats.completion_due, "{before:?}");
+    }
+    instance.state = FakerState::Stopping;
+    instance.stop_condition_met = false;
+    assert!(!instance.starts_again(), "stopped by the user");
+}
+
+#[tokio::test]
+async fn one_setting_of_the_form_leaves_those_the_daemon_changed() {
+    let _guard = state_path_test_lock().lock().await;
+    let temp = tempfile::tempdir().unwrap_or_else(|_| unreachable!());
+    persistence::set_test_state_file_path(Some(temp.path().join("desktop-state.json")));
+
+    let state = app_state();
+    insert_instance(&state, 5, FakerConfig::default()).await;
+    let daemon = serde_json::json!({ "upload_rate": 12.0 });
+    assert!(state.change_config(5, &daemon).await.is_ok());
+    let form = serde_json::json!({ "port": 40000 });
+    assert!(state.apply_instance_config(5, &form).await.is_ok());
+
+    let config = state.fakers.read().await[&5].config.clone();
+    assert_eq!((config.upload_rate, config.port), (12.0, 40000));
+    let told = state.changed_configs.lock().map_or_default(|ids| ids.clone());
+    assert_eq!(told, std::collections::HashSet::from([5]));
+    persistence::set_test_state_file_path(None);
+}
+
+#[tokio::test]
+async fn a_torrent_loaded_in_a_new_instance_gets_the_default_settings() {
+    let state = app_state();
+    *state.default_config.write().await =
+        Some(FakerConfig { upload_rate: 321.0, ..FakerConfig::default() });
+    assert!(crate::commands::place_torrent(&state, 7, torrent()).await.is_ok());
+    assert_eq!(state.fakers.read().await[&7].config.upload_rate, 321.0);
 }

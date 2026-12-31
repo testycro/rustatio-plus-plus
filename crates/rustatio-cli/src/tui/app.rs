@@ -104,7 +104,9 @@ enum KeyCommand {
 #[allow(clippy::excessive_nesting)]
 pub async fn run_tui_mode(config: RunnerConfig) -> Result<()> {
     // Load torrent
-    let torrent = crate::runner::load_torrent(&config.torrent_path)?;
+    let http_client =
+        crate::network::client(config.proxy.as_ref()).map_err(|e| anyhow::anyhow!(e))?;
+    let torrent = crate::runner::load_run_torrent(&config)?;
     let torrent = Arc::new(torrent);
 
     // Create app state
@@ -114,7 +116,7 @@ pub async fn run_tui_mode(config: RunnerConfig) -> Result<()> {
     let faker_config = crate::runner::create_faker_config(&config);
 
     // Create faker
-    let mut faker = RatioFaker::new(torrent, faker_config, None)
+    let mut faker = RatioFaker::new(torrent, faker_config, http_client)
         .map_err(|e| anyhow::anyhow!("Failed to create faker: {e}"))?;
 
     // Setup terminal. From here on it is put back as it was however the interface ends: an
@@ -253,12 +255,8 @@ pub async fn run_tui_mode(config: RunnerConfig) -> Result<()> {
         // Wait for next tick
         stats_ticker.tick().await;
 
-        // Only update if running (not paused)
-        if faker.state() == FakerState::Running {
-            // Use update() which handles periodic announces
-            if let Err(e) = faker.update().await {
-                app.set_status(format!("Update error: {e}"));
-            }
+        if let Err(e) = crate::runner::step(&mut faker).await {
+            app.set_status(format!("Update error: {e}"));
         }
 
         // Get updated stats
@@ -280,7 +278,9 @@ pub async fn run_tui_mode(config: RunnerConfig) -> Result<()> {
         }
 
         // Check if stopped by stop condition
-        if matches!(stats.state, FakerState::Stopped) {
+        if matches!(stats.state, FakerState::Stopped)
+            && !crate::runner::waits_for_tracker(&config, &faker)
+        {
             app.update_stats(stats);
             app.set_status("Stopped");
             terminal.draw(|f| ui(f, &app))?;
@@ -321,7 +321,7 @@ pub async fn run_tui_mode(config: RunnerConfig) -> Result<()> {
             if let Err(e) = config.session_with(stats).save_session() {
                 eprintln!("Warning: Failed to save session: {e}");
             } else {
-                println!("Session saved. Use --resume to continue later.");
+                println!("Session saved: start the same torrent again to continue it.");
             }
         }
     }

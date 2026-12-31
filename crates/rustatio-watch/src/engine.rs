@@ -444,9 +444,11 @@ impl<E: WatchEngine + 'static> WatchService<E> {
 
         let mut first = None;
         for relative in &files {
+            // Forgotten before the watcher sees that it left: it would remove the instance too
+            let mut path_to_hash = self.path_to_hash.write().await;
             let destination =
                 archive_torrent_file(&self.config.watch_dir.join(relative), archive_dir)?;
-            self.path_to_hash.write().await.remove(relative);
+            path_to_hash.remove(relative);
             first.get_or_insert(destination);
         }
         self.loaded_hashes.write().await.remove(info_hash);
@@ -482,6 +484,8 @@ impl<E: WatchEngine + 'static> WatchService<E> {
         }
         for relative in &files {
             let file = self.config.watch_dir.join(relative);
+            // Forgotten before the watcher sees that it left: it would remove the instance too
+            let mut path_to_hash = self.path_to_hash.write().await;
             match archive_dir {
                 Some(dir) => {
                     archive_torrent_file(&file, dir)?;
@@ -489,7 +493,7 @@ impl<E: WatchEngine + 'static> WatchService<E> {
                 None => std::fs::remove_file(&file)
                     .map_err(|e| format!("Failed to delete {}: {e}", file.display()))?,
             }
-            self.path_to_hash.write().await.remove(relative);
+            path_to_hash.remove(relative);
         }
         self.loaded_hashes.write().await.remove(info_hash);
         Ok(files.len())

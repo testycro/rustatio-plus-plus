@@ -404,6 +404,23 @@ handle_path /rustatio-plus-plus/* {
 }
 ```
 
+## Versions
+
+Rustatio++ comes in four versions that share the same engine: the announces, the emulated clients, the ratio and the stop conditions are the same everywhere.
+
+| | Desktop | Server | Browser only | Command line |
+| --- | --- | --- | --- | --- |
+| Rates, stop conditions, idling, progressive rates, tracker errors | Yes | Yes | Yes | Yes |
+| Trackers of a torrent replaced | Yes | Yes | Yes | `--tracker` |
+| Progress and settings kept after a restart | Yes | Yes | In the browser | Session of each torrent |
+| Many torrents, grid, presets, Statistics page | Yes | Yes | Yes | One torrent per command |
+| SOCKS proxy for the trackers | Yes | Yes | No | `--proxy` or `RUSTATIO_PROXY` |
+| Watch folder, torrent archive | Yes | Yes | No | No |
+| Admin daemon | Yes | Yes | Demo | No |
+| VPN port sync | No | Yes | No | No |
+
+The browser-only version is limited by the browser: it has no access to your folders, cannot open the connections a SOCKS proxy or UDP trackers need, and only runs while its page is open. The settings of the admin daemon changed in the web UI are kept in `daemon_settings.json` in the data folder; an environment variable you change afterwards takes over again for its setting.
+
 ## Statistics page
 
 The **Statistics** entry of the left menu gives a global view of all your torrents (key figures, trackers, clients, states, top uploads, with the same colors as the grid) and checks them for anything a tracker could find suspicious. Nothing is changed until you press a **Fix** button, and a confirmation lists every torrent with its ratio, its seed time and what changes (old and new values).

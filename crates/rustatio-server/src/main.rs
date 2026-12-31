@@ -25,8 +25,8 @@ use rustatio_daemon::{
 
 use crate::api::ServerState;
 use crate::services::{
-    AppState, Scheduler, ServerPeerLookup, VpnPortSync, VpnPortSyncConfig, WatchConfig,
-    WatchDisabledReason, WatchService,
+    read_port_before_restore, AppState, Scheduler, ServerPeerLookup, VpnPortSync,
+    VpnPortSyncConfig, WatchConfig, WatchDisabledReason, WatchService,
 };
 use crate::util::BroadcastLayer;
 use rustatio_core::PeerListenerService;
@@ -106,6 +106,9 @@ async fn serve() -> Option<updates::UpdateService> {
 
     tracing::subscriber::set_global_default(subscriber).expect("Failed to set subscriber");
 
+    let vpn_port_sync_config = VpnPortSyncConfig::from_env();
+    read_port_before_restore(&state, vpn_port_sync_config).await;
+
     match state.load_saved_state().await {
         Ok(count) => {
             if count > 0 {
@@ -142,7 +145,6 @@ async fn serve() -> Option<updates::UpdateService> {
     state.attach_peer_listener(Arc::clone(&peer_listener)).await;
 
     let mut vpn_port_sync = VpnPortSync::new();
-    let vpn_port_sync_config = VpnPortSyncConfig::from_env();
     vpn_port_sync.start(state.clone(), vpn_port_sync_config);
     let vpn_port_sync = Arc::new(tokio::sync::Mutex::new(vpn_port_sync));
 
@@ -320,7 +322,10 @@ fn build_daemon(data_dir: &str, port: u16) -> Option<Arc<DaemonService>> {
         tracing::warn!("Could not create the default watcher rules file: {}", e);
     }
 
-    let config = Arc::new(ConfigManager::new(&paths, &ConfigManager::env_overrides()));
+    let config = Arc::new(
+        ConfigManager::new(&paths, &ConfigManager::env_overrides())
+            .saved_in(std::path::Path::new(data_dir).join("daemon_settings.json")),
+    );
     let log = Arc::new(DaemonLog::new(Level::Info));
     let backend = Arc::new(HttpBackend::new(
         &format!("http://127.0.0.1:{port}"),

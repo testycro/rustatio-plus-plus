@@ -69,6 +69,10 @@ pub struct FakerStats {
     pub tracker_retry_attempt: u32,
     #[serde(default)]
     pub tracker_retry_at_ms: Option<u64>,
+    /// The download ended but the tracker was not told yet: kept by the saves, so that it is told
+    /// after a restart
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub completion_due: bool,
 
     // === SESSION STATS (current session only) ===
     pub session_uploaded: u64,   // Uploaded in current session

@@ -25,7 +25,7 @@
     saveSession,
     computeEffectiveRatio,
   } from './lib/core/instanceStore.js';
-  import { sameId } from './lib/core/utils.js';
+  import { getBackendInstanceStateFlags, sameId } from './lib/core/utils.js';
   import { createVisibilityCheck, statsMode } from './lib/core/viewMode.js';
 
   // Import components
@@ -56,9 +56,14 @@
   import WatchView from './components/watch/WatchView.svelte';
   import DaemonView from './components/daemon/DaemonView.svelte';
   import StatsView from './components/stats/StatsView.svelte';
-  import { buildFakerConfig } from './lib/core/fakerConfig.js';
+  import { createConfigSync } from './lib/core/configSync.js';
+  import { buildFakerConfig, pickConfig } from './lib/core/fakerConfig.js';
   import { presetUpdates } from './lib/presets/customPreset.js';
-  import { preferredVersion, setClientCatalog } from './lib/clients/clientCatalog.js';
+  import {
+    defaultClientDefinition,
+    preferredVersion,
+    setClientCatalog,
+  } from './lib/clients/clientCatalog.js';
 
   // Import grid store
   import { viewMode, gridActions, gridInstances } from './lib/grid/gridStore.js';
@@ -145,9 +150,6 @@
   let checkVisibility = null;
   let desktopReconcileIntervalId = null;
   const network = createNetworkStatus();
-  // Debounce timers for syncing config to server, by instance: a change of another instance must
-  // not cancel the pending one
-  const configSyncTimeouts = new Map();
   // Instances whose last settings were refused
   const configSyncErrors = new Set();
   const sessionSaver = createSessionSaver(() => {
@@ -180,6 +182,8 @@
       console.error('Failed to refresh client infos:', error);
     }
     await refreshClientCatalog();
+    const inst = get(activeInstance);
+    if (inst) fixClient(inst);
   }
 
   // Saved client definitions, used to resolve the client of presets (latest version, default
@@ -284,6 +288,35 @@
     }
   }
 
+  // The client shown is the one that announces: a version of the client, and the default client
+  // when the one of the instance was deleted
+  const unknownClients = new Set();
+  function fixClient(inst) {
+    const client = inst.selectedClient;
+    const versions = clientVersions[client];
+    if (client && !versions && clientInfos.length > 0 && !inst.isRunning) {
+      if (!unknownClients.has(client)) {
+        // Maybe added in another tab since the list was read
+        unknownClients.add(client);
+        refreshClientInfos();
+        return;
+      }
+      const definition = defaultClientDefinition();
+      if (!definition || !clientVersions[definition.id]) return;
+      instanceActions.updateInstance(inst.id, {
+        selectedClient: definition.id,
+        selectedClientVersion: preferredVersion(definition.id, clientVersions[definition.id]),
+      });
+      return;
+    }
+    unknownClients.delete(client);
+    if (versions && !versions.includes(inst.selectedClientVersion)) {
+      instanceActions.updateInstance(inst.id, {
+        selectedClientVersion: preferredVersion(client, versions),
+      });
+    }
+  }
+
   // What follows the loading of the instances, also after a login: subscriptions and shortcuts
   async function finishInitialization() {
     initializeTheme();
@@ -300,20 +333,7 @@
     unsubActiveInstance = activeInstance.subscribe(inst => {
       if (!inst || isInitializing) return;
 
-      // Update client version when client changes
-      if (inst.selectedClient && clientVersions[inst.selectedClient]) {
-        if (
-          !inst.selectedClientVersion ||
-          !clientVersions[inst.selectedClient].includes(inst.selectedClientVersion)
-        ) {
-          instanceActions.updateInstance(inst.id, {
-            selectedClientVersion: preferredVersion(
-              inst.selectedClient,
-              clientVersions[inst.selectedClient]
-            ),
-          });
-        }
-      }
+      fixClient(inst);
     });
 
     // Config save is handled by saveSession below, so we don't need a separate subscription
@@ -439,6 +459,7 @@
 
     // Mark initialization as complete
     isInitializing = false;
+    if (get(activeInstance)) fixClient(get(activeInstance));
   }
 
   function refreshVisibility() {
@@ -535,7 +556,7 @@
           // The connection to a remote server is followed by `remoteConnected`
           if (!getRemoteServer()) resyncAfterReconnect();
         } else if (event.type === 'updated') {
-          // Settings changed by another client of the server
+          // Settings changed by another client of the server, or by the daemon
           applyRemoteConfigs(event.instances);
         } else if (event.type === 'deleted') {
           // Remove instance from frontend store
@@ -577,7 +598,14 @@
     instanceActions.reconcileWithBackend({ pruneMissingLoaded: true });
     api
       .listInstances()
-      .then(applyRemoteConfigs)
+      .then(list => {
+        applyRemoteConfigs(list);
+        // What was typed meanwhile, unless the torrent was started elsewhere
+        const states = new Map(list.map(({ id, stats }) => [String(id), stats.state]));
+        configSync.retry(
+          id => states.has(id) && !getBackendInstanceStateFlags(states.get(id)).isRunning
+        );
+      })
       .catch(error => console.warn('Failed to refresh instance settings:', error));
     if (get(viewMode) === 'grid') gridActions.fetchSummaries();
   }
@@ -700,9 +728,7 @@
     network.stopNetworkStatusPolling();
     stopTrackerRetryPolling();
 
-    // Clean up config sync timeouts
-    configSyncTimeouts.forEach(timeout => clearTimeout(timeout));
-    configSyncTimeouts.clear();
+    configSync.stop();
 
     // Clean up log RAF batching
     logFeed.cancel();
@@ -767,56 +793,55 @@
     return `${h}h ${m}m ${s}s`;
   }
 
-  // Settings changed by another client of the server. An edit of ours still waiting to be sent
-  // wins.
+  // Settings changed by another client of the server. An edit of ours it does not have yet wins.
   function applyRemoteConfigs(updates) {
     if (!Array.isArray(updates)) return;
-    instanceActions.applyConfigs(updates.filter(({ id }) => !configSyncTimeouts.has(String(id))));
+    instanceActions.applyConfigs(
+      updates.map(({ id, config }) => ({ id, config: configSync.withUnsaved(id, config) }))
+    );
   }
+
+  const configSync = createConfigSync({
+    send: async (instanceId, settings) => {
+      await api.updateInstanceConfig(instanceId, settings);
+      devLog('log', `Synced config for instance ${instanceId} to server`);
+    },
+    onSaved: instanceId => {
+      if (configSyncErrors.delete(instanceId)) {
+        instanceActions.updateInstance(instanceId, {
+          statusMessage: t('Ready to start faking'),
+          statusType: 'idle',
+        });
+      }
+    },
+    onError: (instanceId, error) => {
+      console.warn('Failed to sync config to server:', error);
+      // The browser-only build keeps the settings in the page
+      if (getRunMode() === 'wasm') return;
+      // Refused: none of the settings typed since are saved
+      configSyncErrors.add(instanceId);
+      instanceActions.updateInstance(instanceId, {
+        statusMessage: t('Update failed: ') + (error?.message ?? error),
+        statusType: 'error',
+      });
+    },
+  });
 
   // Sync instance config to server (debounced)
   // This ensures form changes persist across page refreshes in server mode
-  function syncConfigToServer(instanceId) {
+  // `updates`: the settings that changed; without them, all are sent
+  function syncConfigToServer(instanceId, updates = null) {
     const instance = $instances.find(i => sameId(i.id, instanceId));
     if (!instance) return;
 
     // Only sync if instance has a torrent loaded (exists on backend) and is not running
     if (!instance.torrent || instance.isRunning) return;
 
-    // Clear existing timeout
-    const key = String(instanceId);
-    clearTimeout(configSyncTimeouts.get(key));
-
-    // Debounce: wait 500ms after last change before syncing
-    const timeout = setTimeout(async () => {
-      configSyncTimeouts.delete(key);
-      try {
-        // Build FakerConfig from instance state
-        const config = buildFakerConfig(instance, clientVersions, {
-          isServerMode,
-        });
-
-        await api.updateInstanceConfig(instanceId, config);
-        devLog('log', `Synced config for instance ${instanceId} to server`);
-        if (configSyncErrors.delete(key)) {
-          instanceActions.updateInstance(instanceId, {
-            statusMessage: t('Ready to start faking'),
-            statusType: 'idle',
-          });
-        }
-      } catch (error) {
-        console.warn('Failed to sync config to server:', error);
-        // The browser-only build keeps the settings in the page
-        if (getRunMode() === 'wasm') return;
-        // Refused: none of the settings typed since are saved
-        configSyncErrors.add(key);
-        instanceActions.updateInstance(instanceId, {
-          statusMessage: t('Update failed: ') + (error?.message ?? error),
-          statusType: 'error',
-        });
-      }
-    }, 500);
-    configSyncTimeouts.set(key, timeout);
+    // Build FakerConfig from instance state
+    const config = buildFakerConfig(instance, clientVersions, { isServerMode });
+    // The browser-only module takes a whole config, the page is its only client
+    const partial = updates && getRunMode() !== 'wasm';
+    configSync.edited(instanceId, partial ? pickConfig(config, Object.keys(updates)) : config);
   }
 
   // Preset applied from the settings, also to a running instance (like its edit dialog)
@@ -827,7 +852,7 @@
     const updates = presetUpdates(instance, preset.settings);
     if (!instance.torrent || !instance.isRunning) {
       instanceActions.updateInstance(instance.id, updates);
-      syncConfigToServer(instance.id);
+      syncConfigToServer(instance.id, updates);
       return;
     }
 
@@ -1027,7 +1052,7 @@
                     }
                     instanceActions.updateInstance($activeInstance.id, updates);
                     // Sync config to server (debounced) so it persists across page refreshes
-                    syncConfigToServer($activeInstance.id);
+                    syncConfigToServer($activeInstance.id, updates);
                   }}
                 />
               {/if}
@@ -1088,7 +1113,7 @@
                     }
                     instanceActions.updateInstance($activeInstance.id, updates);
                     // Sync config to server (debounced) so it persists across page refreshes
-                    syncConfigToServer($activeInstance.id);
+                    syncConfigToServer($activeInstance.id, updates);
                   }}
                 />
 

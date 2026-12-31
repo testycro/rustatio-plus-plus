@@ -1,3 +1,4 @@
+import { pickConfig } from '../core/fakerConfig.js';
 import { normalizePresetSettings } from '../presets/customPreset.js';
 
 export function isMixed(values) {
@@ -323,17 +324,14 @@ export function mergeBulkSectionsIntoInstance(instance, sections) {
   return merged;
 }
 
+// Only the settings of the applied sections: the others were read when the dialog opened, and may
+// have changed since (progress of a running download, client, change made elsewhere)
 export function buildBulkUpdateEntries(instances, sections, buildConfig) {
-  return instances.map(instance => {
-    const merged = mergeBulkSectionsIntoInstance(instance, sections);
-    const config = { ...buildConfig(merged) };
-    // The progress read when the dialog opened: it would move a running download backwards
-    if (!sections.initial.apply) delete config.completion_percent;
-    // Nor a client nobody chose here: on a running torrent, the tracker is told about it
-    if (!sections.client.apply) {
-      delete config.client_type;
-      delete config.client_version;
-    }
-    return { id: instance.id, config };
-  });
+  const applied = Object.values(sections)
+    .filter(section => section.apply)
+    .flatMap(section => Object.keys(appliedValues(section)));
+  return instances.map(instance => ({
+    id: instance.id,
+    config: pickConfig(buildConfig(mergeBulkSectionsIntoInstance(instance, sections)), applied),
+  }));
 }

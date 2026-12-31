@@ -236,6 +236,7 @@ pub async fn load_instance_torrent(
     request_body(content = Object, description = "Faker configuration settings"),
     responses(
         (status = 200, description = "Configuration updated", body = ApiSuccess<EmptyData>),
+        (status = 400, description = "Invalid setting", body = ApiError),
         (status = 401, description = "Unauthorized", body = ApiError),
         (status = 404, description = "Instance not found", body = ApiError)
     )
@@ -247,6 +248,10 @@ pub async fn update_instance_config(
 ) -> Response {
     match state.app.change_instance_config(&id, &changes).await {
         Ok(()) => ApiSuccess::response(()),
+        // The instance is there: the setting is refused
+        Err(e) if state.app.instance_exists(&id).await => {
+            ApiError::response(StatusCode::BAD_REQUEST, e)
+        }
         Err(e) => ApiError::response(StatusCode::NOT_FOUND, e),
     }
 }

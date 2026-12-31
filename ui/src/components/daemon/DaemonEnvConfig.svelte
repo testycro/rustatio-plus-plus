@@ -26,9 +26,9 @@
     'CHECK_LOGS_FILE',
   ]);
 
-  // Desktop app: what is applied here is saved with the app settings and kept for the next starts
-  // of the daemon (elsewhere it only lasts until the daemon restarts).
-  const saved = getRunMode() === 'desktop';
+  // What is applied here is kept for the next starts of the daemon, except in the demo of the
+  // browser-only version.
+  const saved = getRunMode() !== 'wasm';
 
   let values = $state({});
   let kinds = $state({});

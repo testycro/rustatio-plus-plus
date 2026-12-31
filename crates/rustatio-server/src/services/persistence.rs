@@ -79,6 +79,9 @@ pub struct PersistedRuntime {
     pub idling_reason: Option<String>,
     #[serde(default)]
     pub tracker_error: Option<String>,
+    /// The tracker was not told yet that the download ended
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub completion_due: bool,
     pub announce_count: u32,
 }
 

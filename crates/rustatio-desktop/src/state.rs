@@ -151,6 +151,8 @@ pub struct AppState {
     pub final_state_saved: Arc<AtomicBool>,
     /// Number of times the settings of an instance were changed, to save them soon after.
     pub config_changes: Arc<AtomicU64>,
+    /// Those instances, until the window is told: the daemon and the grid change settings too.
+    pub changed_configs: Arc<std::sync::Mutex<std::collections::HashSet<u32>>>,
     /// Held from the snapshot to the end of the write: an older snapshot never replaces a
     /// newer one.
     pub save_lock: Arc<Mutex<()>>,

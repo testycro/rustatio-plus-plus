@@ -20,10 +20,10 @@ pub async fn create_instance(state: State<'_, AppState>, app: AppHandle) -> Resu
 #[tauri::command]
 pub async fn update_instance_config(
     instance_id: u32,
-    config: FakerConfig,
+    config: serde_json::Value,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    state.apply_instance_config(instance_id, config).await
+    state.apply_instance_config(instance_id, &config).await
 }
 
 #[tauri::command]
@@ -199,7 +199,7 @@ pub async fn place_torrent(
     let summary_arc = Arc::new(torrent_arc.summary());
     match fakers.entry(instance_id) {
         std::collections::hash_map::Entry::Vacant(entry) => {
-            let config = FakerConfig::default();
+            let config = state.new_instance_config().await;
             let faker = RatioFaker::new(
                 Arc::clone(&torrent_arc),
                 config.clone(),
@@ -230,7 +230,8 @@ pub async fn place_torrent(
             if same {
                 // The same torrent again: it goes on from where it is, not from the values of
                 // its settings (the initial upload of the form, the completion at its creation)
-                instance.faker.settle().await;
+                // Paused: what it would send meanwhile would be told by its "stopped" only
+                let _ = instance.faker.pause_active().await;
                 let stats = instance.faker.stats_snapshot();
                 continue_from(&mut config, &stats);
                 instance.cumulative_uploaded = stats.uploaded;

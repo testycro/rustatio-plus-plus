@@ -243,8 +243,9 @@ export default {
   reply_invalid_json: 'Invalid JSON',
   reply_log_not_found: 'Log file not found',
   reply_env_reset: 'Settings reset to their original values',
-  reply_env_updated: 'Settings changed until the next start',
+  reply_env_updated: 'Settings changed',
   reply_readonly_keys: 'These settings cannot be changed: {keys}',
   reply_invalid_value: 'Invalid value for {key}: {value}',
+  reply_not_saved: 'Applied, but could not be saved for the next starts: {error}',
   reply_invalid_log_level: 'Invalid value for RUST_DAEMON_LOG. Allowed: {levels}',
 };

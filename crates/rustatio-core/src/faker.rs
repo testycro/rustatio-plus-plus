@@ -114,6 +114,8 @@ pub struct RatioFaker {
 enum Completion {
     /// Nothing to tell
     Told,
+    /// The announce made at the end of the download is on its way
+    Announcing,
     /// The announce made at the end of the download failed
     Due,
     /// It is the announce on its way

@@ -244,8 +244,9 @@ export default {
   reply_invalid_json: 'JSON no válido',
   reply_log_not_found: 'Archivo de registro no encontrado',
   reply_env_reset: 'Ajustes restablecidos a sus valores originales',
-  reply_env_updated: 'Ajustes cambiados hasta el próximo inicio',
+  reply_env_updated: 'Ajustes cambiados',
   reply_readonly_keys: 'Estos ajustes no se pueden cambiar: {keys}',
   reply_invalid_value: 'Valor no válido para {key}: {value}',
+  reply_not_saved: 'Aplicado, pero no se pudo guardar para los próximos inicios: {error}',
   reply_invalid_log_level: 'Valor no válido para RUST_DAEMON_LOG. Permitidos: {levels}',
 };

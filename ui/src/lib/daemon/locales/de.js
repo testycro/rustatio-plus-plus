@@ -246,8 +246,10 @@ export default {
   reply_invalid_json: 'Ungültiges JSON',
   reply_log_not_found: 'Logdatei nicht gefunden',
   reply_env_reset: 'Einstellungen auf die ursprünglichen Werte zurückgesetzt',
-  reply_env_updated: 'Einstellungen bis zum nächsten Start geändert',
+  reply_env_updated: 'Einstellungen geändert',
   reply_readonly_keys: 'Diese Einstellungen können nicht geändert werden: {keys}',
   reply_invalid_value: 'Ungültiger Wert für {key}: {value}',
+  reply_not_saved:
+    'Angewendet, konnte aber nicht für die nächsten Starts gespeichert werden: {error}',
   reply_invalid_log_level: 'Ungültiger Wert für RUST_DAEMON_LOG. Erlaubt: {levels}',
 };

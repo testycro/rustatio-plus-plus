@@ -280,7 +280,7 @@ export function createDemoDaemon({ now = () => Date.now(), latencyMs = 0 } = {})
     env = next;
     return reply({
       status: 'success',
-      message: 'Settings changed until the next start',
+      message: 'Settings changed',
       code: 'env_updated',
     });
   }

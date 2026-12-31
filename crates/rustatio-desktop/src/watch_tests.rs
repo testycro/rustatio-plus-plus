@@ -81,6 +81,9 @@ mod tests {
             updated_at: 1,
             tags: vec![],
             from_watch_folder: false,
+            tracker_error: None,
+            completion_due: false,
+            stop_condition_met: false,
         };
 
         let json = serde_json::to_string(&instance).unwrap_or_else(|_| unreachable!());

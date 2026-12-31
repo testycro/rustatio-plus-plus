@@ -1,5 +1,6 @@
 <script>
   import { t, tn } from '$lib/i18n/index.js';
+  import { RATE_MAX } from '$lib/core/configLimits.js';
   import Checkbox from '$lib/components/ui/checkbox.svelte';
   import Input from '$lib/components/ui/input.svelte';
   import Label from '$lib/components/ui/label.svelte';
@@ -15,6 +16,20 @@
     disabled = false,
     onchange,
   } = $props();
+
+  let typedFrom = null;
+
+  function validTarget(value) {
+    return value != null && value >= 0 ? Math.min(value, RATE_MAX) : null;
+  }
+
+  // Sends a target when it is one; an emptied or impossible one goes back to the last sent
+  function targetInput(key, value) {
+    const target = validTarget(value);
+    if (target === null) return;
+    typedFrom = target;
+    onchange?.({ [key]: target });
+  }
 </script>
 
 <div>
@@ -97,7 +112,9 @@
                 min="0"
                 step="0.1"
                 class="h-7 w-16 text-center tabular-nums"
-                oninput={() => onchange?.({ targetUploadRate })}
+                onfocus={() => (typedFrom = validTarget(targetUploadRate) ?? 0)}
+                oninput={() => targetInput('targetUploadRate', targetUploadRate)}
+                onblur={() => (targetUploadRate = typedFrom)}
               />
             </div>
           </div>
@@ -131,7 +148,9 @@
                 min="0"
                 step="0.1"
                 class="h-7 w-16 text-center tabular-nums"
-                oninput={() => onchange?.({ targetDownloadRate })}
+                onfocus={() => (typedFrom = validTarget(targetDownloadRate) ?? 0)}
+                oninput={() => targetInput('targetDownloadRate', targetDownloadRate)}
+                onblur={() => (targetDownloadRate = typedFrom)}
               />
             </div>
           </div>
