@@ -184,12 +184,15 @@ impl Session {
         )
     }
 
-    /// Current ratio: uploaded / what the torrent has (complete at the start + downloaded since),
-    /// so its whole size once it is complete
+    /// Current ratio: uploaded / what the torrent has, so its whole size once it is complete. The
+    /// completion is the one at the save: it already counts what was downloaded. The older
+    /// sessions that kept 0 % only have what was downloaded.
     pub fn ratio(&self) -> f64 {
         let size = self.torrent_size as f64;
-        let start = size * self.completion_percent.clamp(0.0, 100.0) / 100.0;
-        let completed = (start + self.downloaded as f64).min(size);
+        let mut completed = size * self.completion_percent.clamp(0.0, 100.0) / 100.0;
+        if completed <= 0.0 {
+            completed = (self.downloaded as f64).min(size);
+        }
         if completed > 0.0 {
             self.uploaded as f64 / completed
         } else if self.uploaded > 0 {
@@ -429,6 +432,11 @@ mod tests {
         assert_eq!(session.uploaded, 1024 * 1024 * 100);
         // 100 MB uploaded / 50 MB torrent size = 2.0 ratio
         assert_eq!(session.ratio(), 2.0);
+
+        // Half of it downloaded, by this run: what was downloaded is not counted twice
+        session.update(1024 * 1024 * 100, 1024 * 1024 * 25, 3600);
+        session.completion_percent = 50.0;
+        assert_eq!(session.ratio(), 4.0);
     }
 
     #[test]

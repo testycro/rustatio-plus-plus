@@ -1,13 +1,16 @@
 //! Creation, start, restore, stop and update of a faker.
 
 use super::{
-    announce_interval, is_forgotten, log_debug, log_info, log_trace, log_warn, ratio, AnnouncePlan,
-    AnnounceResponse, Arc, ClientConfig, Duration, FakerConfig, FakerError, FakerState, FakerStats,
-    Instant, PostStopAction, RatioFaker, Result, RngExt, TorrentInfo, TrackerClient, TrackerEvent,
-    DEFAULT_ANNOUNCE_INTERVAL,
+    announce_interval, log_debug, log_info, log_trace, log_warn, ratio, AnnouncePlan,
+    AnnounceResponse, Arc, ClientConfig, Completion, Duration, FakerConfig, FakerError, FakerState,
+    FakerStats, Instant, PostStopAction, RatioFaker, Result, RngExt, TorrentInfo, TrackerClient,
+    TrackerEvent, DEFAULT_ANNOUNCE_INTERVAL,
 };
 
 use super::announce::count_text;
+
+/// Size of the blocks the clients download.
+const LAST_BLOCK: u64 = 16 * 1024;
 
 impl RatioFaker {
     pub(super) fn stop_ratio_base(config: &FakerConfig) -> Option<(f64, f64)> {
@@ -186,6 +189,7 @@ impl RatioFaker {
             stop_ratio_base,
             epoch: 0,
             announced: false,
+            completion: Completion::Told,
             left_clients: Vec::new(),
             client_hello: None,
             restore_pending: false,
@@ -211,6 +215,7 @@ impl RatioFaker {
         log_info!("Starting ratio faker for torrent: {}", self.torrent.name);
         self.epoch += 1;
         self.restore_pending = false;
+        self.completion = Completion::Told;
 
         self.reset_session_state_for_start(true);
         self.forget_peer_counts();
@@ -287,6 +292,13 @@ impl RatioFaker {
     pub(super) fn set_initial_uploaded(&mut self, uploaded: u64) {
         self.stats.uploaded = uploaded;
         self.refresh_ratio();
+        self.refresh_limits();
+    }
+
+    /// Progress and time left of the stop conditions, from the totals of now.
+    pub(super) fn refresh_limits(&mut self) {
+        let size = self.torrent.total_size;
+        Self::update_progress_and_eta_with_size(&mut self.stats, &self.config, size);
     }
 
     pub fn restore_runtime(&mut self, mut stats: FakerStats) {
@@ -330,8 +342,8 @@ impl RatioFaker {
         log_info!("Restoring active ratio faker for torrent: {}", self.torrent.name);
 
         self.restore_pending = false;
-        self.rebase_timers_from_elapsed(Instant::now());
-        self.stats.state = FakerState::Running;
+        // "Starting" until the answer, as for a start: it may wait long for its turn
+        self.stats.state = FakerState::Starting;
         self.forget_peer_counts();
 
         self.build_announce_plan(TrackerEvent::Started)
@@ -347,7 +359,7 @@ impl RatioFaker {
                 self.known_peers = response.peers;
                 self.apply_announced_peer_counts(response.complete, response.incomplete);
                 self.stats.last_announce = Some(Instant::now());
-                self.stats.next_announce = Some(Instant::now() + self.announce_interval);
+                self.plan_next_announce();
                 self.stats.announce_count += 1;
 
                 log_info!(
@@ -370,6 +382,11 @@ impl RatioFaker {
             }
         }
 
+        // It runs from now on: the time waiting for the tracker (or for its turn, when many
+        // torrents start at once) is neither run time nor time to transfer
+        if matches!(self.stats.state, FakerState::Starting) {
+            self.rebase_timers_from_elapsed(Instant::now());
+        }
         if !matches!(self.stats.state, FakerState::Stopped) {
             self.stats.state = FakerState::Running;
         }
@@ -384,8 +401,26 @@ impl RatioFaker {
 
     pub(super) fn settle_at(&mut self, now: Instant) {
         if matches!(self.stats.state, FakerState::Running | FakerState::Idle) {
-            let _ = self.tick(now);
+            let left = self.stats.left;
+            let outcome = self.tick(now);
+            if outcome.completed {
+                self.keep_last_block(left);
+            }
         }
+    }
+
+    /// The download ended in a step that announces nothing (pause, stop, change of client): its
+    /// last block is left for the next update, which tells the tracker "completed".
+    fn keep_last_block(&mut self, left: u64) {
+        // Never more than what was left: the totals already announced do not go back
+        let block = LAST_BLOCK.min(left);
+        self.stats.left = block;
+        self.stats.downloaded = self.stats.downloaded.saturating_sub(block);
+        self.stats.session_downloaded = self.stats.session_downloaded.saturating_sub(block);
+        let size = self.torrent.total_size;
+        self.stats.torrent_completion = ((size - block) as f64 / size as f64) * 100.0;
+        self.refresh_ratio();
+        Self::update_progress_and_eta_with_size(&mut self.stats, &self.config, size);
     }
 
     /// Stop the ratio faking session
@@ -469,7 +504,7 @@ impl RatioFaker {
         let now = Instant::now();
         let outcome = self.tick(now);
 
-        if outcome.completed {
+        if outcome.completed && !self.completed_must_wait(now) {
             let result = self.build_announce_plan(TrackerEvent::Completed).execute().await;
             self.apply_completed_announce_result(result);
         }
@@ -494,7 +529,7 @@ impl RatioFaker {
         Ok(())
     }
 
-    /// The "completed" announce is best effort: a failure does not stop the session.
+    /// A failure of the "completed" announce does not stop the session: the next announce says it.
     pub(super) fn apply_completed_announce_result(&mut self, result: Result<AnnounceResponse>) {
         match result {
             Ok(response) => {
@@ -502,7 +537,10 @@ impl RatioFaker {
                 self.apply_announced_peer_counts(response.complete, response.incomplete);
                 self.stats.announce_count += 1;
             }
-            Err(e) => log_warn!("Completion announce failed, continuing: {}", e),
+            Err(e) => {
+                self.completion = Completion::Due;
+                log_warn!("Completion announce failed, sent again with the next one: {}", e);
+            }
         }
     }
 
@@ -531,11 +569,7 @@ impl RatioFaker {
         let now = Instant::now();
         self.stats.state = FakerState::Running;
         self.rebase_timers_from_elapsed(now);
-        let last_announce = self.stats.last_announce;
-        let forgotten = last_announce.is_some_and(|last| {
-            is_forgotten(now.saturating_duration_since(last), self.announce_interval)
-        });
-        if forgotten {
+        if self.dropped_by_tracker(now) {
             log_info!("Long pause: the tracker has dropped this peer, it starts again");
             // Same peer ID, but a new session for the tracker: the next announce is a "started"
             self.tracker_id = None;

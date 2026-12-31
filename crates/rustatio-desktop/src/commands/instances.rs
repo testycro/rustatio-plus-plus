@@ -79,7 +79,8 @@ pub async fn delete_instance(
             }
         }
 
-        if let Err(e) = instance.faker.stop().await {
+        let stop = instance.logged(instance_id, |faker| async move { faker.stop().await });
+        if let Err(e) = stop.await {
             log_and_emit!(&app, warn, "Error stopping faker on delete: {}", e);
         }
         log_and_emit!(&app, info, "Deleted instance {}", instance_id);

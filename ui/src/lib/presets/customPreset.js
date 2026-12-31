@@ -88,6 +88,25 @@ export function presetInstanceSettings(settings = {}) {
   return pickKeys(normalizePresetSettings(settings), INSTANCE_KEY_SET);
 }
 
+const RATIO_KEYS = [
+  'stopAtRatioEnabled',
+  'stopAtRatio',
+  'randomizeRatio',
+  'randomRatioRangePercent',
+];
+
+/** What a preset changes on an instance. */
+export function presetUpdates(instance, settings) {
+  const updates = presetInstanceSettings(settings);
+  // The progress of a running torrent is its own
+  if (instance.isRunning) delete updates.completionPercent;
+  // The random limit was drawn for the previous settings
+  if (RATIO_KEYS.some(key => key in updates && updates[key] !== instance[key])) {
+    updates.effectiveStopAtRatio = null;
+  }
+  return updates;
+}
+
 export function normalizePreset(preset) {
   if (!preset?.settings) {
     return preset;

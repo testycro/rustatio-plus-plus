@@ -209,6 +209,13 @@ async fn remove_files_by_info_hash_takes_every_copy() -> Result<(), Box<dyn std:
     assert!(!service.has_file(&hash).await && service.has_file(&[8; 20]).await);
     // Nothing left: not an error
     assert_eq!(service.remove_files_by_info_hash(&hash, Some(&archive)).await?, 0);
+
+    // The archive asked with a deletion takes the copies too
+    put().await?;
+    let moved = service.archive_by_info_hash(&hash, &archive).await?;
+    assert_eq!(moved, Some(archive.join("copy (1).torrent")));
+    assert!(archive.join("one (1).torrent").is_file());
+    assert!(!service.has_file(&hash).await && service.has_file(&[8; 20]).await);
     Ok(())
 }
 

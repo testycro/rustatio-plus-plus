@@ -18,7 +18,7 @@ use ratatui::{
     Frame, Terminal,
 };
 use rustatio_core::{ClientConfig, ClientType, FakerState, FakerStats, RatioFaker, TorrentInfo};
-use std::io;
+use std::io::{self, IsTerminal};
 use std::sync::mpsc;
 use std::sync::Arc;
 use std::thread;
@@ -119,6 +119,10 @@ pub async fn run_tui_mode(config: RunnerConfig) -> Result<()> {
 
     // Setup terminal. From here on it is put back as it was however the interface ends: an
     // error (`?`) or a panic used to leave the shell in raw mode on the alternate screen.
+    // The log lines would be written over the interface: it shows the tracker errors itself
+    if io::stderr().is_terminal() {
+        log::set_max_level(log::LevelFilter::Off);
+    }
     enable_raw_mode()?;
     let terminal_guard = RestoreOnDrop::new(restore_terminal);
     restore_terminal_on_panic();
@@ -267,6 +271,12 @@ pub async fn run_tui_mode(config: RunnerConfig) -> Result<()> {
                 "Announced to tracker (#{}) - {} seeders, {} leechers",
                 stats.announce_count, stats.seeders, stats.leechers
             ));
+        }
+
+        let known_error = app.stats.as_ref().and_then(|known| known.tracker_error.as_ref());
+        if let Some(error) = stats.tracker_error.as_ref().filter(|e| known_error != Some(*e)) {
+            let status = format!("Tracker error: {error}");
+            app.set_status(status);
         }
 
         // Check if stopped by stop condition

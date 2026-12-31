@@ -272,7 +272,11 @@ impl Engine {
         // archive off
         let hash = info_hash_hex(instance);
         let files = if (archive || watchfile) && !hash.is_empty() {
-            self.watch_files_of(&hash).await
+            let Some(files) = self.watch_files_of(&hash).await else {
+                self.log.log("Files of the watch folder not known: nothing deleted", "f_error");
+                return;
+            };
+            files
         } else {
             Vec::new()
         };
@@ -323,19 +327,16 @@ impl Engine {
         }
     }
 
-    /// The files of the watch folder with this hash: name and path.
-    async fn watch_files_of(&self, hash: &str) -> Vec<(String, String)> {
-        let answer = self.backend.request(Method::Get, "watch/files", None).await;
-        let files = answer.as_ref().and_then(|r| r.get("data")).and_then(Value::as_array);
+    /// The files of the watch folder with this hash: name and path. `None` when the app did not
+    /// give the list.
+    async fn watch_files_of(&self, hash: &str) -> Option<Vec<(String, String)>> {
+        let answer = self.backend.request(Method::Get, "watch/files", None).await?;
+        let files = answer.get("data").and_then(Value::as_array)?;
         let text = |file: &Value, key: &str| {
             file.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
         };
-        files
-            .into_iter()
-            .flatten()
-            .filter(|file| text(file, "info_hash") == hash)
-            .map(|file| (text(file, "filename"), text(file, "path")))
-            .collect()
+        let same = files.iter().filter(|file| text(file, "info_hash") == hash);
+        Some(same.map(|file| (text(file, "filename"), text(file, "path"))).collect())
     }
 
     /// Copies a torrent file to the archive folder, under another name when its own is taken.

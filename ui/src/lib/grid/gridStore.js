@@ -12,6 +12,7 @@ import {
   buildStateFilterEntries,
   buildTagFilterEntries,
   buildTrackerFilterEntries,
+  withUniqueTags,
 } from '$lib/grid/gridFilters.js';
 
 const VIEW_MODE_KEY = 'rustatio-view-mode';
@@ -132,7 +133,8 @@ let isFetching = false;
 const PENDING_TTL_MS = 30000;
 const pendingStateIds = new Map();
 
-function reconcileSummary(summary) {
+function reconcileSummary(received) {
+  const summary = withUniqueTags(received);
   const pending = pendingStateIds.get(String(summary.id));
   if (!pending) return summary;
 

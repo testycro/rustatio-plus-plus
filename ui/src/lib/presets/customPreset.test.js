@@ -7,6 +7,7 @@ import {
   normalizePreset,
   normalizePresetSettings,
   presetInstanceSettings,
+  presetUpdates,
   sanitizePresetSettings,
 } from './customPreset.js';
 import { setClientCatalog } from '../clients/clientCatalog.js';
@@ -194,4 +195,17 @@ test('buildCustomPreset saves the completion without the noise of the byte count
   const instance = { ...makeInstance(), completionPercent: 55.99999999995422 };
   const preset = buildCustomPreset(instance, { name: 'Partial' });
   assert.equal(preset.settings.completionPercent, 56);
+});
+
+test('an applied preset leaves the progress of a running torrent and the old random limit', () => {
+  const instance = { ...makeInstance(), stopAtRatio: 2, effectiveStopAtRatio: 2.1 };
+  const settings = { uploadRate: 7, completionPercent: 100, stopAtRatio: 3 };
+
+  assert.deepEqual(presetUpdates({ ...instance, isRunning: true }, settings), {
+    uploadRate: 7,
+    stopAtRatio: 3,
+    effectiveStopAtRatio: null,
+  });
+  const stopped = presetUpdates(instance, { completionPercent: 100, stopAtRatio: 2 });
+  assert.deepEqual(stopped, { completionPercent: 100, stopAtRatio: 2 });
 });

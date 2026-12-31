@@ -50,6 +50,14 @@ pub struct GridImportedInstance {
     info_hash: String,
 }
 
+/// The start of an instance, to run in the background.
+fn start_of(
+    id: u32,
+    instance: &FakerInstance,
+) -> impl std::future::Future<Output = rustatio_core::faker::Result<()>> + Send + use<> {
+    instance.logged(id, |faker| async move { faker.start().await })
+}
+
 async fn import_torrent_files(
     paths: Vec<std::path::PathBuf>,
     config: &GridImportSettings,
@@ -218,16 +226,16 @@ async fn import_torrent_files(
         let stagger = config.stagger_start_secs.filter(|seconds| *seconds > 0);
 
         tauri::async_runtime::spawn(async move {
-            let faker_arcs: Vec<_> = {
+            let starts: Vec<_> = {
                 let fakers = state_fakers.read().await;
                 auto_start_ids
                     .iter()
-                    .filter_map(|id| fakers.get(id).map(|i| (*id, Arc::clone(&i.faker))))
+                    .filter_map(|id| fakers.get(id).map(|i| (*id, start_of(*id, i))))
                     .collect()
             };
 
             if let Some(delay) = stagger {
-                for (i, (id, faker)) in faker_arcs.into_iter().enumerate() {
+                for (i, (id, start)) in starts.into_iter().enumerate() {
                     if i > 0 {
                         tokio::time::sleep(std::time::Duration::from_secs(delay)).await;
                     }
@@ -235,16 +243,16 @@ async fn import_torrent_files(
                     if !state_fakers.read().await.contains_key(&id) {
                         continue;
                     }
-                    match faker.start().await {
+                    match start.await {
                         Ok(()) => log_and_emit!(&app_handle, id, info, "Auto-started"),
                         Err(e) => log_and_emit!(&app_handle, id, error, "Auto-start failed: {}", e),
-                    };
+                    }
                 }
             } else {
                 let mut join_set = JoinSet::new();
-                for (id, faker) in faker_arcs {
+                for (id, start) in starts {
                     join_set.spawn(async move {
-                        let result = faker.start().await;
+                        let result = start.await;
                         (id, result.map_err(|e| e.to_string()))
                     });
                 }
@@ -357,7 +365,7 @@ pub async fn grid_start(
         for id in &ids {
             match fakers.get(id) {
                 Some(instance) => {
-                    to_start.push((*id, Arc::clone(&instance.faker)));
+                    to_start.push((*id, start_of(*id, instance)));
                     succeeded.push(*id);
                 }
                 None => {
@@ -375,9 +383,9 @@ pub async fn grid_start(
     let started_state = state.inner().clone();
     tauri::async_runtime::spawn(async move {
         let mut join_set = JoinSet::new();
-        for (id, faker) in to_start {
+        for (id, start) in to_start {
             join_set.spawn(async move {
-                let result = faker.start().await;
+                let result = start.await;
                 (id, result.map_err(|e| e.to_string()))
             });
         }
@@ -416,7 +424,10 @@ pub async fn grid_stop(
         for id in &ids {
             match fakers.get(id) {
                 Some(instance) => {
-                    to_stop.push((*id, Arc::clone(&instance.faker)));
+                    // Read once stopped: before, the totals could miss a pending update
+                    let stop =
+                        instance.logged(*id, |faker| async move { faker.stop_with_totals().await });
+                    to_stop.push((*id, stop));
                     succeeded.push(*id);
                 }
                 None => {
@@ -434,11 +445,8 @@ pub async fn grid_stop(
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {
         let mut join_set = JoinSet::new();
-        for (id, faker) in to_stop {
-            join_set.spawn(async move {
-                // Read once stopped: before, the totals could miss a pending update
-                (id, faker.stop_with_totals().await.map_err(|e| e.to_string()))
-            });
+        for (id, stop) in to_stop {
+            join_set.spawn(async move { (id, stop.await.map_err(|e| e.to_string())) });
         }
 
         let mut stats_updates: Vec<(u32, FakerStats)> = Vec::new();

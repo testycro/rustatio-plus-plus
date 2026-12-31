@@ -1,11 +1,11 @@
 //! Creation of the engine, loading of its configuration and main loop.
 
 use super::{
-    app_defaults, builtin_defaults, default_config_of, default_keys_of, get_path,
-    global_rust_log_level, json, lock, moved_rules, parse_rules, parse_watch_rules, Arc,
-    AtomicBool, Backend, CancellationToken, ConfigManager, DaemonLog, Duration, Engine, HashSet,
-    Level, Mutex, Params, Path, RandomCache, Rule, RuleProblem, RuleTimes, Value, WatcherState,
-    DEFAULT_ANNOUNCE, DEFAULT_WATCH_RULES, INITIAL_INTERVAL, RETIRED_WATCHER_KEYS,
+    app_defaults, builtin_defaults, default_config_of, default_keys_of, get_path, json, lock,
+    moved_rules, parse_rules, parse_watch_rules, Arc, AtomicBool, Backend, CancellationToken,
+    ConfigManager, DaemonLog, Duration, Engine, HashSet, Mutex, Params, Path, RandomCache, Rule,
+    RuleProblem, RuleTimes, Value, WatcherState, DEFAULT_ANNOUNCE, DEFAULT_WATCH_RULES,
+    INITIAL_INTERVAL, RETIRED_WATCHER_KEYS,
 };
 
 impl Engine {
@@ -67,12 +67,11 @@ impl Engine {
     }
 
     pub(super) fn params(&self) -> Params {
-        let rust_log = std::env::var("RUST_LOG").unwrap_or_else(|_| "info".into());
         let announce_timeout = lock(&self.watch_rules)
             .iter()
             .map(|rule| rule.announce)
             .fold(DEFAULT_ANNOUNCE, f64::max);
-        Params { announce_timeout, info_capable: global_rust_log_level(&rust_log) <= Level::Info }
+        Params { announce_timeout, info_capable: self.backend.sends_info() }
     }
 
     /// Reads the default configuration in the state file of the app: the one the daemon starts

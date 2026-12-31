@@ -56,6 +56,9 @@ impl RatioFaker {
         http_client: Option<reqwest::Client>,
     ) -> Result<()> {
         let mut config = config;
+        // Before the change of client, which counts the transfers since the last update: the
+        // completion received was read before them
+        let known_completion = self.stats.torrent_completion;
         if let Some(client_config) = self.replacing_client(&config) {
             self.replace_client(client_config, http_client)?;
         }
@@ -64,7 +67,7 @@ impl RatioFaker {
         // takes effect without having to recreate the faker. Otherwise the bytes left are kept:
         // changing another setting must not move a running download backwards.
         let completion = config.completion_percent.clamp(0.0, 100.0);
-        if (completion - self.stats.torrent_completion).abs() > 1e-9 {
+        if (completion - known_completion).abs() > 1e-9 {
             let size = self.torrent.total_size;
             let downloaded = (size as f64 * (completion / 100.0)) as u64;
             self.stats.left = size.saturating_sub(downloaded);
@@ -92,6 +95,8 @@ impl RatioFaker {
 
         self.config = config;
         self.release_lifted_limit();
+        // A torrent that does not run has no update to show the progress towards the new limits
+        self.refresh_limits();
         Ok(())
     }
 

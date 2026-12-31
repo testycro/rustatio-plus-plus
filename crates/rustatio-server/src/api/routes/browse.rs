@@ -83,7 +83,10 @@ pub async fn browse_directory(Query(query): Query<BrowseQuery>) -> Response {
         let size = if is_dir { None } else { entry.metadata().ok().map(|m| m.len()) };
 
         // Only show directories and .torrent files
-        if is_dir || name.ends_with(".torrent") {
+        // (whatever its case, as in the watch folder)
+        let is_torrent =
+            entry.path().extension().is_some_and(|ext| ext.eq_ignore_ascii_case("torrent"));
+        if is_dir || is_torrent {
             result.push(BrowseEntry { name, path: entry_path, is_dir, size });
         }
     }

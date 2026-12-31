@@ -48,6 +48,8 @@
 
   let watchStatus = $state(null);
   let watchConfig = $state({ max_depth: 1, auto_start: false, watch_dir: '' });
+  // A field of the configuration has the focus
+  let editingConfig = false;
   let watchDefaultPresetName = $state(t('Rustatio++ defaults'));
   let watchFiles = $state([]);
   let isLoading = $state(false);
@@ -224,11 +226,14 @@
 
       watchStatus = status;
       watchFiles = files || [];
-      watchConfig = {
-        max_depth: Number(config?.max_depth ?? 1),
-        auto_start: Boolean(config?.auto_start),
-        watch_dir: String(config?.watch_dir || status?.watch_dir || ''),
-      };
+      // The refresh must not erase what is being typed
+      if (!editingConfig) {
+        watchConfig = {
+          max_depth: Number(config?.max_depth ?? 1),
+          auto_start: Boolean(config?.auto_start),
+          watch_dir: String(config?.watch_dir || status?.watch_dir || ''),
+        };
+      }
 
       await refreshDefaultPreset();
       watchDefaultPresetName = getDefaultPreset()?.name || t('Rustatio++ defaults');
@@ -262,6 +267,8 @@
       return false;
     }
 
+    // The field is disabled meanwhile, which takes its focus without a blur event
+    editingConfig = false;
     saveConfigBusy = true;
     error = '';
     try {
@@ -450,6 +457,17 @@
     }
   }
 
+  // The others are deleted even when one fails: the list is read again before the error is shown
+  async function deleteFiles(paths, archiveDir) {
+    const results = await Promise.allSettled(
+      paths.map(path => api.deleteWatchFile(path, archiveDir))
+    );
+    await instanceActions.reconcileWithBackend();
+    await loadWatchData();
+    const failed = results.find(result => result.status === 'rejected');
+    if (failed) throw failed.reason;
+  }
+
   async function handleDeleteSelected() {
     const targets = Array.from(selectedPaths);
     if (targets.length === 0) return;
@@ -461,12 +479,9 @@
     deletingSelected = true;
     error = '';
     try {
-      const jobs = targets.map(path => api.deleteWatchFile(path, archiveDir));
-      await Promise.all(jobs);
+      await deleteFiles(targets, archiveDir);
       selectedPaths = new Set();
       lastSelectedPath = '';
-      await instanceActions.reconcileWithBackend();
-      await loadWatchData();
     } catch (e) {
       console.error('Failed to delete selected files:', e);
       error = e.message || t('Failed to delete selected files');
@@ -613,10 +628,10 @@
     deletingFolder = folderPath || '/';
     error = '';
     try {
-      const jobs = files.map(file => api.deleteWatchFile(file.filename, archiveDir));
-      await Promise.all(jobs);
-      await instanceActions.reconcileWithBackend();
-      await loadWatchData();
+      await deleteFiles(
+        files.map(file => file.filename),
+        archiveDir
+      );
     } catch (e) {
       console.error('Failed to delete folder files:', e);
       error = e.message || t('Failed to delete folder files');
@@ -1004,6 +1019,8 @@
             <div class="flex items-start gap-2">
               <input
                 bind:value={watchConfig.watch_dir}
+                onfocus={() => (editingConfig = true)}
+                onblur={() => (editingConfig = false)}
                 onchange={handleWatchDirCommit}
                 onkeydown={event => event.key === 'Enter' && event.currentTarget.blur()}
                 class="h-8 flex-1 border border-input bg-background px-2.5 text-xs text-foreground"
@@ -1035,6 +1052,8 @@
                 step="1"
                 class="h-7 w-16 border border-input bg-background px-2 text-xs tabular-nums text-foreground"
                 bind:value={watchConfig.max_depth}
+                onfocus={() => (editingConfig = true)}
+                onblur={() => (editingConfig = false)}
                 onchange={handleMaxDepthCommit}
                 disabled={saveConfigBusy}
               />

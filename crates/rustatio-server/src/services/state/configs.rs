@@ -7,7 +7,7 @@ use crate::services::lifecycle::label_of;
 /// Refuses the values that no torrent can have. Only the settings that change are checked: a value
 /// saved by an older version never blocks the change of another one.
 #[allow(clippy::float_cmp)] // Changed or not, whatever the difference
-fn check_changes(before: &FakerConfig, after: &FakerConfig) -> Result<(), String> {
+pub fn check_changes(before: &FakerConfig, after: &FakerConfig) -> Result<(), String> {
     use rustatio_core::validation::{validate_percentage, validate_port, validate_rate};
     if after.port != before.port {
         validate_port(after.port).map_err(|e| e.to_string())?;

@@ -326,6 +326,9 @@ impl RatioFakerHandle {
             }
             let mut outcome = guard.tick(now);
             outcome.announce_due &= !guard.client_hello_pending();
+            // Before the tracker is asked: a change of settings or a save made while it answers
+            // would otherwise take the bytes left from before this step
+            self.publish(&guard);
             (outcome, guard.epoch)
         };
 
@@ -339,7 +342,6 @@ impl RatioFakerHandle {
             .await;
         }
 
-        self.publish(&*self.inner.lock().await);
         Ok(())
     }
 
@@ -354,8 +356,9 @@ impl RatioFakerHandle {
         let completed = if outcome.completed {
             let mut guard = self.inner.lock().await;
             // Stopped since: the tracker already knows that this session left
-            (!matches!(guard.stats.state, FakerState::Stopping | FakerState::Stopped))
-                .then(|| guard.build_announce_plan(TrackerEvent::Completed))
+            (!matches!(guard.stats.state, FakerState::Stopping | FakerState::Stopped)
+                && !guard.completed_must_wait(now))
+            .then(|| guard.build_announce_plan(TrackerEvent::Completed))
         } else {
             None
         };

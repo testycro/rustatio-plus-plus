@@ -1,17 +1,60 @@
 //! Tracker announces and scrapes: requests, plans and the handling of their answers.
 
 use super::{
-    announce_interval, log_debug, log_info, log_warn, AnnouncePlan, AnnounceRequest,
-    AnnounceResponse, Arc, Duration, FakerState, Instant, RatioFaker, Result, ScrapePlan,
-    TrackerEvent, SCRAPE_RETRY_DELAY,
+    announce_interval, is_forgotten, log_debug, log_info, log_warn, AnnouncePlan, AnnounceRequest,
+    AnnounceResponse, Arc, Completion, Duration, FakerState, Instant, RatioFaker, Result,
+    ScrapePlan, TrackerEvent, SCRAPE_RETRY_DELAY,
 };
 
 impl RatioFaker {
     pub(super) fn build_periodic_announce_plan(&mut self) -> AnnouncePlan {
         // "started" until an announce succeeds in this session: also after a restore (resume of
         // a paused torrent, retry), the tracker having received "stopped" at the shutdown
+        if self.dropped_by_tracker(Instant::now()) {
+            log_info!("No announce for long: the tracker has dropped this peer, it starts again");
+            self.tracker_id = None;
+            self.stats.last_announce = None;
+        }
         let started = self.stats.announce_count == 0 || self.stats.last_announce.is_none();
-        self.build_announce_plan(if started { TrackerEvent::Started } else { TrackerEvent::None })
+        let event = if started {
+            // The tracker first hears of this peer: "completed" is still to be said after it
+            if self.completion == Completion::Sending {
+                self.completion = Completion::Due;
+            }
+            TrackerEvent::Started
+        } else if self.completion == Completion::Told {
+            TrackerEvent::None
+        } else {
+            self.completion = Completion::Sending;
+            TrackerEvent::Completed
+        };
+        self.build_announce_plan(event)
+    }
+
+    /// The last announce that succeeded is too old (long pause, tracker down for long).
+    /// The download has just ended, but the tracker does not know this peer yet, or no longer:
+    /// "completed" waits for the "started" that is about to be sent.
+    pub(super) fn completed_must_wait(&mut self, now: Instant) -> bool {
+        let wait = self.client_hello_pending()
+            || self.stats.last_announce.is_none()
+            || self.dropped_by_tracker(now);
+        if wait {
+            self.completion = Completion::Due;
+        }
+        wait
+    }
+
+    /// When the next announce is due after an answer: at once when "completed" is still to be said.
+    pub(super) fn plan_next_announce(&mut self) {
+        let now = Instant::now();
+        let soon = self.completion == Completion::Due;
+        self.stats.next_announce = Some(if soon { now } else { now + self.announce_interval });
+    }
+
+    pub(super) fn dropped_by_tracker(&self, now: Instant) -> bool {
+        self.stats.last_announce.is_some_and(|last| {
+            is_forgotten(now.saturating_duration_since(last), self.announce_interval)
+        })
     }
 
     pub(super) fn build_announce_plan(&mut self, event: TrackerEvent) -> AnnouncePlan {
@@ -102,6 +145,9 @@ impl RatioFaker {
         match result {
             Ok(response) => {
                 self.clear_tracker_error();
+                if self.completion == Completion::Sending {
+                    self.completion = Completion::Told;
+                }
                 self.announce_interval = announce_interval(response.interval);
                 if response.tracker_id.is_some() {
                     self.tracker_id = response.tracker_id;
@@ -109,7 +155,7 @@ impl RatioFaker {
                 self.known_peers = response.peers;
                 self.apply_announced_peer_counts(response.complete, response.incomplete);
                 self.stats.last_announce = Some(Instant::now());
-                self.stats.next_announce = Some(Instant::now() + self.announce_interval);
+                self.plan_next_announce();
                 self.stats.announce_count += 1;
 
                 log_info!(

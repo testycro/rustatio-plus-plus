@@ -12,7 +12,7 @@ use futures_util::stream::{self, BoxStream};
 use futures_util::StreamExt;
 use serde_json::Value;
 
-use crate::logger::DaemonLog;
+use crate::logger::{global_rust_log_level, DaemonLog, Level};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Method {
@@ -52,6 +52,16 @@ pub trait Backend: Send + Sync {
 
     /// Connects to `/api/logs`.
     async fn logs(&self) -> Result<LogLines, String>;
+
+    /// The log stream has the INFO lines of the app (its announces): `RUST_LOG` allows them.
+    fn sends_info(&self) -> bool {
+        sends_info_by_env()
+    }
+}
+
+fn sends_info_by_env() -> bool {
+    let rust_log = std::env::var("RUST_LOG").unwrap_or_else(|_| "info".into());
+    global_rust_log_level(&rust_log) <= Level::Info
 }
 
 const MAX_ATTEMPTS: u32 = 3;
@@ -62,8 +72,10 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 const ACTION_TIMEOUT: Duration = Duration::from_mins(2);
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(3);
 
-const fn timeout_of(method: Method) -> Duration {
+fn timeout_of(method: Method, endpoint: &str) -> Duration {
     match method {
+        // The app reads every torrent file of the folder to answer
+        Method::Get if endpoint == "watch/files" => ACTION_TIMEOUT,
         Method::Get => REQUEST_TIMEOUT,
         Method::Post | Method::Patch | Method::Delete => ACTION_TIMEOUT,
     }
@@ -74,6 +86,7 @@ pub struct HttpBackend {
     token: Option<String>,
     client: reqwest::Client,
     log: Arc<DaemonLog>,
+    info_check: Option<fn() -> bool>,
 }
 
 impl HttpBackend {
@@ -85,7 +98,16 @@ impl HttpBackend {
             token: token.filter(|token| !token.is_empty()),
             client,
             log,
+            info_check: None,
         }
+    }
+
+    /// For an app that filters its log stream itself, whatever `RUST_LOG`: `check` tells whether
+    /// the INFO lines are sent now.
+    #[must_use]
+    pub const fn with_info_check(mut self, check: fn() -> bool) -> Self {
+        self.info_check = Some(check);
+        self
     }
 
     fn builder(&self, method: reqwest::Method, url: &str) -> reqwest::RequestBuilder {
@@ -100,6 +122,7 @@ impl HttpBackend {
         &self,
         method: Method,
         url: &str,
+        timeout: Duration,
         payload: Option<&Value>,
     ) -> Result<Option<Value>, String> {
         let verb = match method {
@@ -108,7 +131,7 @@ impl HttpBackend {
             Method::Patch => reqwest::Method::PATCH,
             Method::Delete => reqwest::Method::DELETE,
         };
-        let mut request = self.builder(verb, url).timeout(timeout_of(method));
+        let mut request = self.builder(verb, url).timeout(timeout);
         if let (Some(payload), Method::Post | Method::Patch) = (payload, method) {
             request = request.json(payload);
         }
@@ -162,9 +185,10 @@ impl Backend for HttpBackend {
             "trace",
         );
 
+        let timeout = timeout_of(method, endpoint);
         for attempt in 1..=MAX_ATTEMPTS {
             let started = Instant::now();
-            match self.attempt(method, &url, payload.as_ref()).await {
+            match self.attempt(method, &url, timeout, payload.as_ref()).await {
                 Ok(Some(data)) => {
                     if let Ok(answer) = answer_of(data) {
                         return answer;
@@ -213,6 +237,10 @@ impl Backend for HttpBackend {
             return Err(format!("HTTP {}", response.status()));
         }
         Ok(lines_of(response.bytes_stream()))
+    }
+
+    fn sends_info(&self) -> bool {
+        self.info_check.map_or_else(sends_info_by_env, |check| check())
     }
 }
 

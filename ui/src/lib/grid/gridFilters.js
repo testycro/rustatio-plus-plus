@@ -62,6 +62,12 @@ export function applyAllGridFilters(instances, filters) {
   return applyTrackerFilter(applyBaseGridFilters(instances, filters), filters);
 }
 
+/** Tags given twice at an import are kept twice by the backend: the grid shows each one once. */
+export function withUniqueTags(summary) {
+  const tags = [...new Set(summary.tags || [])];
+  return tags.length === (summary.tags || []).length ? summary : { ...summary, tags };
+}
+
 export function buildStateFilterEntries(instances) {
   const counts = new Map();
 

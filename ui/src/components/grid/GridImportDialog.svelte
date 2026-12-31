@@ -330,10 +330,11 @@
   let disableVpnPortSyncToggle = $derived(vpnPortSyncBlocked && !vpnPortSync);
 
   function buildConfig() {
-    const tags = tagsInput
+    const entered = tagsInput
       .split(',')
       .map(t => t.trim())
       .filter(Boolean);
+    const tags = [...new Set(entered)];
 
     const resolvedUploadRate = parseNumber(uploadRate, 50);
     const resolvedDownloadRate = parseNumber(downloadRate, 0);

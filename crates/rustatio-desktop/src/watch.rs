@@ -93,10 +93,10 @@ impl WatchEngine for DesktopWatchEngine {
 
     async fn start_instance(&self, id: &str) -> Result<(), String> {
         let instance_id = id.parse::<u32>().map_err(|_| "Invalid instance id")?;
-        let faker = {
+        let start = {
             let fakers = self.state.fakers.read().await;
             let instance = fakers.get(&instance_id).ok_or("Instance not found")?;
-            Arc::clone(&instance.faker)
+            instance.logged(instance_id, |faker| async move { faker.start().await })
         };
 
         // Started in the background: the announce waits for the request timeout when the
@@ -104,7 +104,7 @@ impl WatchEngine for DesktopWatchEngine {
         // of them in turn. The requests to one tracker are paced by the tracker gate.
         let state = self.state.clone();
         tauri::async_runtime::spawn(async move {
-            if let Err(e) = faker.start().await {
+            if let Err(e) = start.await {
                 log::warn!("Failed to start watch folder instance {instance_id}: {e}");
             }
             state.refresh_peer_listener_port().await;
@@ -128,7 +128,7 @@ impl WatchEngine for DesktopWatchEngine {
             };
 
             if let Some(instance) = removed {
-                let _ = instance.faker.stop().await;
+                let _ = instance.logged(id, |faker| async move { faker.stop().await }).await;
             }
         }
 

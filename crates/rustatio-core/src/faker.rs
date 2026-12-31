@@ -90,6 +90,8 @@ pub struct RatioFaker {
 
     /// An announce was made with the current peer ID: the tracker may know it.
     announced: bool,
+    /// Whether the end of the download is still to be told to the tracker.
+    completion: Completion,
     /// "stopped" announces of the clients replaced while the session ran, still to be sent.
     left_clients: Vec<AnnouncePlan>,
     /// The new client still has to say "started". Holds the epoch of the change: a start, a stop
@@ -104,6 +106,18 @@ pub struct RatioFaker {
     /// The same for the other trackers of the list, by URL (see `all_trackers`).
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     extra_peers: Vec<(String, Vec<SocketAddr>)>,
+}
+
+/// The "completed" announce, sent again with the next one when the tracker did not get it: the
+/// trackers count a download only then.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Completion {
+    /// Nothing to tell
+    Told,
+    /// The announce made at the end of the download failed
+    Due,
+    /// It is the announce on its way
+    Sending,
 }
 
 #[derive(Debug, Clone, Copy)]
