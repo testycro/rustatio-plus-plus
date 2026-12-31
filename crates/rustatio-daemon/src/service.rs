@@ -158,8 +158,11 @@ impl DaemonService {
             "env" if get => (200, self.config.to_json()),
             "env" if post => self.update_env(body),
             "env/reset" if post => {
-                self.config.reset();
+                let saved = self.config.reset();
                 self.apply_logging();
+                if let Err(e) = saved {
+                    return failure(500, &e);
+                }
                 (
                     200,
                     json!({
@@ -412,15 +415,15 @@ impl DaemonService {
                     200,
                     json!({
                         "status": "success",
-                        "message": "Settings changed until the next start",
+                        "message": "Settings changed",
                         "code": "env_updated",
                     }),
                 )
             }
             Err(error) => (
-                403,
+                if error.code == "not_saved" { 500 } else { 403 },
                 json!({
-                    "status": "forbidden",
+                    "status": if error.code == "not_saved" { "error" } else { "forbidden" },
                     "message": error.message,
                     "code": error.code,
                     "vars": error.vars,

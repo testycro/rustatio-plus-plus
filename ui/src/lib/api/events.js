@@ -141,6 +141,9 @@ function subscribeInstanceEvents(callback) {
         register('instance-summaries', event => {
           callback({ type: 'summaries', instances: event.payload });
         });
+        register('instance-configs', event => {
+          callback({ type: 'updated', instances: event.payload });
+        });
         register('instance-deleted', event => {
           callback({ type: 'deleted', id: event.payload });
         });

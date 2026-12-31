@@ -14,10 +14,7 @@ mod watch;
 mod watch_tests;
 
 use async_trait::async_trait;
-use rustatio_core::{
-    FakerState, PeerCatalog, PeerListenerService, PeerListenerStatus, PeerLookup, RatioFaker,
-    RatioFakerHandle,
-};
+use rustatio_core::{FakerState, PeerCatalog, PeerListenerService, PeerListenerStatus, PeerLookup};
 use rustatio_watch::InstanceSource;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -117,36 +114,21 @@ async fn restore_saved_instances(
     let mut auto_start_ids: Vec<u32> = Vec::new();
 
     for (id, persisted) in &saved_instances {
-        let mut config = persisted.config.clone();
-        config.initial_uploaded = persisted.cumulative_uploaded;
-        config.initial_downloaded = persisted.cumulative_downloaded;
-
         let summary = Arc::new(persisted.torrent.clone());
         let torrent = Arc::new(persisted.torrent.to_info());
 
-        match RatioFaker::new(Arc::clone(&torrent), config, Some(state.http_client().await)) {
+        match persisted.restore(Arc::clone(&torrent), state.http_client().await).await {
             Ok(faker) => {
-                let was_running =
-                    matches!(persisted.state, FakerState::Starting | FakerState::Running);
                 let source = if persisted.from_watch_folder {
                     InstanceSource::WatchFolder
                 } else {
                     InstanceSource::Manual
                 };
 
-                let faker = Arc::new(RatioFakerHandle::new(faker));
-                // Paused before closing: put back in pause (the resume announces "started").
-                // The values and the seed time come from the saved config either way.
-                if matches!(persisted.state, FakerState::Paused) {
-                    if let Err(e) = faker.pause().await {
-                        log_and_emit!(&app_handle, *id, warn, "Failed to restore pause: {}", e);
-                    }
-                }
-
                 state.fakers.write().await.insert(
                     *id,
                     FakerInstance {
-                        faker,
+                        faker: Arc::new(faker),
                         torrent,
                         summary,
                         config: persisted.config.clone(),
@@ -163,7 +145,7 @@ async fn restore_saved_instances(
                 // Running before closing, whatever its source: started again. It used to be done
                 // only for the watch folder torrents (with its auto-start on), the others came
                 // back stopped.
-                if was_running {
+                if persisted.starts_again() {
                     auto_start_ids.push(*id);
                 }
 
@@ -390,6 +372,7 @@ fn main() {
         peer_listener_status: Arc::new(RwLock::new(PeerListenerStatus::default())),
         final_state_saved: Arc::default(),
         config_changes: Arc::default(),
+        changed_configs: Arc::default(),
         save_lock: Arc::default(),
     };
 
@@ -559,7 +542,6 @@ fn main() {
             let saved_instances = saved_instances_map;
             let watch_settings =
                 state_inner.watch_settings.try_read().ok().and_then(|guard| guard.clone());
-            let default_config = Arc::clone(&state_inner.default_config);
             let watch_state = Arc::clone(&state_inner.watch);
 
             let scheduler_state = state_inner.clone();
@@ -571,8 +553,7 @@ fn main() {
                     .await;
                 drop(restoring);
 
-                let mut watch =
-                    watch::build_watch_service(state_inner, default_config, watch_settings);
+                let mut watch = watch::build_watch_service(state_inner, watch_settings);
                 if let Err(e) = watch.start().await {
                     log::error!("Failed to start watch service: {e}");
                 }

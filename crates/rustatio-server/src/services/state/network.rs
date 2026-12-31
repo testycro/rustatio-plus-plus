@@ -152,16 +152,7 @@ impl AppState {
             }
             Err(err) => {
                 tracing::warn!("Peer listener disabled: {err}");
-                listener.lock().await.set_desired_port(None);
-                let current = self.peer_listener_status().await;
-                self.set_peer_listener_status(PeerListenerStatus {
-                    enabled: true,
-                    desired_port: None,
-                    bound_port: None,
-                    active_torrents: current.active_torrents,
-                    last_error: Some(err),
-                })
-                .await;
+                listener.lock().await.set_unavailable(err);
             }
         }
     }

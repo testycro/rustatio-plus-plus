@@ -3,7 +3,7 @@
 use super::{
     now_timestamp, AppState, Arc, Duration, EventBroadcaster, FakerConfig, FakerInstance,
     FakerState, FakerStats, HashMap, InstanceEvent, InstanceLifecycle, Ordering, PersistedInstance,
-    PersistedRuntime, PersistedState, RatioFaker, RatioFakerHandle, SAVE_DELAY,
+    PersistedRuntime, PersistedState, PostStopAction, RatioFaker, RatioFakerHandle, SAVE_DELAY,
     SHUTDOWN_STOP_TIMEOUT,
 };
 
@@ -79,8 +79,16 @@ impl AppState {
                 persisted.state
             );
 
-            let mut faker_config = persisted.config.clone();
+            let mut config = persisted.config.clone();
+            self.apply_forwarded_port_to_config(&mut config);
+            let mut faker_config = config.clone();
             let runtime = persisted.runtime.as_ref();
+            // Ended while its last announce was on its way, before it was deleted: it runs again,
+            // and is deleted at once by its limit
+            let to_delete = matches!(persisted.state, FakerState::Stopping)
+                && persisted.config.post_stop_action == PostStopAction::DeleteInstance
+                && runtime.is_some_and(|rt| rt.stop_condition_met);
+            let saved_state = if to_delete { FakerState::Running } else { persisted.state };
             faker_config.initial_uploaded =
                 runtime.map_or(persisted.cumulative_uploaded, |rt| rt.uploaded);
             faker_config.initial_downloaded =
@@ -111,15 +119,17 @@ impl AppState {
                     let restored_stats = runtime.map_or_else(
                         || {
                             let mut stats = faker.stats_snapshot();
-                            stats.state = persisted.state;
+                            stats.state = saved_state;
                             stats
                         },
                         |value| {
-                            Self::stats_from_runtime(
+                            let mut stats = Self::stats_from_runtime(
                                 value,
-                                persisted.state,
+                                saved_state,
                                 persisted.config.post_stop_action,
-                            )
+                            );
+                            stats.stop_condition_met &= !to_delete;
+                            stats
                         },
                     );
 
@@ -127,7 +137,7 @@ impl AppState {
                         faker: Arc::new(RatioFakerHandle::new(faker)),
                         torrent,
                         summary,
-                        config: persisted.config.clone(),
+                        config,
                         torrent_info_hash: persisted.torrent.info_hash,
                         cumulative_uploaded: persisted.cumulative_uploaded,
                         cumulative_downloaded: persisted.cumulative_downloaded,
@@ -147,7 +157,7 @@ impl AppState {
                         auto_started: false,
                     });
 
-                    if matches!(persisted.state, FakerState::Starting | FakerState::Running) {
+                    if matches!(saved_state, FakerState::Starting | FakerState::Running) {
                         auto_start_ids.push(id.clone());
                     }
 
@@ -385,6 +395,7 @@ impl AppState {
             is_idling: stats.is_idling,
             idling_reason: stats.idling_reason.clone(),
             tracker_error: stats.tracker_error.clone(),
+            completion_due: stats.completion_due,
             announce_count: stats.announce_count,
         }
     }
@@ -410,6 +421,7 @@ impl AppState {
             tracker_error: runtime.tracker_error.clone(),
             tracker_retry_attempt: 0,
             tracker_retry_at_ms: None,
+            completion_due: runtime.completion_due,
             session_uploaded: runtime.session_uploaded,
             session_downloaded: runtime.session_downloaded,
             session_ratio: runtime.session_ratio,

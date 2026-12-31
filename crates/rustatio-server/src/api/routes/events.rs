@@ -36,6 +36,21 @@ fn to_log_event(log_event: &LogEvent) -> Event {
     Event::default().event("log").json_data(log_event).unwrap_or_else(|_| Event::default())
 }
 
+/// The live events, until the client misses some of them (too slow while many are sent): the stream
+/// then ends, the client connects again and reads everything again, as after a lost connection.
+fn instance_events(
+    rx: broadcast::Receiver<InstanceEvent>,
+) -> impl Stream<Item = Result<Event, Infallible>> {
+    BroadcastStream::new(rx)
+        .take_while(|result| {
+            if let Err(e) = result {
+                tracing::warn!("Slow event client disconnected, to read the instances again: {e}");
+            }
+            result.is_ok()
+        })
+        .filter_map(|result| result.ok().map(|event| Ok(to_sse_event(&event))))
+}
+
 fn combined_stream(
     log_rx: broadcast::Receiver<LogEvent>,
     instance_rx: broadcast::Receiver<InstanceEvent>,
@@ -47,12 +62,15 @@ fn combined_stream(
             instances: summaries,
         }))]);
 
-    let instances = BroadcastStream::new(instance_rx)
-        .filter_map(|result| result.ok().map(|event| Ok(to_sse_event(&event))));
+    // Ended with the events: `merge` alone would go on with the logs
+    let instances = instance_events(instance_rx).map(Some).chain(tokio_stream::once(None));
     let logs = BroadcastStream::new(log_rx)
-        .filter_map(|result| result.ok().map(|event| Ok(to_log_event(&event))));
+        .filter_map(|result| result.ok().map(|event| Some(Ok(to_log_event(&event)))));
 
-    initial.chain(instances.merge(logs))
+    initial.chain(futures::StreamExt::filter_map(
+        instances.merge(logs).take_while(Option::is_some),
+        futures::future::ready,
+    ))
 }
 
 #[utoipa::path(
@@ -102,10 +120,7 @@ pub async fn instances_sse(
             instances: summaries,
         }))]);
 
-    let live = BroadcastStream::new(rx)
-        .filter_map(|result| result.ok().map(|event| Ok(to_sse_event(&event))));
-
-    Sse::new(initial.chain(live)).keep_alive(KeepAlive::default())
+    Sse::new(initial.chain(instance_events(rx))).keep_alive(KeepAlive::default())
 }
 
 #[utoipa::path(
@@ -168,6 +183,21 @@ mod tests {
             Some(Ok(event)) => event_text(event).await,
             _ => String::new(),
         }
+    }
+
+    #[tokio::test]
+    async fn a_client_that_missed_events_is_disconnected() {
+        let (_log_tx, log_rx) = broadcast::channel(4);
+        let (instance_tx, instance_rx) = broadcast::channel(2);
+        let stream = combined_stream(log_rx, instance_rx, Vec::new());
+        for id in ["a", "b", "c"] {
+            let _ = instance_tx.send(InstanceEvent::Deleted { id: id.to_string() });
+        }
+        let read = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            StreamExt::collect::<Vec<_>>(stream),
+        );
+        assert_eq!(read.await.expect("ended").len(), 1, "only the first snapshot");
     }
 
     #[test]

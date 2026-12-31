@@ -1,8 +1,7 @@
 //! Changes of the configuration of instances (trackers included).
 
 use super::{
-    AppState, Arc, FakerConfig, FakerState, Ordering, TorrentInfo, TrackerEditError,
-    TrackerEditResponse,
+    AppState, Arc, FakerConfig, Ordering, TorrentInfo, TrackerEditError, TrackerEditResponse,
 };
 
 /// The initial upload ("already uploaded") is a starting point: it can be chosen until something
@@ -122,74 +121,53 @@ impl AppState {
             .map_err(|e| format!("Failed to update faker config: {e}"))?;
         instance.config = config;
         self.config_changes.fetch_add(1, Ordering::Release);
+        if let Ok(mut changed) = self.changed_configs.lock() {
+            changed.insert(instance_id);
+        }
         Ok(())
     }
 
+    /// The settings a new instance gets: the default preset, resolved now (default client, its
+    /// version and its port), or the settings saved as default.
+    pub async fn new_instance_config(&self) -> FakerConfig {
+        let preset = self.default_preset_settings.read().await.clone();
+        if let Some(settings) = preset {
+            return settings.into();
+        }
+        let saved = self.default_config.read().await.clone();
+        saved.unwrap_or_else(|| FakerConfig::default().with_default_client())
+    }
+
+    /// Change some settings of an instance and save them at once: refused when they cannot be.
     pub async fn apply_instance_config(
         &self,
         instance_id: u32,
-        config: FakerConfig,
+        changes: &serde_json::Value,
     ) -> Result<(), String> {
-        let old_config = {
-            let mut fakers = self.fakers.write().await;
+        let previous = {
+            let fakers = self.fakers.read().await;
             let instance = fakers
-                .get_mut(&instance_id)
+                .get(&instance_id)
                 .ok_or_else(|| format!("Instance {instance_id} not found"))?;
-
             let stats = instance.faker.stats_snapshot();
-            if matches!(
-                stats.state,
-                FakerState::Running | FakerState::Starting | FakerState::Paused
-            ) {
-                return Err("Cannot update config while faker is running".to_string());
+            let mut config = instance.config.clone();
+            config.completion_percent = stats.torrent_completion;
+            if nothing_sent(stats.uploaded, config.initial_uploaded) {
+                config.initial_uploaded = stats.uploaded;
             }
-
-            let old_config = instance.config.clone();
-            let old_uploaded = (stats.uploaded, instance.cumulative_uploaded);
-            let mut faker_config = config.clone();
-            faker_config.initial_uploaded = instance.cumulative_uploaded;
-            faker_config.initial_downloaded = instance.cumulative_downloaded;
-            instance
-                .faker
-                .update_config(faker_config, Some(self.http_client().await))
-                .await
-                .map_err(|e| format!("Failed to update faker config: {e}"))?;
-            if nothing_sent(stats.uploaded, old_config.initial_uploaded)
-                && stats.uploaded != config.initial_uploaded
-            {
-                instance.faker.set_initial_uploaded(config.initial_uploaded).await;
-                instance.cumulative_uploaded = config.initial_uploaded;
-            }
-            instance.config = config.clone();
-            (old_config, old_uploaded)
+            config
         };
-        let (old_config, (old_uploaded, old_cumulative)) = old_config;
+        self.change_config(instance_id, changes).await?;
 
         if let Err(err) = self.save_state().await {
-            let mut fakers = self.fakers.write().await;
-            if let Some(instance) = fakers.get_mut(&instance_id) {
-                instance.config = old_config.clone();
-                if instance.cumulative_uploaded != old_cumulative {
-                    instance.faker.set_initial_uploaded(old_uploaded).await;
-                    instance.cumulative_uploaded = old_cumulative;
-                }
-                let mut faker_config = old_config;
-                faker_config.initial_uploaded = instance.cumulative_uploaded;
-                faker_config.initial_downloaded = instance.cumulative_downloaded;
-                instance
-                    .faker
-                    .update_config(faker_config, Some(self.http_client().await))
-                    .await
-                    .map_err(|e| {
-                        format!("{err}; rollback failed while restoring previous config: {e}")
-                    })?;
-            }
-
+            let back = serde_json::to_value(previous).map_err(|e| e.to_string())?;
+            self.change_config(instance_id, &back).await.map_err(|e| {
+                format!("{err}; rollback failed while restoring previous config: {e}")
+            })?;
             return Err(err);
         }
 
         self.refresh_peer_listener_port().await;
-
         Ok(())
     }
 }

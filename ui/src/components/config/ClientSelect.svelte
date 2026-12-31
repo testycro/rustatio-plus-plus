@@ -32,12 +32,14 @@
     if (event.key === 'Escape') {
       isOpen = false;
     } else if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
       toggle();
     }
   }
 
   function handleOptionKeydown(event, clientId) {
     if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
       select(clientId);
     }
   }

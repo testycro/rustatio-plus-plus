@@ -49,11 +49,15 @@ pub struct RunnerConfig {
     pub torrent_name: String,
     pub torrent_size: u64,
     pub config_path: Option<String>,
+    pub trackers: Vec<String>,
+    pub tracker_error_action: crate::cli::TrackerErrorActionArg,
+    pub scrape_interval: u64,
+    pub proxy: Option<rustatio_core::ProxySettings>,
 }
 
 impl RunnerConfig {
     /// The options `resume` restores.
-    pub const fn run_options(&self) -> RunOptions {
+    pub fn run_options(&self) -> RunOptions {
         RunOptions {
             stop_downloaded: self.stop_downloaded,
             stop_time: self.stop_time,
@@ -68,11 +72,15 @@ impl RunnerConfig {
             target_upload: self.target_upload,
             target_download: self.target_download,
             progressive_duration: self.progressive_duration,
+            trackers: self.trackers.clone(),
+            tracker_error_action: self.tracker_error_action,
+            scrape_interval: self.scrape_interval,
+            proxied: self.proxy.is_some(),
         }
     }
 
     /// Runs with the options of a saved session.
-    pub const fn apply_run_options(&mut self, options: &RunOptions) {
+    pub fn apply_run_options(&mut self, options: &RunOptions) {
         self.stop_downloaded = options.stop_downloaded;
         self.stop_time = options.stop_time;
         self.idle_when_no_leechers = options.idle_when_no_leechers;
@@ -86,6 +94,9 @@ impl RunnerConfig {
         self.target_upload = options.target_upload;
         self.target_download = options.target_download;
         self.progressive_duration = options.progressive_duration;
+        self.trackers.clone_from(&options.trackers);
+        self.tracker_error_action = options.tracker_error_action;
+        self.scrape_interval = options.scrape_interval;
     }
 
     /// The session to save for this run, ended with `stats`.
@@ -157,8 +168,11 @@ pub async fn run_json_mode(config: RunnerConfig) -> Result<()> {
     // Emit init event
     OutputEvent::init().emit();
 
+    let http_client =
+        crate::network::client(config.proxy.as_ref()).map_err(|e| anyhow::anyhow!(e))?;
+
     // Load torrent
-    let torrent = load_torrent(&config.torrent_path)?;
+    let torrent = load_run_torrent(&config)?;
     OutputEvent::TorrentLoaded((&torrent).into()).emit();
 
     // Create faker config
@@ -169,7 +183,7 @@ pub async fn run_json_mode(config: RunnerConfig) -> Result<()> {
     let client_config = ClientConfig::get(&client_type, config.client_version.clone());
 
     // Create faker
-    let mut faker = RatioFaker::new(Arc::new(torrent), faker_config, None)
+    let mut faker = RatioFaker::new(Arc::new(torrent), faker_config, http_client)
         .map_err(|e| anyhow::anyhow!("Failed to create faker: {e}"))?;
 
     // Start faker
@@ -249,17 +263,16 @@ pub async fn run_json_mode(config: RunnerConfig) -> Result<()> {
                     break;
                 }
 
-                // Nothing is sent nor announced while paused
-                if faker.state() == FakerState::Running {
-                    if let Err(e) = faker.update().await {
-                        OutputEvent::error(format!("Update error: {e}")).emit();
-                    }
+                if let Err(e) = step(&mut faker).await {
+                    OutputEvent::error(format!("Update error: {e}")).emit();
                 }
 
+                let retrying = waits_for_tracker(&config, &faker);
                 let stats = faker.stats();
 
                 // Check if stopped by stop condition
-                if matches!(stats.state, FakerState::Stopped) {
+                if matches!(stats.state, FakerState::Stopped) && !retrying {
+                    report_tracker_error(&mut tracker_error, stats);
                     stop_reason = determine_stop_reason(&config, stats);
                     break;
                 }
@@ -356,6 +369,34 @@ pub fn load_torrent(path: &Path) -> Result<TorrentInfo> {
     TorrentInfo::from_file_summary(path).context("Failed to parse torrent file")
 }
 
+/// The torrent of the run, with the trackers given on the command line.
+pub fn load_run_torrent(config: &RunnerConfig) -> Result<TorrentInfo> {
+    let torrent = load_torrent(&config.torrent_path)?;
+    if config.trackers.is_empty() {
+        return Ok(torrent);
+    }
+    torrent.with_trackers(&config.trackers).map_err(|e| anyhow::anyhow!(e))
+}
+
+/// The run is stopped by an unavailable tracker and goes on by itself when the tracker is back.
+pub fn waits_for_tracker(config: &RunnerConfig, faker: &RatioFaker) -> bool {
+    config.tracker_error_action == crate::cli::TrackerErrorActionArg::Stop
+        && faker.can_retry_tracker()
+}
+
+/// One step of a run: the update of a running faker, or a new try once a tracker that was
+/// unavailable stopped it (`--tracker-error-action stop`).
+pub async fn step(faker: &mut RatioFaker) -> std::result::Result<(), rustatio_core::FakerError> {
+    if faker.state() == FakerState::Running {
+        faker.update().await
+    } else if faker.can_retry_tracker() && faker.tracker_retry_due_now() {
+        faker.recover_tracker_and_announce().await.map(|_| ())
+    } else {
+        // Nothing is sent nor announced while paused
+        Ok(())
+    }
+}
+
 /// Create `FakerConfig` from `RunnerConfig`
 pub fn create_faker_config(config: &RunnerConfig) -> FakerConfig {
     FakerConfig {
@@ -382,12 +423,12 @@ pub fn create_faker_config(config: &RunnerConfig) -> FakerConfig {
         stop_at_seed_time: config.stop_time.map(|hours| (hours * 3600.0) as u64),
         idle_when_no_leechers: config.idle_when_no_leechers,
         idle_when_no_seeders: config.idle_when_no_seeders,
-        scrape_interval: 60,
+        scrape_interval: config.scrape_interval,
         update_interval_seconds: 5,
         post_stop_action: config.post_stop_action.into(),
         archive_on_delete: false,
         archive_dir: None,
-        tracker_error_action: rustatio_core::TrackerErrorAction::default(),
+        tracker_error_action: config.tracker_error_action.into(),
         progressive_rates: config.progressive,
         target_upload_rate: config.target_upload,
         target_download_rate: config.target_download,
@@ -499,6 +540,10 @@ mod tests {
             torrent_name: "t".to_string(),
             torrent_size: 1024,
             config_path: None,
+            trackers: vec!["https://other.test/announce".to_string()],
+            tracker_error_action: crate::cli::TrackerErrorActionArg::Stop,
+            scrape_interval: 120,
+            proxy: None,
         }
     }
 

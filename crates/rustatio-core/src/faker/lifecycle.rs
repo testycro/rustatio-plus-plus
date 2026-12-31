@@ -117,6 +117,7 @@ impl RatioFaker {
             tracker_error: None,
             tracker_retry_attempt: 0,
             tracker_retry_at_ms: None,
+            completion_due: false,
 
             // Session stats (starts fresh at 0)
             session_uploaded: 0,
@@ -213,9 +214,17 @@ impl RatioFaker {
         }
 
         log_info!("Starting ratio faker for torrent: {}", self.torrent.name);
+        if matches!(self.stats.state, FakerState::Stopped) {
+            self.refresh_client();
+        }
         self.epoch += 1;
         self.restore_pending = false;
-        self.completion = Completion::Told;
+        // The end of the download that the tracker did not get is told after this "started"
+        if self.stats.left > 0 {
+            self.completion = Completion::Told;
+        } else if self.completion == Completion::Sending {
+            self.completion = Completion::Due;
+        }
 
         self.reset_session_state_for_start(true);
         self.forget_peer_counts();
@@ -321,6 +330,11 @@ impl RatioFaker {
         // the session, its averages and the climb of progressive rates start again from 0
         Self::clear_session(&mut stats);
         self.session_base = stats.elapsed_time;
+        self.completion = if stats.completion_due && stats.left == 0 {
+            Completion::Due
+        } else {
+            Completion::Told
+        };
         self.stats = stats;
         self.refresh_ratio();
         Self::update_progress_and_eta_with_size(
@@ -505,7 +519,7 @@ impl RatioFaker {
         let outcome = self.tick(now);
 
         if outcome.completed && !self.completed_must_wait(now) {
-            let result = self.build_announce_plan(TrackerEvent::Completed).execute().await;
+            let result = self.begin_completed().execute().await;
             self.apply_completed_announce_result(result);
         }
 
@@ -533,12 +547,17 @@ impl RatioFaker {
     pub(super) fn apply_completed_announce_result(&mut self, result: Result<AnnounceResponse>) {
         match result {
             Ok(response) => {
+                if self.completion == Completion::Announcing {
+                    self.completion = Completion::Told;
+                }
                 self.known_peers = response.peers;
                 self.apply_announced_peer_counts(response.complete, response.incomplete);
                 self.stats.announce_count += 1;
             }
             Err(e) => {
-                self.completion = Completion::Due;
+                if self.stats.left == 0 {
+                    self.completion = Completion::Due;
+                }
                 log_warn!("Completion announce failed, sent again with the next one: {}", e);
             }
         }

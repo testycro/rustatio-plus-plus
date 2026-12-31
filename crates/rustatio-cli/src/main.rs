@@ -2,6 +2,7 @@
 
 mod cli;
 mod json;
+mod network;
 mod runner;
 mod session;
 mod tui;
@@ -47,10 +48,15 @@ async fn main() -> Result<()> {
             target_upload,
             target_download,
             progressive_duration,
+            proxy,
+            no_proxy,
+            trackers,
+            tracker_error_action,
+            scrape_interval,
             config: config_file,
             json,
             interval,
-            resume,
+            resume: _,
             save_session,
             no_save_session,
         } => {
@@ -91,10 +97,11 @@ async fn main() -> Result<()> {
             let torrent_info = runner::load_torrent(&torrent)?;
             let info_hash = torrent_info.info_hash_hex();
 
-            // The saved session of this torrent: its totals and times go on, with or without
-            // --resume (a start used to overwrite them). --resume also takes its completion.
+            // The saved session of this torrent: its totals, times and completion go on, as in
+            // the other versions. The tracker would otherwise be told that a torrent already
+            // downloaded has everything left.
             let saved_session = Session::load_for_hash(&info_hash);
-            let existing_session = saved_session.as_ref().filter(|_| resume);
+            let proxy = proxy_or_exit(proxy, no_proxy, saved_session.as_ref(), json);
             if let (Some(session), false) = (saved_session.as_ref(), json) {
                 eprintln!(
                     "Continuing session: {} uploaded, ratio {:.3}",
@@ -119,9 +126,9 @@ async fn main() -> Result<()> {
                 upload_rate: effective_upload_rate,
                 download_rate: effective_download_rate,
                 port: effective_port,
-                // A resumed session goes on where it was (a seeded torrent is not downloaded
+                // A known torrent goes on where it was (a seeded torrent is not downloaded
                 // again), unless the command line says otherwise
-                completion: start_completion(completion, existing_session),
+                completion: start_completion(completion, saved_session.as_ref()),
                 initial_uploaded: totals.uploaded,
                 initial_downloaded: totals.downloaded,
                 initial_elapsed_secs: totals.elapsed_secs,
@@ -152,6 +159,10 @@ async fn main() -> Result<()> {
                     .as_ref()
                     .and_then(|path| path.canonicalize().ok())
                     .map(|path| path.to_string_lossy().into_owned()),
+                trackers,
+                tracker_error_action,
+                scrape_interval,
+                proxy,
             };
 
             if json {
@@ -167,6 +178,8 @@ async fn main() -> Result<()> {
             download_rate,
             stop_ratio,
             stop_uploaded,
+            proxy,
+            no_proxy,
             json,
             interval,
             no_save_session,
@@ -201,6 +214,8 @@ async fn main() -> Result<()> {
                 }
                 std::process::exit(1);
             }
+
+            let proxy = proxy_or_exit(proxy, no_proxy, Some(&session), json);
 
             if !json {
                 eprintln!(
@@ -258,6 +273,10 @@ async fn main() -> Result<()> {
                 torrent_name: session.torrent_name.clone(),
                 torrent_size: session.torrent_size,
                 config_path: session.config_path.clone(),
+                trackers: Vec::new(),
+                tracker_error_action: cli::TrackerErrorActionArg::Retry,
+                scrape_interval: 60,
+                proxy,
             };
             // The stop conditions, idling, randomization... of the run that was saved
             config.apply_run_options(&session.options);
@@ -442,7 +461,7 @@ async fn main() -> Result<()> {
                     println!(
                         "Sessions are created when you run `rustatio start` (saved by default)."
                     );
-                    println!("Use --resume to continue from a saved session.");
+                    println!("Starting the same torrent again continues its session.");
                 } else {
                     use comfy_table::{
                         presets::UTF8_FULL_CONDENSED, Cell, Color, ContentArrangement, Table,
@@ -492,7 +511,7 @@ async fn main() -> Result<()> {
                     println!();
                     println!("Commands:");
                     println!("  rustatio resume <hash>            Resume a session by hash");
-                    println!("  rustatio start <file> --resume    Resume by torrent file");
+                    println!("  rustatio start <file>             Continue by torrent file");
                     println!("  rustatio sessions --delete <hash> Delete a session");
                 }
             }
@@ -532,7 +551,30 @@ fn start_totals(
     }
 }
 
-/// The completion a `start` begins with: the one given, the one of the session it resumes, or 0.
+/// The proxy of the run. Ends the program when the saved session ran through one and none is given.
+fn proxy_or_exit(
+    option: Option<String>,
+    no_proxy: bool,
+    session: Option<&Session>,
+    json: bool,
+) -> Option<rustatio_core::ProxySettings> {
+    if no_proxy {
+        return None;
+    }
+    let proxied = session.is_some_and(|session| session.options.proxied);
+    let proxy = network::wanted(option, std::env::var(network::PROXY_VARIABLE).ok());
+    if let Err(message) = network::check_session(proxied, proxy.as_ref()) {
+        if json {
+            json::OutputEvent::error(message).emit();
+        } else {
+            eprintln!("Error: {message}");
+        }
+        std::process::exit(1);
+    }
+    proxy
+}
+
+/// The completion a `start` begins with: the one given, the one of the saved session, or 0.
 fn start_completion(given: Option<f64>, session: Option<&Session>) -> f64 {
     given.or_else(|| session.map(|session| session.completion_percent)).unwrap_or(0.0)
 }
@@ -673,7 +715,7 @@ mod tests {
     #[test]
     fn a_start_goes_on_from_the_totals_of_the_saved_session() {
         let session = saved_session();
-        // Before the fix, a start without --resume began again from 0 and overwrote them
+        // Before the fix, a start began again from 0 and overwrote them
         let totals = start_totals(None, None, Some(&session));
         let expected = StartTotals {
             uploaded: 9_000,

@@ -6,7 +6,7 @@
   import { WATCH_ACTIONS } from '$lib/daemon/watchRules.js';
   import { field } from '$lib/daemon/ui.js';
 
-  let { data, edit, remember } = $props();
+  let { data, edit, remember, enterField } = $props();
 
   const label = 'text-[0.6875rem] font-semibold uppercase tracking-wider text-muted-foreground';
 
@@ -49,7 +49,7 @@
     value={data.tags}
     placeholder={data.action === 'addtags' ? t('wr_ph_tags') : 'Err {time}'}
     title={t('wr_tags_hint')}
-    onfocus={remember}
+    onfocus={enterField}
     oninput={e => edit({ tags: e.currentTarget.value })}
   />
   <span class="mt-0.5 block text-[0.6875rem] text-muted-foreground">{t('wr_tags_hint')}</span>
@@ -64,7 +64,7 @@
       class="{field} min-w-0 flex-1"
       value={data[setting.key]}
       title={t(setting.title)}
-      onfocus={remember}
+      onfocus={enterField}
       oninput={e => edit({ [setting.key]: e.currentTarget.value })}
     />
   </label>
@@ -80,7 +80,7 @@
       value={data[key]}
       placeholder={t('wr_none')}
       title={t(hint)}
-      onfocus={remember}
+      onfocus={enterField}
       oninput={e => edit({ [key]: e.currentTarget.value })}
     />
   </label>

@@ -138,7 +138,14 @@
 
   // ---- History -------------------------------------------------------------------------
 
+  // A text field was entered: a step of the history only once something is typed
+  let entered = false;
+  function enterField() {
+    entered = true;
+  }
+
   function remember() {
+    entered = false;
     past = [...past.slice(-49), { nodes, edges }];
     future = [];
     notice = '';
@@ -224,6 +231,7 @@
   }
 
   function edit(changes) {
+    if (entered) remember();
     const id = current?.id;
     nodes = nodes.map(n => (n.id === id ? { ...n, data: { ...n.data, ...changes } } : n));
   }
@@ -542,7 +550,7 @@
                   aria-label={t('wf_value')}
                   placeholder={atom.op === ':' ? t('ph_ex') : t('ph_val_only')}
                   value={atom.val}
-                  onfocus={remember}
+                  onfocus={enterField}
                   oninput={e => editAtom(index, { val: e.currentTarget.value })}
                 />
               </div>
@@ -569,10 +577,10 @@
             rows="5"
             spellcheck="false"
             value={data.text}
-            onfocus={remember}
+            onfocus={enterField}
             oninput={e => edit({ text: e.currentTarget.value.replace(/\n/g, ' ') })}></textarea>
         {:else if data.kind === 'action' && watcher}
-          <WatchActionPanel {data} {edit} {remember} />
+          <WatchActionPanel {data} {edit} {remember} {enterField} />
         {:else if data.kind === 'action'}
           <label class="mb-2 block text-xs">
             {t('wf_action')}
@@ -612,7 +620,7 @@
                 class="{field} w-full"
                 placeholder={t('ph_val')}
                 value={data.value}
-                onfocus={remember}
+                onfocus={enterField}
                 oninput={e => edit({ value: e.currentTarget.value })}
               />
             </div>
@@ -634,7 +642,7 @@
               class="{field} w-full"
               placeholder={t('ph_param')}
               value={data.text}
-              onfocus={remember}
+              onfocus={enterField}
               oninput={e => edit({ text: e.currentTarget.value })}
             />
           {/if}

@@ -70,7 +70,7 @@ pub async fn start_faker(
         }
     }
     if let Err(e) = state.app.change_instance_config(&id, &request.config).await {
-        return ApiError::response(StatusCode::INTERNAL_SERVER_ERROR, e);
+        return ApiError::response(StatusCode::BAD_REQUEST, e);
     }
 
     match state.app.start_instance(&id).await {
@@ -295,6 +295,20 @@ mod tests {
                 start_faker(State(state.clone()), Path(id.to_string()), Json(request)).await;
             assert_eq!(response.status(), StatusCode::BAD_REQUEST);
             assert!(!app.instance_exists(id).await);
+        }
+
+        // The same setting refused for an instance that exists: 400, not "instance not found"
+        let torrent = TorrentInfo { total_size: 1024, ..TorrentInfo::default() };
+        app.create_instance("good", torrent, FakerConfig::default()).await.expect("created");
+        for (id, status) in [("good", StatusCode::BAD_REQUEST), ("gone", StatusCode::NOT_FOUND)] {
+            let changes = serde_json::json!({ "port": 0 });
+            let response = crate::api::routes::instances::update_instance_config(
+                State(state.clone()),
+                Path(id.to_string()),
+                Json(changes),
+            )
+            .await;
+            assert_eq!(response.status(), status);
         }
     }
 }

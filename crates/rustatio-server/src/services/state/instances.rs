@@ -509,16 +509,23 @@ impl AppState {
         let instances = self.instances.read().await;
         if let Some(existing) = instances.get(&context.id) {
             if existing.torrent_info_hash == torrent_info_hash {
-                let (elapsed_secs, seeding_secs, completion) = existing.faker.with_stats(|stats| {
+                // It is about to be replaced: nothing is counted after its totals are read, the
+                // tracker would be told less by the new one than by its "stopped"
+                let _ = existing.faker.pause_active().await;
+                let read = |stats: &FakerStats| {
                     (
+                        stats.uploaded,
+                        stats.downloaded,
                         stats.elapsed_time.as_secs(),
                         stats.seeding_time.as_secs(),
                         stats.torrent_completion,
                     )
-                });
+                };
+                let (uploaded, downloaded, elapsed_secs, seeding_secs, completion) =
+                    existing.faker.with_stats(read);
                 return ExistingInstanceState {
-                    cumulative_uploaded: existing.cumulative_uploaded,
-                    cumulative_downloaded: existing.cumulative_downloaded,
+                    cumulative_uploaded: uploaded,
+                    cumulative_downloaded: downloaded,
                     elapsed_secs,
                     seeding_secs,
                     created_at: existing.created_at,

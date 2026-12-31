@@ -1,7 +1,7 @@
 //! Stats, identity and settings of a faker: read access and changes while it runs.
 
 use super::{
-    Arc, Duration, FakerConfig, FakerError, FakerState, FakerStats, RatioFaker, Result,
+    Arc, Completion, Duration, FakerConfig, FakerError, FakerState, FakerStats, RatioFaker, Result,
     TorrentInfo, TrackerClient,
 };
 
@@ -13,7 +13,7 @@ impl RatioFaker {
 
     /// Non-async stats snapshot (for synchronous exit-save contexts)
     pub fn stats_snapshot(&self) -> FakerStats {
-        self.stats.clone()
+        FakerStats { completion_due: self.completion != Completion::Told, ..self.stats.clone() }
     }
 
     pub fn peer_id(&self) -> &str {
@@ -77,6 +77,10 @@ impl RatioFaker {
                 100.0
             };
             self.refresh_ratio();
+            // Not complete any more: nothing is left to tell
+            if self.stats.left > 0 {
+                self.completion = Completion::Told;
+            }
         }
 
         // Same stop ratio settings: keep the target already drawn, instead of a new one each time
@@ -134,6 +138,7 @@ impl RatioFaker {
             tracker_error: None,
             tracker_retry_attempt: 0,
             tracker_retry_at_ms: None,
+            completion_due: false,
             session_uploaded: 0,
             session_downloaded: 0,
             session_ratio: 0.0,

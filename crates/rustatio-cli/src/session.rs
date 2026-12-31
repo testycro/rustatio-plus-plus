@@ -100,6 +100,12 @@ pub struct RunOptions {
     pub target_upload: Option<f64>,
     pub target_download: Option<f64>,
     pub progressive_duration: f64,
+    /// The trackers given instead of those of the torrent
+    pub trackers: Vec<String>,
+    pub tracker_error_action: crate::cli::TrackerErrorActionArg,
+    pub scrape_interval: u64,
+    /// The run went through a proxy. Its URL is not saved: it may hold a password.
+    pub proxied: bool,
 }
 
 /// The defaults of the command line.
@@ -119,6 +125,10 @@ impl Default for RunOptions {
             target_upload: None,
             target_download: None,
             progressive_duration: 1.0,
+            trackers: Vec::new(),
+            tracker_error_action: crate::cli::TrackerErrorActionArg::Retry,
+            scrape_interval: 60,
+            proxied: false,
         }
     }
 }

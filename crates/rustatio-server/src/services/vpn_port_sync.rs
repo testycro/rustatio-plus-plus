@@ -66,13 +66,32 @@ impl VpnPortSync {
     }
 }
 
+/// Asks for the port once, before the saved instances are restored: it often changed since (the VPN
+/// restarts with the server), and their first announce would give the previous one to the trackers.
+pub async fn read_port_before_restore(state: &AppState, config: VpnPortSyncConfig) {
+    if !config.enabled {
+        return;
+    }
+    let Ok(client) = build_client() else {
+        return;
+    };
+    match fetch_forwarded_port(&client, &GluetunAuth::from_env()).await {
+        Ok(port) => state.set_current_forwarded_port(Some(port)),
+        Err(err) => tracing::debug!("VPN forwarded port not known at startup: {}", err),
+    }
+}
+
+fn build_client() -> reqwest::Result<reqwest::Client> {
+    reqwest::Client::builder().timeout(Duration::from_secs(2)).build()
+}
+
 async fn sync_loop(
     state: AppState,
     config: VpnPortSyncConfig,
     mut shutdown_rx: mpsc::Receiver<()>,
 ) {
     let auth = GluetunAuth::from_env();
-    let client = match reqwest::Client::builder().timeout(Duration::from_secs(2)).build() {
+    let client = match build_client() {
         Ok(client) => client,
         Err(err) => {
             tracing::error!("VPN port sync failed to build HTTP client: {}", err);

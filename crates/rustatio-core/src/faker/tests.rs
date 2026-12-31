@@ -2273,7 +2273,8 @@ fn a_scrape_does_not_cancel_the_recovery_of_a_stopped_faker() {
 
 #[test]
 fn a_failed_completed_announce_is_sent_again_with_the_next_one() {
-    let mut faker = sample_faker(43, FakerConfig::default());
+    let whole = FakerConfig { completion_percent: 100.0, ..FakerConfig::default() };
+    let mut faker = sample_faker(43, whole);
     let event = |faker: &mut RatioFaker| {
         faker.build_periodic_announce_plan().request.event.as_str().map(str::to_string)
     };
@@ -2296,4 +2297,17 @@ fn a_failed_completed_announce_is_sent_again_with_the_next_one() {
     assert_eq!(event(&mut faker).as_deref(), Some("completed"));
     faker.apply_periodic_announce_result(Ok(announce_ok()));
     assert_eq!(event(&mut faker), None);
+}
+
+#[test]
+fn a_torrent_no_longer_complete_does_not_tell_completed() {
+    let whole = FakerConfig { completion_percent: 100.0, ..FakerConfig::default() };
+    let mut faker = sample_faker(44, whole.clone());
+    faker.begin_start();
+    faker.apply_start_result(Ok(announce_ok()));
+    faker.apply_completed_announce_result(Err(http_error()));
+    let half = FakerConfig { completion_percent: 50.0, ..whole };
+    assert!(faker.update_config(half, None).is_ok());
+    let request = faker.build_periodic_announce_plan().request;
+    assert_eq!(request.event.as_str(), None);
 }

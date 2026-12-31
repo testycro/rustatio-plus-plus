@@ -1,5 +1,8 @@
 //! Settings of the daemon: the same variables as the Docker image (`LOGS_WATCHER`, ...),
-//! read from the environment at startup and editable from the Daemon view until the next start.
+//! read from the environment at startup and editable from the Daemon view.
+//!
+//! What is edited is kept for the next starts: in `daemon_settings.json` by the server, in the
+//! app settings by the desktop app.
 //!
 //! The ports, the address of the app and the token of the former standalone daemon are gone:
 //! the daemon runs inside the app and talks to it directly.
@@ -76,6 +79,16 @@ pub struct ConfigManager {
     app_state: PathBuf,
     initial: BTreeMap<String, Value>,
     state: RwLock<BTreeMap<String, Value>>,
+    /// Where the values changed in the app are kept. None: the host keeps them itself.
+    saved: Option<PathBuf>,
+}
+
+/// A value changed in the app, with the one it replaced: when the environment gives another one
+/// since, the environment was changed last and wins.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SavedValue {
+    value: Value,
+    instead_of: Value,
 }
 
 const fn kind_of(value: &Value) -> Kind {
@@ -179,7 +192,55 @@ impl ConfigManager {
             }
         }
         let state = RwLock::new(initial.clone());
-        Self { app_state: paths.defaults.clone(), initial, state }
+        Self { app_state: paths.defaults.clone(), initial, state, saved: None }
+    }
+
+    /// Keeps the values changed in the app in `file`, and takes back those of the last run.
+    #[must_use]
+    pub fn saved_in(mut self, file: PathBuf) -> Self {
+        let read = std::fs::read_to_string(&file)
+            .ok()
+            .and_then(|text| serde_json::from_str::<BTreeMap<String, SavedValue>>(&text).ok());
+        if let Ok(state) = self.state.get_mut() {
+            for (key, saved) in read.unwrap_or_default() {
+                let Some(initial) = self.initial.get(&key) else { continue };
+                if READONLY_KEYS.contains(&key.as_str()) || *initial != saved.instead_of {
+                    continue;
+                }
+                let value = normalize(&key, &saved.value).ok();
+                if let Some(value) = value.and_then(|raw| parse_value(&raw, initial).ok()) {
+                    state.insert(key, value);
+                }
+            }
+        }
+        self.saved = Some(file);
+        self
+    }
+
+    /// Writes the values that differ from those the daemon started with.
+    fn save(&self) -> Result<(), String> {
+        let Some(file) = &self.saved else {
+            return Ok(());
+        };
+        let changed: BTreeMap<String, SavedValue> = self
+            .read()
+            .into_iter()
+            .filter_map(|(key, value)| {
+                let instead_of = self.initial.get(&key)?.clone();
+                (value != instead_of).then_some((key, SavedValue { value, instead_of }))
+            })
+            .collect();
+        if changed.is_empty() {
+            return match std::fs::remove_file(file) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+                _ => Ok(()),
+            };
+        }
+        let text = serde_json::to_string_pretty(&changed).map_err(|e| e.to_string())?;
+        let temporary = file.with_extension("json.tmp");
+        std::fs::write(&temporary, text)
+            .and_then(|()| std::fs::rename(&temporary, file))
+            .map_err(|e| e.to_string())
     }
 
     /// Environment variables of the process, as overrides.
@@ -196,7 +257,7 @@ impl ConfigManager {
         json!({ "config": self.read(), "readonly": READONLY_KEYS })
     }
 
-    /// Applies new values (until the next start). Everything is checked first: an invalid
+    /// Applies new values, also kept for the next starts. Everything is checked first: an invalid
     /// value leaves the settings untouched.
     pub fn update(&self, new_data: &serde_json::Map<String, Value>) -> Result<(), UpdateError> {
         let forbidden: Vec<&str> =
@@ -227,7 +288,11 @@ impl ConfigManager {
         if let Ok(mut guard) = self.state.write() {
             guard.extend(parsed);
         }
-        Ok(())
+        self.save().map_err(|error| UpdateError {
+            code: "not_saved",
+            message: format!("Applied, but could not be saved for the next starts: {error}"),
+            vars: json!({ "error": error }),
+        })
     }
 
     /// The same settings, but the rules act for real.
@@ -239,6 +304,7 @@ impl ConfigManager {
             app_state: self.app_state.clone(),
             initial: self.initial.clone(),
             state: RwLock::new(state),
+            saved: None,
         }
     }
 
@@ -250,8 +316,8 @@ impl ConfigManager {
         file == self.app_state || real(&file).is_some_and(|f| real(&self.app_state) == Some(f))
     }
 
-    /// Back to the values the daemon started with.
-    pub fn reset(&self) {
+    /// Back to the values given by the host, those saved are forgotten.
+    pub fn reset(&self) -> Result<(), String> {
         if let Ok(mut guard) = self.state.write() {
             for (key, value) in &self.initial {
                 if !READONLY_KEYS.contains(&key.as_str()) {
@@ -259,6 +325,7 @@ impl ConfigManager {
                 }
             }
         }
+        self.save()
     }
 
     pub fn settings(&self) -> Settings {
@@ -347,7 +414,7 @@ mod tests {
         assert_eq!(settings.refresh_interval, 7);
         assert!(settings.dry_run);
 
-        config.reset();
+        assert!(config.reset().is_ok());
         let settings = config.settings();
         assert_eq!(settings.refresh_interval, 0);
         assert!(!settings.dry_run);
@@ -398,5 +465,29 @@ mod tests {
         let value = manager(&[]).to_json();
         assert_eq!(value["readonly"].as_array().map(Vec::len), Some(6));
         assert_eq!(value["config"]["TOR_KEEP_LAST"], json!(1));
+    }
+
+    #[test]
+    fn values_changed_in_the_app_are_kept_until_the_environment_changes() {
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let file = dir.path().join("daemon_settings.json");
+        let start = |env: &[(&str, Value)]| manager(env).saved_in(file.clone());
+
+        let config = start(&[("REFRESH_INTERVAL", json!("30"))]);
+        assert!(config.update(&map(&json!({ "REFRESH_INTERVAL": 7, "DRY_RUN": true }))).is_ok());
+
+        let settings = start(&[("REFRESH_INTERVAL", json!("30"))]).settings();
+        assert_eq!((settings.refresh_interval, settings.dry_run), (7, true));
+        // Changed in the environment since: it wins, for this setting only
+        let settings = start(&[("REFRESH_INTERVAL", json!("45"))]).settings();
+        assert_eq!((settings.refresh_interval, settings.dry_run), (45, true));
+
+        assert!(start(&[("REFRESH_INTERVAL", json!("30"))]).reset().is_ok());
+        assert!(!file.exists());
+        assert_eq!(start(&[("REFRESH_INTERVAL", json!("30"))]).settings().refresh_interval, 30);
+
+        // A damaged file is ignored
+        assert!(std::fs::write(&file, "{").is_ok());
+        assert!(!start(&[]).settings().dry_run);
     }
 }

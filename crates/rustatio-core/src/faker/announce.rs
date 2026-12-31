@@ -22,7 +22,7 @@ impl RatioFaker {
                 self.completion = Completion::Due;
             }
             TrackerEvent::Started
-        } else if self.completion == Completion::Told {
+        } else if matches!(self.completion, Completion::Told | Completion::Announcing) {
             TrackerEvent::None
         } else {
             self.completion = Completion::Sending;
@@ -42,6 +42,13 @@ impl RatioFaker {
             self.completion = Completion::Due;
         }
         wait
+    }
+
+    /// "completed", as soon as the download ends. A save made while the tracker answers keeps that
+    /// it is still to be said.
+    pub(super) fn begin_completed(&mut self) -> AnnouncePlan {
+        self.completion = Completion::Announcing;
+        self.build_announce_plan(TrackerEvent::Completed)
     }
 
     /// When the next announce is due after an answer: at once when "completed" is still to be said.

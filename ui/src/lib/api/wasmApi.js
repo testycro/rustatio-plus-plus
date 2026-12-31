@@ -1,3 +1,4 @@
+import { checkConfig } from '../core/configLimits.js';
 import { persistClientDefinitions } from './init.js';
 import {
   getLocalDefaultPreset,
@@ -167,6 +168,7 @@ export const wasmApi = {
     const failed = [];
     for (const { id, config } of entries) {
       try {
+        checkConfig(config);
         await runtime.wasm.update_instance_config(Number(id), config);
         succeeded.push(id);
       } catch (e) {

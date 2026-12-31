@@ -241,8 +241,9 @@ export default {
   reply_invalid_json: 'Недопустимый JSON',
   reply_log_not_found: 'Файл журнала не найден',
   reply_env_reset: 'Настройки сброшены к исходным значениям',
-  reply_env_updated: 'Настройки изменены до следующего запуска',
+  reply_env_updated: 'Настройки изменены',
   reply_readonly_keys: 'Эти настройки нельзя изменить: {keys}',
   reply_invalid_value: 'Недопустимое значение для {key}: {value}',
+  reply_not_saved: 'Применено, но не удалось сохранить для следующих запусков: {error}',
   reply_invalid_log_level: 'Недопустимое значение для RUST_DAEMON_LOG. Допустимо: {levels}',
 };

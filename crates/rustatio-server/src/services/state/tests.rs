@@ -205,6 +205,28 @@ async fn apply_vpn_forwarded_port_updates_running_instance_port_immediately() {
 }
 
 #[tokio::test]
+async fn restored_instances_take_the_port_the_vpn_has_now() -> Result<(), Box<dyn std::error::Error>>
+{
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().to_string_lossy().to_string();
+    let state = AppState::new(&path);
+    for (id, byte, vpn_port_sync) in [("synced", 1, true), ("manual", 2, false)] {
+        let config = FakerConfig { vpn_port_sync, port: 50000, ..FakerConfig::default() };
+        state.create_instance(id, torrent_with_hash(byte), config).await?;
+    }
+
+    let restored = AppState::new(&path);
+    restored.set_current_forwarded_port(Some(51413));
+    restored.load_saved_state().await?;
+    for (id, port) in [("synced", 51413), ("manual", 50000)] {
+        let instances = restored.instances.read().await;
+        assert_eq!(instances[id].config.port, port);
+        assert_eq!(instances[id].faker.effective_port().await, port);
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn desired_peer_port_rejects_mixed_forwarded_and_manual_active_ports() {
     let temp = tempfile::tempdir();
     assert!(temp.is_ok());
@@ -679,6 +701,68 @@ async fn a_finished_instance_is_deleted_without_a_browser() -> Result<(), Box<dy
     }
 
     let left: Vec<String> = state.list_instances().await.into_iter().map(|i| i.id).collect();
+    assert_eq!(left, ["stop"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_same_torrent_loaded_again_goes_on_from_the_live_totals(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let state = AppState::new(&temp.path().to_string_lossy());
+    let config = FakerConfig { upload_rate: 5000.0, ..FakerConfig::default() };
+    state.create_instance("a", torrent(), config).await?;
+    set_instance_state(&state, "a", FakerState::Running).await;
+    let before = Arc::clone(&state.instances.read().await["a"].faker);
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+
+    state.create_idle_instance("a", torrent()).await?;
+    while before.state() != FakerState::Stopped {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let told = before.stats_snapshot().uploaded;
+    assert!(told > 0);
+    assert_eq!(state.get_stats("a").await?.uploaded, told);
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_instance_being_deleted_at_the_shutdown_is_deleted_after_it(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().to_string_lossy().to_string();
+    let (announce, tracker) = silent_tracker().await?;
+    let state = AppState::new(&path);
+    for (id, byte, action) in [("delete", 1, "delete_instance"), ("stop", 2, "stop_seeding")] {
+        let torrent = TorrentInfo { announce: announce.clone(), ..torrent_with_hash(byte) };
+        state.create_instance(id, torrent, FakerConfig::default()).await?;
+        let changes = serde_json::json!({ "stop_at_seed_time": 0, "post_stop_action": action });
+        state.change_instance_config(id, &changes).await?;
+        set_instance_state(&state, id, FakerState::Running).await;
+        let updated = state.clone();
+        tokio::spawn(async move { updated.update_instance(id).await });
+    }
+    while state.list_instances().await.iter().any(|i| i.stats.state != FakerState::Stopping) {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    state.save_final_state(&HashMap::new()).await?;
+    tracker.abort();
+
+    let restored = AppState::new(&path);
+    restored.load_saved_state().await?;
+    let states: HashMap<String, FakerState> =
+        restored.list_instances().await.into_iter().map(|i| (i.id, i.stats.state)).collect();
+    assert_eq!(states["stop"], FakerState::Stopped);
+    // Runs again until its limit, reached at once, deletes it
+    while restored.get_stats("delete").await?.state != FakerState::Running {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    // This tracker is gone: as if it had answered
+    let faker = Arc::clone(&restored.instances.read().await["delete"].faker);
+    let stats = FakerStats { tracker_error: None, ..faker.stats_snapshot() };
+    faker.restore_snapshot(stats).await;
+    restored.update_instance("delete").await?;
+    let left: Vec<String> = restored.list_instances().await.into_iter().map(|i| i.id).collect();
     assert_eq!(left, ["stop"]);
     Ok(())
 }

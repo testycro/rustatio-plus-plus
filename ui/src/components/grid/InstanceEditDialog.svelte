@@ -55,14 +55,19 @@
       throw new Error(result.failed[0]?.error || t('Failed to update selected instances.'));
     }
 
-    // Only the settings go back to the store: its running state and timers stay as they are
+    // Only the settings changed here go back to the store: its running state, its timers and
+    // what another client changed meanwhile stay as they are
     for (const merged of mergedInstances) {
       const settings = Object.values(createBulkEditState([merged]).sections).flatMap(section =>
         Object.keys(section.value ?? {})
       );
       instanceActions.updateInstance(
         target.id,
-        Object.fromEntries(settings.filter(key => key in merged).map(key => [key, merged[key]]))
+        Object.fromEntries(
+          settings
+            .filter(key => key in merged && merged[key] !== target[key])
+            .map(key => [key, merged[key]])
+        )
       );
     }
     await gridActions.fetchSummaries();

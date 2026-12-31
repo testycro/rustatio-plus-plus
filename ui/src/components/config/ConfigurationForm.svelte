@@ -4,6 +4,7 @@
   import Card from '$lib/components/ui/card.svelte';
   import Label from '$lib/components/ui/label.svelte';
   import Input from '$lib/components/ui/input.svelte';
+  import { PORT_MAX, PORT_MIN, RATE_MAX } from '$lib/core/configLimits.js';
   import Checkbox from '$lib/components/ui/checkbox.svelte';
   import InlineHelp from '$lib/components/common/InlineHelp.svelte';
   import { cn } from '$lib/core/utils.js';
@@ -124,12 +125,12 @@
   }
 
   // Validation constants
-  const PORT_MIN = 1024;
-  const PORT_MAX = 65535;
   const COMPLETION_MIN = 0;
   const COMPLETION_MAX = 100;
   const SCRAPE_INTERVAL_MIN = 10;
   const SCRAPE_INTERVAL_MAX = 3600;
+  const UPDATE_INTERVAL_MIN = 1;
+  const UPDATE_INTERVAL_MAX = 3600;
 
   // Validate and sanitize port value
   function validatePort(value) {
@@ -216,6 +217,13 @@
       updateValue('scrapeInterval', valid);
     }
     isEditing = false;
+  }
+
+  // An emptied field or a value below the minimum changes nothing: the field shows the setting
+  // again when it is left
+  function handleNumberInput(key, value, min, max) {
+    if (value == null || !(value >= min)) return;
+    updateValue(key, Math.min(value, max));
   }
 
   // Focus/blur handlers to track editing state
@@ -400,7 +408,7 @@
                 class="flex-1 h-8 text-center tabular-nums"
                 onfocus={handleFocus}
                 onblur={handleBlur}
-                oninput={() => updateValue('uploadRate', localUploadRate)}
+                oninput={() => handleNumberInput('uploadRate', localUploadRate, 0, RATE_MAX)}
               />
               <span class="text-[0.625rem] text-muted-foreground">KB/s</span>
             </div>
@@ -421,7 +429,7 @@
                 class="flex-1 h-8 text-center tabular-nums"
                 onfocus={handleFocus}
                 onblur={handleBlur}
-                oninput={() => updateValue('downloadRate', localDownloadRate)}
+                oninput={() => handleNumberInput('downloadRate', localDownloadRate, 0, RATE_MAX)}
               />
               <span class="text-[0.625rem] text-muted-foreground">KB/s</span>
             </div>
@@ -487,7 +495,10 @@
                 onfocus={handleFocus}
                 onblur={handleBlur}
                 oninput={() =>
-                  updateValue('initialUploaded', Math.round(localInitialUploaded || 0))}
+                  updateValue(
+                    'initialUploaded',
+                    Math.max(0, Math.round(localInitialUploaded || 0))
+                  )}
               />
               <span class="text-[0.625rem] text-muted-foreground">MB</span>
             </div>
@@ -525,7 +536,13 @@
                 class="flex-1 h-8 text-center tabular-nums"
                 onfocus={handleFocus}
                 onblur={handleBlur}
-                oninput={() => updateValue('updateIntervalSeconds', localUpdateIntervalSeconds)}
+                oninput={() =>
+                  handleNumberInput(
+                    'updateIntervalSeconds',
+                    Math.trunc(localUpdateIntervalSeconds),
+                    UPDATE_INTERVAL_MIN,
+                    UPDATE_INTERVAL_MAX
+                  )}
               />
               <span class="text-[0.625rem] text-muted-foreground">{t('sec')}</span>
             </div>

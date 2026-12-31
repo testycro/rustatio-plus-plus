@@ -47,7 +47,7 @@ export function bytesToGb(bytes) {
   return Math.round(((bytes || 0) / BYTES_PER_GB) * 1e6) / 1e6;
 }
 
-function sameValue(a, b) {
+export function sameValue(a, b) {
   if (a === b || (a == null && b == null)) return true;
   if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) < 1e-9;
   if (a == null || b == null || typeof a !== 'object' || typeof b !== 'object') return false;
@@ -79,6 +79,54 @@ export function matchesConfig(instance, config) {
   return Object.keys(local).every(
     key => ignored.has(key) || !(key in config) || sameValue(local[key], config[key])
   );
+}
+
+const LIMIT_RATIO_KEYS = ['stop_at_ratio', 'effective_stop_at_ratio'];
+// A rate sent alone takes its target along (see `FakerConfig::with_changes` in rustatio-core)
+const UPLOAD_KEYS = ['upload_rate', 'target_upload_rate'];
+const DOWNLOAD_KEYS = ['download_rate', 'target_download_rate'];
+
+// Fields of the server config that hold each setting of an instance
+const CONFIG_KEYS = {
+  selectedClient: ['client_type', 'client_version'],
+  selectedClientVersion: ['client_version'],
+  uploadRate: UPLOAD_KEYS,
+  downloadRate: DOWNLOAD_KEYS,
+  port: ['port'],
+  vpnPortSync: ['vpn_port_sync'],
+  completionPercent: ['completion_percent'],
+  initialUploaded: ['initial_uploaded'],
+  randomizeRates: ['randomize_rates'],
+  randomRangePercent: ['random_range_percent'],
+  updateIntervalSeconds: ['update_interval_seconds'],
+  scrapeInterval: ['scrape_interval'],
+  progressiveRatesEnabled: ['progressive_rates', ...UPLOAD_KEYS, ...DOWNLOAD_KEYS],
+  targetUploadRate: ['target_upload_rate'],
+  targetDownloadRate: ['target_download_rate'],
+  progressiveDurationHours: ['progressive_duration'],
+  stopAtRatioEnabled: LIMIT_RATIO_KEYS,
+  stopAtRatio: LIMIT_RATIO_KEYS,
+  randomizeRatio: ['randomize_ratio', ...LIMIT_RATIO_KEYS],
+  randomRatioRangePercent: ['random_ratio_range_percent', ...LIMIT_RATIO_KEYS],
+  effectiveStopAtRatio: ['effective_stop_at_ratio'],
+  stopAtUploadedEnabled: ['stop_at_uploaded'],
+  stopAtUploadedGB: ['stop_at_uploaded'],
+  stopAtDownloadedEnabled: ['stop_at_downloaded'],
+  stopAtDownloadedGB: ['stop_at_downloaded'],
+  stopAtSeedTimeEnabled: ['stop_at_seed_time'],
+  stopAtSeedTimeHours: ['stop_at_seed_time'],
+  idleWhenNoLeechers: ['idle_when_no_leechers'],
+  idleWhenNoSeeders: ['idle_when_no_seeders'],
+  postStopAction: ['post_stop_action'],
+  archiveOnDelete: ['archive_on_delete'],
+  archiveDir: ['archive_dir'],
+  trackerErrorAction: ['tracker_error_action'],
+};
+
+/** The part of a server config that holds the given settings of an instance. */
+export function pickConfig(config, settings) {
+  const wanted = new Set(settings.flatMap(key => CONFIG_KEYS[key] ?? []));
+  return Object.fromEntries(Object.entries(config).filter(([key]) => wanted.has(key)));
 }
 
 const MB = 1024 * 1024;

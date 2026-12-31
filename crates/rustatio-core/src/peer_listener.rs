@@ -14,6 +14,7 @@ use tokio::sync::{mpsc, watch, Semaphore};
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const KEEP_OPEN_DELAY: Duration = Duration::from_secs(2);
 const BIND_RETRY_DELAY: Duration = Duration::from_millis(500);
+const DHT_RETRY_DELAY: Duration = Duration::from_millis(if cfg!(test) { 50 } else { 5000 });
 /// Max peer connections handled at once; extra connections are dropped.
 const MAX_CONCURRENT_PEERS: usize = 128;
 /// Of these, those kept open to exchange peers: the others are always answered as usual.
@@ -35,8 +36,15 @@ pub trait PeerLookup: Send + Sync {
 
 pub type PeerCatalog = HashMap<[u8; 20], Result<Arc<RatioFakerHandle>, String>>;
 
+/// The port to listen on, or why there is none although torrents run
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct DesiredPort {
+    port: Option<u16>,
+    error: Option<String>,
+}
+
 pub struct PeerListenerService {
-    desired_port_tx: watch::Sender<Option<u16>>,
+    desired_port_tx: watch::Sender<DesiredPort>,
     status_tx: watch::Sender<PeerListenerStatus>,
     sharing_tx: watch::Sender<PeerSharing>,
     shutdown_tx: Option<mpsc::Sender<()>>,
@@ -49,7 +57,7 @@ pub struct PeerListenerService {
 
 impl PeerListenerService {
     pub fn new() -> Self {
-        let (desired_port_tx, _) = watch::channel(None);
+        let (desired_port_tx, _) = watch::channel(DesiredPort::default());
         let (status_tx, _) = watch::channel(PeerListenerStatus::default());
         let (sharing_tx, _) = watch::channel(PeerSharing::default());
         Self {
@@ -97,7 +105,12 @@ impl PeerListenerService {
     }
 
     pub fn set_desired_port(&self, port: Option<u16>) {
-        let _ = self.desired_port_tx.send(port);
+        self.desired_port_tx.send_replace(DesiredPort { port, error: None });
+    }
+
+    /// Listens on no port, for this reason shown in the status.
+    pub fn set_unavailable(&self, error: String) {
+        self.desired_port_tx.send_replace(DesiredPort { port: None, error: Some(error) });
     }
 
     /// Applied at once, also to the connections already open.
@@ -149,6 +162,7 @@ async fn run_dht_loop(
     let mut node = DhtTask(None);
     let mut refused = false;
     let mut port = None;
+    let mut failed = None;
     loop {
         let enabled = sharing_rx.borrow().dht;
         // UDP does not go through the proxy: the node would show the real address
@@ -172,11 +186,24 @@ async fn run_dht_loop(
                         log_info!("DHT relay listening on UDP port {}", port);
                         node.0 = Some(started);
                     }
-                    Err(e) => log_warn!("DHT relay not started on UDP port {}: {}", port, e),
+                    Err(e) => {
+                        // Said once: tried again until the port is free
+                        if failed != Some(port) {
+                            log_warn!("DHT relay not started on UDP port {}: {}", port, e);
+                        }
+                        failed = Some(port);
+                    }
                 }
             }
         }
+        if wanted.is_none() || node.0.is_some() {
+            failed = None;
+        }
         let changed = tokio::select! {
+            () = tokio::time::sleep(DHT_RETRY_DELAY), if failed.is_some() => {
+                port = None;
+                continue;
+            }
             changed = sharing_rx.changed() => changed,
             changed = status_rx.changed() => changed,
             changed = proxy_rx.changed() => changed,
@@ -188,7 +215,7 @@ async fn run_dht_loop(
 }
 
 async fn run_listener_loop(
-    mut desired_port_rx: watch::Receiver<Option<u16>>,
+    mut desired_port_rx: watch::Receiver<DesiredPort>,
     status_tx: watch::Sender<PeerListenerStatus>,
     sharing_rx: watch::Receiver<PeerSharing>,
     lookup: Arc<dyn PeerLookup>,
@@ -200,20 +227,27 @@ async fn run_listener_loop(
     let pex_slots = Arc::new(Semaphore::new(MAX_PEX_PEERS));
 
     loop {
-        let desired = *desired_port_rx.borrow();
+        let DesiredPort { port: desired, error } = desired_port_rx.borrow().clone();
         let catalog = lookup.snapshot().await;
         let active_torrents = catalog.len();
 
-        if desired == bound_port {
+        if desired.is_none() || desired == bound_port {
+            if desired.is_none() {
+                listener = None;
+                bound_port = None;
+            }
             let current = status_tx.borrow().clone();
-            if current.active_torrents != active_torrents || current.desired_port != desired {
-                let _ = status_tx.send(PeerListenerStatus {
-                    enabled: desired.is_some(),
-                    desired_port: desired,
-                    bound_port,
-                    active_torrents,
-                    last_error: current.last_error,
-                });
+            // The error of a port that is no longer wanted says nothing now
+            let last_error = if desired.is_some() { current.last_error.clone() } else { error };
+            let status = PeerListenerStatus {
+                enabled: desired.is_some() || last_error.is_some(),
+                desired_port: desired,
+                bound_port,
+                active_torrents,
+                last_error,
+            };
+            if status != current {
+                let _ = status_tx.send(status);
             }
         } else {
             listener = None;
@@ -244,14 +278,6 @@ async fn run_listener_loop(
                         });
                     }
                 }
-            } else {
-                let _ = status_tx.send(PeerListenerStatus {
-                    enabled: false,
-                    desired_port: None,
-                    bound_port: None,
-                    active_torrents,
-                    last_error: None,
-                });
             }
         }
 
@@ -267,6 +293,10 @@ async fn run_listener_loop(
                     accepted = sock.accept() => {
                         match accepted {
                             Ok((stream, addr)) => {
+                                // Accepts again: the error of an earlier one is over
+                                if status_tx.borrow().last_error.is_some() {
+                                    status_tx.send_modify(|status| status.last_error = None);
+                                }
                                 if let Ok(slot) = Arc::clone(&peer_slots).try_acquire_owned() {
                                     let task_lookup = Arc::clone(&lookup);
                                     let sharing = sharing_rx.clone();
@@ -462,6 +492,55 @@ mod tests {
         assert!(read.is_ok());
         assert_eq!(read.unwrap_or_else(|_| unreachable!()).unwrap_or(1), 0);
 
+        svc.shutdown().await;
+    }
+
+    async fn wait_for(svc: &PeerListenerService, done: impl Fn(&PeerListenerStatus) -> bool) {
+        for _ in 0..200 {
+            if done(&svc.status()) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("unexpected status {:?}", svc.status());
+    }
+
+    #[tokio::test]
+    async fn the_error_follows_the_port_that_is_wanted() {
+        let taken = std::net::TcpListener::bind(("0.0.0.0", 0)).unwrap();
+        let mut svc = PeerListenerService::new();
+        svc.start(Arc::new(StaticLookup { catalog: HashMap::new() }));
+        svc.set_desired_port(Some(taken.local_addr().unwrap().port()));
+        wait_for(&svc, |status| status.last_error.is_some()).await;
+        // Nothing runs any more: the port taken is no longer of any interest
+        svc.set_desired_port(None);
+        wait_for(&svc, |status| status.last_error.is_none() && !status.enabled).await;
+
+        svc.set_desired_port(Some(free_port()));
+        wait_for(&svc, |status| status.bound_port.is_some()).await;
+        svc.set_unavailable("two ports".to_string());
+        wait_for(&svc, |status| status.bound_port.is_none()).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(svc.status().last_error.as_deref(), Some("two ports"));
+        assert!(svc.status().enabled);
+        svc.set_desired_port(None);
+        wait_for(&svc, |status| status.last_error.is_none()).await;
+        svc.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn the_dht_starts_once_its_port_is_free() {
+        let port = free_port();
+        let taken = std::net::UdpSocket::bind(("0.0.0.0", port)).unwrap();
+        let mut svc = PeerListenerService::new();
+        svc.start(Arc::new(StaticLookup { catalog: HashMap::new() }));
+        svc.set_sharing(PeerSharing { dht: true, ..PeerSharing::default() });
+        svc.set_desired_port(Some(port));
+        wait_for(&svc, |status| status.bound_port.is_some()).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        drop(taken);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(std::net::UdpSocket::bind(("0.0.0.0", port)).is_err(), "taken by the DHT node");
         svc.shutdown().await;
     }
 

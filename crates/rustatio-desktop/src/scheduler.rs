@@ -89,6 +89,7 @@ pub fn spawn(state: AppState, app: AppHandle) {
         loop {
             timer.tick().await;
             tick(&state, &app, &mut due, &mut updates).await;
+            publish_configs(&state, &app).await;
         }
     });
 }
@@ -290,6 +291,33 @@ async fn summaries(state: &AppState, ids: &[u32]) -> Vec<InstanceSummary> {
             })
         })
         .collect()
+}
+
+#[derive(Clone, serde::Serialize)]
+struct ChangedConfig {
+    id: String,
+    config: rustatio_core::FakerConfig,
+}
+
+/// Tells the window about the settings changed since the last time, by whatever changed them.
+async fn publish_configs(state: &AppState, app: &AppHandle) {
+    let changed = state.changed_configs.lock().map_or_default(|mut ids| std::mem::take(&mut *ids));
+    if changed.is_empty() {
+        return;
+    }
+    let list: Vec<ChangedConfig> = {
+        let fakers = state.fakers.read().await;
+        changed
+            .iter()
+            .filter_map(|id| {
+                let config = fakers.get(id)?.config.clone();
+                Some(ChangedConfig { id: id.to_string(), config })
+            })
+            .collect()
+    };
+    if let Err(error) = app.emit("instance-configs", list) {
+        log::warn!("Failed to emit the changed settings: {error}");
+    }
 }
 
 async fn publish(state: &AppState, app: &AppHandle, dirty: bool, updated: &[u32], deleted: &[u32]) {
