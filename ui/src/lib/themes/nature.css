@@ -1,0 +1,192 @@
+/* Crazy Nature theme: an enchanted clearing, slow and soft. The shared styles are in
+   crazyElements.css, the drawings in natureEffects.js */
+:root.crazy-nature,
+.crazy-nature {
+  color-scheme: dark;
+  --color-background: hsl(var(--cx-hue) 42% 8%);
+  --color-foreground: #f6fbf0;
+  --color-card: hsl(var(--cx-hue) 36% 12%);
+  --color-card-foreground: #f6fbf0;
+  --color-popover: hsl(var(--cx-hue) 38% 13%);
+  --color-popover-foreground: #f6fbf0;
+  --color-primary: hsl(var(--cx-hue2) 85% 74%);
+  --color-primary-foreground: #14200f;
+  --color-secondary: hsl(var(--cx-hue) 28% 21%);
+  --color-secondary-foreground: #f6fbf0;
+  --color-muted: hsl(var(--cx-hue) 30% 19%);
+  --color-muted-foreground: hsl(var(--cx-hue) 24% 76%);
+  --color-accent: hsl(var(--cx-hue2) 30% 25%);
+  --color-accent-foreground: #ffffff;
+  --color-destructive: #ff9a94;
+  --color-destructive-foreground: #2a0808;
+  --color-border: hsl(var(--cx-hue) 26% 29%);
+  --color-input: hsl(var(--cx-hue) 26% 24%);
+  --color-ring: hsl(var(--cx-hue2) 85% 74%);
+  --color-stat-upload: #a4f0a8;
+  --color-stat-download: #a5d8ff;
+  --color-stat-ratio: #ffe39a;
+  --color-stat-leecher: #ffb7d0;
+  --color-stat-danger: #ff9a94;
+}
+html.crazy-nature {
+  --cx-breath: 1;
+  --cx-radius: 22px 8px;
+  /* Buttons are leaves */
+  --cx-button-radius: 1.15rem 0.3rem;
+  --cx-saturation: 30%;
+  --cx-glow: hsl(var(--cx-hue2) 90% 72%);
+  --cx-card: linear-gradient(160deg, hsl(var(--cx-hue2) 80% 85% / 0.08), transparent 38%);
+  --cx-card-shadow:
+    inset 0 1px 0 hsl(var(--cx-hue2) 70% 88% / 0.22), 0 14px 34px -14px #000b,
+    0 0 26px -10px hsl(var(--cx-hue) 70% 55% / 0.35);
+  /* The light on a leaf, and its vein */
+  --cx-button:
+    linear-gradient(
+      165deg,
+      transparent calc(50% - 0.6px),
+      hsl(var(--cx-hue) 60% 80% / 0.16) 50%,
+      transparent calc(50% + 0.6px)
+    ),
+    linear-gradient(170deg, hsl(var(--cx-hue2) 80% 88% / 0.24), transparent 60%);
+  --cx-button-shadow: inset 0 1px 0 hsl(var(--cx-hue2) 70% 90% / 0.3), 0 4px 12px -4px #0009;
+  --cx-window: cn-unfold;
+  --cx-menu: cn-grow;
+  --cx-row: cn-rise;
+  --cx-field: cn-field;
+  --cx-jolt: cn-jolt;
+  --cx-option: cn-option;
+}
+/* The other Crazy themes bounce: this one takes its time */
+html.crazy-nature #app :is(button, input, select, textarea) {
+  transition:
+    scale 0.5s ease-out,
+    box-shadow 0.5s ease-out,
+    background-color 0.4s;
+}
+html.crazy-nature #app :is(input, select, textarea):is(:hover, :focus) {
+  scale: 1.015;
+}
+html.crazy-nature #app .bg-popover button:hover {
+  translate: 4px 0;
+  scale: 1;
+}
+html.crazy-nature tbody tr.group {
+  animation-duration: 0.9s;
+  animation-timing-function: ease-out;
+}
+html.crazy-nature #app [role='dialog'] > .bg-card {
+  animation-duration: 0.8s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+html.crazy-nature #app .bg-popover {
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+html.crazy-nature #app button:is(.bg-primary, .border:not(.border-transparent)):not(:disabled) {
+  animation: cn-breathe 6s ease-in-out infinite;
+}
+html.crazy-nature #app button:is(.bg-primary, .border:not(.border-transparent)):nth-child(2n) {
+  animation-delay: -3s;
+}
+@keyframes cn-breathe {
+  50% {
+    transform: translateY(calc(var(--cx-breath) * -1.2px)) rotate(calc(var(--cx-breath) * 0.4deg));
+  }
+}
+/* A stem that grows, with a flower at its end */
+html.crazy-nature td div.h-full {
+  background:
+    radial-gradient(ellipse 5px 2.5px at 30% 25%, #fff5 90%, transparent) 0 0 / 18px 100%,
+    linear-gradient(90deg, hsl(calc(var(--cx-hue) - 20) 50% 32%), var(--c));
+}
+html.crazy-nature td div.h-full::after {
+  content: '';
+  position: absolute;
+  right: -7px;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin-top: -7px;
+  --p: hsl(calc(var(--cx-hue2) + 278) 85% 84%) 2.6px, transparent 3px;
+  background:
+    radial-gradient(circle at 50% 50%, hsl(var(--cx-hue2) 95% 66%) 2px, transparent 2.5px),
+    radial-gradient(circle at 50% 22%, var(--p)), radial-gradient(circle at 77% 41%, var(--p)),
+    radial-gradient(circle at 67% 73%, var(--p)), radial-gradient(circle at 33% 73%, var(--p)),
+    radial-gradient(circle at 23% 41%, var(--p));
+  animation: cn-turn 14s linear infinite;
+}
+html.crazy-nature td div.h-full.bg-stat-leecher::after {
+  animation-duration: 7s;
+}
+@keyframes cn-turn {
+  to {
+    rotate: 1turn;
+  }
+}
+html.crazy-nature header > div > img {
+  animation: cn-float 6s ease-in-out infinite;
+}
+@keyframes cn-float {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 3px hsl(var(--cx-hue2) 95% 70% / 0.4));
+  }
+  50% {
+    translate: 0 -2px;
+    filter: drop-shadow(0 0 9px hsl(var(--cx-hue2) 95% 70% / 0.9));
+  }
+}
+html.crazy-nature header img + span {
+  background-image: linear-gradient(
+    100deg,
+    #fff 30%,
+    hsl(var(--cx-hue2) 90% 78%) 45%,
+    hsl(var(--cx-hue) 60% 78%) 55%,
+    #fff 70%
+  );
+  background-size: 260% 100%;
+  animation: cn-shimmer 9s linear infinite;
+}
+@keyframes cn-shimmer {
+  from {
+    background-position: 160% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@keyframes cn-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+/* A bud that opens */
+@keyframes cn-unfold {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.92);
+    border-radius: 120px 30px;
+  }
+}
+@keyframes cn-grow {
+  from {
+    opacity: 0;
+    scale: 0.96 0.7;
+  }
+}
+@keyframes cn-field {
+  50% {
+    transform: translateY(-1px);
+  }
+}
+@keyframes cn-jolt {
+  40% {
+    filter: brightness(1.25);
+  }
+}
+@keyframes cn-option {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}

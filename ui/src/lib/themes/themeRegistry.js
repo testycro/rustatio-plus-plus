@@ -78,6 +78,7 @@ export const THEME_CATEGORIES = {
       'crazy-wind',
       'crazy-ice',
       'crazy-electric',
+      'crazy-nature',
     ],
   },
   catppuccin: {
@@ -247,6 +248,16 @@ export const THEMES = {
     category: 'plus-plus',
     icon: 'cable',
     color: '#4df0ff', // Neon
+    pair: 'plus-light',
+  },
+  'crazy-nature': {
+    id: 'crazy-nature',
+    name: 'Crazy Nature',
+    description: t('In an enchanted clearing, with a fairy and a sleeping hedgehog'),
+    isDark: true,
+    category: 'plus-plus',
+    icon: 'leaf',
+    color: '#8fe3a6', // Young leaf
     pair: 'plus-light',
   },
   // Catppuccin themes

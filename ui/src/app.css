@@ -22,6 +22,7 @@
 @import './lib/themes/wind.css';
 @import './lib/themes/ice.css';
 @import './lib/themes/electric.css';
+@import './lib/themes/nature.css';
 
 html,
 body {

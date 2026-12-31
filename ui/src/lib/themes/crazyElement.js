@@ -1,5 +1,5 @@
 /**
- * What the themes of the elements (water, fire, wind, ice, electricity) add to crazyKit.js:
+ * What the themes of the elements (water, fire, wind, ice, electricity, nature) add to crazyKit.js:
  * a picture painted by a shader behind the interface, a canvas in the hovered button, shock waves.
  * The styles they share are in crazyElements.css.
  */

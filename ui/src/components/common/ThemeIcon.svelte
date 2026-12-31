@@ -6,6 +6,7 @@
     Coffee,
     Droplet,
     Flame,
+    Leaf,
     Monitor,
     Moon,
     MoonStar,
@@ -45,6 +46,7 @@
     wind: Wind,
     snowflake: Snowflake,
     cable: Cable,
+    leaf: Leaf,
   };
 
   let info = $derived(THEMES[theme]);

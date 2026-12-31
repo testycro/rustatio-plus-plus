@@ -17,6 +17,7 @@ const HUES = {
     // The colors of the galaxy may drift
     parseFloat(document.documentElement.style.getPropertyValue('--cg-hue')),
   'crazy-earth': settings => settings.gem,
+  'crazy-nature': settings => settings.hue2,
 };
 
 function interactive(element) {

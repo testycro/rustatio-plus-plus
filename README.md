@@ -122,10 +122,10 @@ The images follow the light or dark theme of your browser.
 
 ### Crazy themes
 
-Eight animated themes for those who find the others too quiet. Each one has its own settings, behind the button next to the theme menu.
+Nine animated themes for those who find the others too quiet. Each one has its own settings, behind the button next to the theme menu.
 
 <details>
-<summary><b>Show the collection</b> (16 screenshots)</summary>
+<summary><b>Show the collection</b> (18 screenshots)</summary>
 
 <table>
   <tr>
@@ -206,6 +206,16 @@ Eight animated themes for those who find the others too quiet. Each one has its 
     <td width="50%">
       <a href="screenshots/themes/electric-instance.webp"><img src="screenshots/themes/electric-instance.webp" alt="Crazy Electric, instance view"></a>
       <p align="center"><em>Crazy Electric, instance view</em></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <a href="screenshots/themes/nature-grid.webp"><img src="screenshots/themes/nature-grid.webp" alt="Crazy Nature, instances grid"></a>
+      <p align="center"><em>Crazy Nature, instances grid</em></p>
+    </td>
+    <td width="50%">
+      <a href="screenshots/themes/nature-instance.webp"><img src="screenshots/themes/nature-instance.webp" alt="Crazy Nature, instance view"></a>
+      <p align="center"><em>Crazy Nature, instance view</em></p>
     </td>
   </tr>
 </table>
