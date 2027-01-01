@@ -12,6 +12,9 @@ use thiserror::Error;
 pub enum TrackerError {
     #[error("HTTP error: {0}")]
     HttpError(String),
+    /// The tracker answered a scrape with an error status.
+    #[error("HTTP error: HTTP status: {0}")]
+    ScrapeStatus(StatusCode),
     #[error("Bencode error: {0}")]
     BencodeError(#[from] crate::protocol::bencode::BencodeError),
     #[error("Tracker returned error: {0}")]
@@ -25,6 +28,14 @@ pub enum TrackerError {
 impl From<reqwest::Error> for TrackerError {
     fn from(err: reqwest::Error) -> Self {
         Self::HttpError(proxy::describe(&err))
+    }
+}
+
+impl TrackerError {
+    /// The tracker refuses to be scraped, or has no scrape: asking again would get the same
+    /// answer. Too many requests, a fault of the server or no answer at all may pass.
+    pub const fn is_scrape_refusal(&self) -> bool {
+        matches!(self, Self::ScrapeStatus(status) if matches!(status.as_u16(), 401 | 403 | 404 | 405 | 410 | 501))
     }
 }
 
@@ -353,7 +364,7 @@ impl<C: HttpClient> TrackerClient<C> {
             .map_err(TrackerError::HttpError)?;
 
         if !response.status.is_success() {
-            return Err(TrackerError::HttpError(format!("HTTP status: {}", response.status)));
+            return Err(TrackerError::ScrapeStatus(response.status));
         }
 
         let body = response.body;

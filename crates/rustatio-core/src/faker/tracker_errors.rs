@@ -69,7 +69,8 @@ impl RatioFaker {
             }
             TrackerError::HttpError(_)
             | TrackerError::BencodeError(_)
-            | TrackerError::UrlError(_) => "Tracker unavailable",
+            | TrackerError::UrlError(_)
+            | TrackerError::ScrapeStatus(_) => "Tracker unavailable",
         };
 
         message.to_string()

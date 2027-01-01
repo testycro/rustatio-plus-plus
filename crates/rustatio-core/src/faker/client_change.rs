@@ -52,6 +52,8 @@ impl RatioFaker {
         self.peer_id = tracker_client.client_config().generate_peer_id();
         self.key = ClientConfig::generate_key();
         self.tracker_client = tracker_client;
+        // Maybe only the former client was refused
+        self.allow_scrape();
         // Another peer for the tracker: its next announce is a "started"
         self.tracker_id = None;
         self.stats.last_announce = None;

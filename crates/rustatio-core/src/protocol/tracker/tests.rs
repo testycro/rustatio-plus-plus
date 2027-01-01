@@ -358,9 +358,11 @@ async fn test_scrape_http_error_status() -> Result<()> {
     let client = client_with_http(http);
     let res = client.scrape("https://tracker.test/announce", &hash()).await;
 
-    assert!(matches!(&res, Err(TrackerError::HttpError(_))));
-    if let Err(TrackerError::HttpError(msg)) = res {
-        assert!(msg.contains("403"));
+    assert!(res.is_err_and(|e| e.is_scrape_refusal() && e.to_string().contains("403")));
+    for status in [StatusCode::TOO_MANY_REQUESTS, StatusCode::BAD_GATEWAY] {
+        let client = client_with_http(mock_http(status, Vec::new()));
+        let res = client.scrape("https://tracker.test/announce", &hash()).await;
+        assert!(res.is_err_and(|e| !e.is_scrape_refusal()));
     }
     Ok(())
 }

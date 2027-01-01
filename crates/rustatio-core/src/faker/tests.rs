@@ -1713,6 +1713,46 @@ fn retry_mode_scrape_failure_keeps_faker_running() {
 }
 
 #[test]
+fn a_refused_scrape_waits_for_the_next_start() {
+    let mut faker = sample_faker(68, FakerConfig { scrape_interval: 60, ..FakerConfig::default() });
+    faker.begin_start();
+    faker.apply_start_result(Ok(announce_ok()));
+    let now = Instant::now();
+    let refused = || {
+        let status = reqwest::StatusCode::FORBIDDEN;
+        Err(FakerError::TrackerError(crate::protocol::TrackerError::ScrapeStatus(status)))
+    };
+    faker.apply_scrape_result(&refused(), now);
+
+    assert!(matches!(faker.stats.state, FakerState::Running));
+    assert!(faker.stats.tracker_error.is_none());
+    // Not even for the counts the announces leave out
+    faker.stats.leechers_known = false;
+    faker.apply_periodic_announce_result(Ok(announce_without_counts()));
+    assert!(!faker.tick(now + Duration::from_hours(5)).scrape_due);
+
+    faker.stats.state = FakerState::Stopped;
+    faker.begin_start();
+    faker.apply_start_result(Ok(announce_ok()));
+    assert!(faker.tick(now + Duration::from_hours(6)).scrape_due);
+
+    // The same with another passkey
+    faker.apply_scrape_result(&refused(), now);
+    let mut torrent = (*faker.torrent).clone();
+    torrent.announce = format!("{}?passkey=other", torrent.announce);
+    let asked = faker.build_scrape_plan();
+    assert!(faker.is_scraping(&asked));
+    faker.set_torrent(Arc::new(torrent));
+    assert!(!faker.is_scraping(&asked), "a late refusal is the one of the former tracker");
+    assert!(faker.tick(now + Duration::from_hours(7)).scrape_due);
+
+    // Or through another proxy
+    faker.apply_scrape_result(&refused(), now);
+    faker.set_http_client(None).unwrap_or_else(|_| unreachable!());
+    assert!(faker.tick(now + Duration::from_hours(8)).scrape_due);
+}
+
+#[test]
 fn scrape_is_tried_again_after_a_failure() {
     let mut faker = sample_faker(67, FakerConfig { scrape_interval: 60, ..FakerConfig::default() });
     faker.stats.state = FakerState::Running;

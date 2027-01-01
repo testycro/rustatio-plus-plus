@@ -375,7 +375,7 @@ impl RatioFakerHandle {
             let plan = self.inner.lock().await.build_scrape_plan();
             let result = plan.execute().await;
             let mut guard = self.inner.lock().await;
-            if guard.epoch == epoch {
+            if guard.epoch == epoch && guard.is_scraping(&plan) {
                 guard.apply_scrape_result(&result, now);
             }
         }
@@ -411,7 +411,7 @@ impl RatioFakerHandle {
         let result = plan.execute().await;
         let now = Instant::now();
         let mut guard = self.inner.lock().await;
-        if guard.epoch == epoch {
+        if guard.epoch == epoch && guard.is_scraping(&plan) {
             guard.apply_scrape_result(&result, now);
         }
         self.publish(&guard);

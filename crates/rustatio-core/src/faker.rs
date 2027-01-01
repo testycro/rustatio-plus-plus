@@ -77,6 +77,8 @@ pub struct RatioFaker {
     last_scrape: Instant,
     /// After an error, no scrape until then.
     scrape_retry_at: Option<Instant>,
+    /// The tracker refuses to be scraped: not asked again before the next start.
+    scrape_refused: bool,
     /// A peer count is still unknown after an announce: scrape at the next update instead of
     /// waiting for the scrape interval.
     scrape_soon: bool,

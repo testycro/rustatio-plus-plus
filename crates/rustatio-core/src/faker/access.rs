@@ -29,6 +29,10 @@ impl RatioFaker {
     /// then told "started"; one that only got another passkey keeps the session going.
     pub fn set_torrent(&mut self, torrent: Arc<TorrentInfo>) {
         let previous = std::mem::replace(&mut self.torrent, torrent);
+        // Another tracker, or another passkey, may accept what the former one refused
+        if previous.get_tracker_url() != self.torrent.get_tracker_url() {
+            self.allow_scrape();
+        }
         self.forget_left_tracker(previous.get_tracker_url());
     }
 
@@ -116,6 +120,8 @@ impl RatioFaker {
             TrackerClient::new(client_config, http_client)
                 .map_err(|e| FakerError::ConfigError(e.to_string()))?,
         );
+        // Refused to the former address, maybe not to this one
+        self.allow_scrape();
         Ok(())
     }
 

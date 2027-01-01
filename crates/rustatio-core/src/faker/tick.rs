@@ -230,7 +230,8 @@ impl RatioFaker {
     ) -> UpdateOutcome {
         let stop = self.check_stop_conditions(stats);
 
-        let scrape_due = self.scrape_retry_at.is_none_or(|retry_at| now >= retry_at)
+        let scrape_due = !self.scrape_refused
+            && self.scrape_retry_at.is_none_or(|retry_at| now >= retry_at)
             && (self.scrape_soon
                 || now.duration_since(self.last_scrape).as_secs() >= inputs.config.scrape_interval)
             && crate::protocol::supports_scrape(self.torrent.get_tracker_url());

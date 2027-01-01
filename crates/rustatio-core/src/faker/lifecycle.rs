@@ -186,6 +186,7 @@ impl RatioFaker {
             announce_interval: DEFAULT_ANNOUNCE_INTERVAL,
             last_scrape: Instant::now(),
             scrape_retry_at: None,
+            scrape_refused: false,
             scrape_soon: false,
             stop_ratio_base,
             epoch: 0,
@@ -228,6 +229,7 @@ impl RatioFaker {
 
         self.reset_session_state_for_start(true);
         self.forget_peer_counts();
+        self.allow_scrape();
         self.begin_session(Instant::now());
         // The limits are on the totals: their progress does not start again from 0
         Self::update_progress_and_eta_with_size(
@@ -347,7 +349,7 @@ impl RatioFaker {
         self.tracker_id = None;
         self.announce_interval = DEFAULT_ANNOUNCE_INTERVAL;
         self.last_scrape = now;
-        self.scrape_retry_at = None;
+        self.allow_scrape();
         self.scrape_soon = false;
     }
 

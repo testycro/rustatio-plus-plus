@@ -2,8 +2,8 @@
 
 use super::{
     announce_interval, is_forgotten, log_debug, log_info, log_warn, AnnouncePlan, AnnounceRequest,
-    AnnounceResponse, Arc, Completion, Duration, FakerState, Instant, RatioFaker, Result,
-    ScrapePlan, TrackerEvent, SCRAPE_RETRY_DELAY,
+    AnnounceResponse, Arc, Completion, Duration, FakerError, FakerState, Instant, RatioFaker,
+    Result, ScrapePlan, TrackerEvent, SCRAPE_RETRY_DELAY,
 };
 
 impl RatioFaker {
@@ -101,12 +101,25 @@ impl RatioFaker {
         self.scrape_soon = false;
     }
 
+    /// Forgets the errors of the former scrapes.
+    pub(super) const fn allow_scrape(&mut self) {
+        self.scrape_retry_at = None;
+        self.scrape_refused = false;
+    }
+
     pub(super) fn build_scrape_plan(&self) -> ScrapePlan {
         ScrapePlan {
             tracker_client: Arc::clone(&self.tracker_client),
             tracker_url: self.torrent.get_tracker_url().to_string(),
             info_hash: self.torrent.info_hash,
         }
+    }
+
+    /// Whether the torrent still has the tracker and the client asked by `plan`: what one refuses
+    /// says nothing of another that replaced it meanwhile.
+    pub(super) fn is_scraping(&self, plan: &ScrapePlan) -> bool {
+        plan.tracker_url == self.torrent.get_tracker_url()
+            && Arc::ptr_eq(&plan.tracker_client, &self.tracker_client)
     }
 
     pub(super) fn apply_scrape_result(
@@ -125,7 +138,7 @@ impl RatioFaker {
                 self.stats.seeders_known = true;
                 self.stats.leechers_known = true;
                 self.last_scrape = now;
-                self.scrape_retry_at = None;
+                self.allow_scrape();
                 self.scrape_soon = false;
                 log_debug!(
                     "Scrape updated peer counts: seeders={}, leechers={}",
@@ -136,8 +149,14 @@ impl RatioFaker {
             Err(e) => {
                 // A scrape only gives the peer counts: many trackers refuse or limit it while
                 // their announces work. Whatever the tracker error action, it never stops the
-                // faker; scraping waits a while, the announces carry on.
+                // faker; scraping waits a while, or for the next start when the tracker refuses
+                // it, and the announces carry on.
                 self.scrape_soon = false;
+                if matches!(e, FakerError::TrackerError(e) if e.is_scrape_refusal()) {
+                    self.scrape_refused = true;
+                    log_warn!("Scrape refused, disabled until the next start: {}", e);
+                    return;
+                }
                 log_warn!(
                     "Scrape failed, next one in {} min: {}",
                     SCRAPE_RETRY_DELAY.as_secs() / 60,
