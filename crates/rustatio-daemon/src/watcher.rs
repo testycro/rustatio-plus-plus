@@ -321,7 +321,7 @@ impl WatcherState {
             return EventOutcome::default();
         }
         let torrent = instance(&tag);
-        if matches!(state_of(torrent.as_ref()), Some("Paused" | "Stopped")) {
+        if matches!(state_of(torrent.as_ref()), Some("Paused" | "Stopping" | "Stopped")) {
             return EventOutcome::default();
         }
         let key = event.instance_id.clone().unwrap_or_else(|| tag.clone());
