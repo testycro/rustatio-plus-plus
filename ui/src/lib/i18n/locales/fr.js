@@ -538,6 +538,8 @@ export default {
   'Trace:': 'Trace :',
   'Very verbose, includes all internal operations':
     'Très verbeux, inclut toutes les opérations internes',
+  'Note: this filters the logs shown in this browser. The server only sends those its RUST_LOG variable allows.':
+    "Remarque : ce réglage filtre les logs affichés dans ce navigateur. Le serveur n'envoie que ceux que sa variable RUST_LOG autorise.",
   'Note: Log level changes apply to the backend.':
     "Remarque : les changements du niveau de journalisation s'appliquent au backend.",
   'Window Behavior': 'Comportement de la fenêtre',

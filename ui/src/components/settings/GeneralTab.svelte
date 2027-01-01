@@ -1,7 +1,7 @@
 <script>
   import { t, LANGUAGES, getLanguagePreference, setLanguage } from '$lib/i18n/index.js';
   import Dropdown from '$lib/components/ui/Dropdown.svelte';
-  import { api } from '$lib/api.js';
+  import { api, getRunMode } from '$lib/api.js';
   import {
     THEMES,
     getTheme,
@@ -109,7 +109,11 @@
       </p>
     </div>
     <p class="mt-3 text-xs text-muted-foreground italic">
-      {t('Note: Log level changes apply to the backend.')}
+      {getRunMode() === 'server'
+        ? t(
+            'Note: this filters the logs shown in this browser. The server only sends those its RUST_LOG variable allows.'
+          )
+        : t('Note: Log level changes apply to the backend.')}
     </p>
   </div>
 

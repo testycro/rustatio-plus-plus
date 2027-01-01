@@ -529,6 +529,8 @@ export default {
   'Trace:': 'Трассировка:',
   'Very verbose, includes all internal operations':
     'Очень подробно, включает все внутренние операции',
+  'Note: this filters the logs shown in this browser. The server only sends those its RUST_LOG variable allows.':
+    'Примечание: это фильтрует журналы, показанные в этом браузере. Сервер отправляет только то, что разрешает его переменная RUST_LOG.',
   'Note: Log level changes apply to the backend.':
     'Примечание: изменение уровня журналирования применяется к бэкенду.',
   'Window Behavior': 'Поведение окна',
