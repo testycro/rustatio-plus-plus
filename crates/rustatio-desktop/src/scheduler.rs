@@ -1,9 +1,9 @@
 use crate::state::{build_summary, AppState};
 use rustatio_core::logger::with_instance;
 use rustatio_core::{FakerState, FakerStats, InstanceSummary, PostStopAction, RatioFakerHandle};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc;
 
@@ -19,8 +19,7 @@ type UpdateDone = (u32, Option<(FakerStats, FakerStats)>);
 /// Instance updates run as their own tasks. An instance whose previous update is still running
 /// (tracker not answering) is skipped until it is done.
 struct PendingUpdates {
-    /// Instances being updated, with their update interval
-    in_flight: HashMap<u32, Duration>,
+    in_flight: HashSet<u32>,
     done_tx: mpsc::UnboundedSender<UpdateDone>,
     done_rx: mpsc::UnboundedReceiver<UpdateDone>,
 }
@@ -28,11 +27,11 @@ struct PendingUpdates {
 impl PendingUpdates {
     fn new() -> Self {
         let (done_tx, done_rx) = mpsc::unbounded_channel();
-        Self { in_flight: HashMap::new(), done_tx, done_rx }
+        Self { in_flight: HashSet::new(), done_tx, done_rx }
     }
 
-    fn spawn(&mut self, id: u32, faker: Arc<RatioFakerHandle>, name: String, interval: Duration) {
-        self.in_flight.insert(id, interval);
+    fn spawn(&mut self, id: u32, faker: Arc<RatioFakerHandle>, name: String) {
+        self.in_flight.insert(id);
         let done_tx = self.done_tx.clone();
         tauri::async_runtime::spawn(async move {
             let result = run(id, &faker, &name).await;
@@ -41,7 +40,7 @@ impl PendingUpdates {
     }
 
     /// Updates finished so far (waiting at most `window` for the ones still running).
-    async fn collect(&mut self, window: Duration) -> Vec<(u32, Duration, FakerStats, FakerStats)> {
+    async fn collect(&mut self, window: Duration) -> Vec<(u32, FakerStats, FakerStats)> {
         let deadline = tokio::time::Instant::now() + window;
         let mut done = Vec::new();
 
@@ -51,9 +50,9 @@ impl PendingUpdates {
             else {
                 break;
             };
-            let interval = self.in_flight.remove(&id).unwrap_or(TICK);
+            self.in_flight.remove(&id);
             if let Some((before, after)) = result {
-                done.push((id, interval, before, after));
+                done.push((id, before, after));
             }
         }
 
@@ -69,12 +68,6 @@ fn should_update(state: FakerState, tracker_error: Option<&str>, retry_due: bool
     }
 }
 
-/// The ticks are not exactly [`TICK`] apart: a tick some milliseconds early would put the update
-/// off to the next one, twice the chosen interval.
-fn is_due(now: Instant, next: Instant) -> bool {
-    now + TICK / 10 >= next
-}
-
 fn should_delete(stats: &FakerStats) -> bool {
     stats.stop_condition_met && stats.post_stop_action == PostStopAction::DeleteInstance
 }
@@ -83,52 +76,32 @@ pub fn spawn(state: AppState, app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut timer = tokio::time::interval(TICK);
         timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        let mut due = HashMap::new();
         let mut updates = PendingUpdates::new();
 
         loop {
             timer.tick().await;
-            tick(&state, &app, &mut due, &mut updates).await;
+            tick(&state, &app, &mut updates).await;
             publish_configs(&state, &app).await;
         }
     });
 }
 
-async fn tick(
-    state: &AppState,
-    app: &AppHandle,
-    due: &mut HashMap<u32, Instant>,
-    updates: &mut PendingUpdates,
-) {
+async fn tick(state: &AppState, app: &AppHandle, updates: &mut PendingUpdates) {
     let mut dirty = false;
     let mut updated = Vec::new();
     let mut deleted = Vec::new();
-    let now = Instant::now();
 
-    let instances = snapshot(state).await;
-    let ids: HashSet<u32> = instances.iter().map(|(id, _, _, _, _)| *id).collect();
-
-    for (id, faker, name, interval, retry) in instances {
-        if updates.in_flight.contains_key(&id) {
-            continue;
+    // At each tick, whatever the refresh interval chosen for the page: the announces, the limits
+    // and the retries do not wait for it
+    for (id, faker, name) in snapshot(state).await {
+        if !updates.in_flight.contains(&id) {
+            updates.spawn(id, faker, name);
         }
-        let interval = Duration::from_secs(interval.max(1));
-        let next = due.entry(id).or_insert(now + interval);
-        // An interval made shorter counts at once
-        *next = (*next).min(now + interval);
-        if !retry && !is_due(now, *next) {
-            continue;
-        }
-
-        updates.spawn(id, faker, name, interval);
     }
 
     // An update that waited for its tracker is collected at a later tick
-    for (id, interval, before, after) in updates.collect(COLLECT_WINDOW).await {
-        due.insert(id, now + interval);
-
+    for (id, before, after) in updates.collect(COLLECT_WINDOW).await {
         if should_delete(&after) && delete(state, id).await {
-            due.remove(&id);
             deleted.push(id);
             dirty = true;
             continue;
@@ -139,11 +112,10 @@ async fn tick(
         updated.push(id);
     }
 
-    due.retain(|id, _| ids.contains(id));
     publish(state, app, dirty, &updated, &deleted).await;
 }
 
-async fn snapshot(state: &AppState) -> Vec<(u32, Arc<RatioFakerHandle>, String, u64, bool)> {
+async fn snapshot(state: &AppState) -> Vec<(u32, Arc<RatioFakerHandle>, String)> {
     let fakers = state.fakers.read().await;
     fakers
         .iter()
@@ -153,11 +125,7 @@ async fn snapshot(state: &AppState) -> Vec<(u32, Arc<RatioFakerHandle>, String, 
             } else {
                 instance.summary.name.clone()
             };
-            let retry = instance.faker.with_stats(|stats| {
-                matches!(stats.state, FakerState::Stopped)
-                    && stats.tracker_error.as_deref() == Some("Tracker unavailable")
-            });
-            (*id, Arc::clone(&instance.faker), name, instance.config.update_interval_seconds, retry)
+            (*id, Arc::clone(&instance.faker), name)
         })
         .collect()
 }
@@ -348,14 +316,6 @@ async fn publish(state: &AppState, app: &AppHandle, dirty: bool, updated: &[u32]
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_tick_a_little_early_still_updates() {
-        let now = Instant::now();
-        assert!(is_due(now, now + Duration::from_millis(3)));
-        assert!(is_due(now + TICK, now));
-        assert!(!is_due(now, now + TICK));
-    }
 
     #[test]
     fn only_running_or_due_tracker_retries_are_updated() {
