@@ -4,6 +4,7 @@
   import Input from '$lib/components/ui/input.svelte';
   import { api } from '$lib/api.js';
   import { formatBytes } from '$lib/core/format.js';
+  import { portal } from '$lib/core/portal.js';
   import BaseModal from '../common/BaseModal.svelte';
   import { Folder, FileText, ArrowUp, ChevronRight, X } from '@lucide/svelte';
   import { untrack } from 'svelte';
@@ -83,100 +84,103 @@
 </script>
 
 {#if isOpen}
-  <BaseModal
-    bind:open={isOpen}
-    onClose={close}
-    maxWidthClass="max-w-lg"
-    panelClass="max-h-[70vh] flex flex-col"
-  >
-    <!-- Header -->
-    <div class="flex items-center justify-between p-3 border-b border-border">
-      <h3 class="text-sm font-semibold text-foreground">{t('Browse Server Folders')}</h3>
-      <button
-        onclick={close}
-        class="p-1 rounded-md hover:bg-muted bg-transparent border-0 cursor-pointer"
-      >
-        <X size={16} class="text-muted-foreground" />
-      </button>
-    </div>
-
-    <!-- Path bar -->
-    <form onsubmit={handlePathSubmit} class="flex gap-2 p-3 border-b border-border">
-      <button
-        type="button"
-        onclick={goUp}
-        disabled={!parentPath}
-        class="p-1.5 rounded-md border border-input bg-background hover:bg-muted disabled:opacity-40 cursor-pointer disabled:cursor-default"
-        title={t('Go to parent directory')}
-      >
-        <ArrowUp size={14} />
-      </button>
-      <Input
-        bind:value={pathInput}
-        placeholder={t('/path/to/directory')}
-        class="flex-1 text-xs h-8"
-      />
-      <Button size="sm" type="submit" variant="secondary">
-        {#snippet children()}{t('Go')}{/snippet}
-      </Button>
-    </form>
-
-    <!-- Entries list -->
-    <div class="flex-1 overflow-y-auto min-h-0">
-      {#if loading}
-        <div class="flex items-center justify-center p-8 text-muted-foreground text-sm">
-          {t('Loading...')}
-        </div>
-      {:else if error}
-        <div class="p-4 text-destructive text-sm">{error}</div>
-      {:else if entries.length === 0}
-        <div class="flex items-center justify-center p-8 text-muted-foreground text-sm">
-          {t('Empty directory')}
-        </div>
-      {:else}
-        <div class="divide-y divide-border">
-          {#each entries as entry (entry.path)}
-            {#if entry.is_dir}
-              <button
-                class="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-muted text-left bg-transparent border-0 cursor-pointer text-sm"
-                ondblclick={() => navigateTo(entry.path)}
-                onclick={() => navigateTo(entry.path)}
-              >
-                <Folder size={14} class="text-primary shrink-0" />
-                <span class="truncate text-foreground">{entry.name}</span>
-                <ChevronRight size={12} class="text-muted-foreground ml-auto shrink-0" />
-              </button>
-            {:else}
-              <div class="w-full flex items-center gap-2 px-3 py-1.5 text-sm opacity-60">
-                <FileText size={14} class="text-muted-foreground shrink-0" />
-                <span class="truncate text-muted-foreground">{entry.name}</span>
-                {#if entry.size != null}
-                  <span class="text-xs text-muted-foreground ml-auto shrink-0">
-                    {formatBytes(entry.size)}
-                  </span>
-                {/if}
-              </div>
-            {/if}
-          {/each}
-        </div>
-      {/if}
-    </div>
-
-    <!-- Footer -->
-    <div class="flex items-center justify-between p-3 border-t border-border">
-      <span class="text-xs text-muted-foreground">
-        {torrentCount > 0
-          ? t('{torrentCount} .torrent file(s) found', { torrentCount })
-          : t('No .torrent files in this directory')}
-      </span>
-      <div class="flex gap-2">
-        <Button onclick={close} size="sm" variant="secondary">
-          {#snippet children()}{t('Cancel')}{/snippet}
-        </Button>
-        <Button onclick={selectFolder} size="sm">
-          {#snippet children()}{t('Select Folder')}{/snippet}
-        </Button>
+  <!-- Out of the dialog that opens it, which may be tilted -->
+  <div use:portal>
+    <BaseModal
+      bind:open={isOpen}
+      onClose={close}
+      maxWidthClass="max-w-lg"
+      panelClass="max-h-[70vh] flex flex-col"
+    >
+      <!-- Header -->
+      <div class="flex items-center justify-between p-3 border-b border-border">
+        <h3 class="text-sm font-semibold text-foreground">{t('Browse Server Folders')}</h3>
+        <button
+          onclick={close}
+          class="p-1 rounded-md hover:bg-muted bg-transparent border-0 cursor-pointer"
+        >
+          <X size={16} class="text-muted-foreground" />
+        </button>
       </div>
-    </div>
-  </BaseModal>
+
+      <!-- Path bar -->
+      <form onsubmit={handlePathSubmit} class="flex gap-2 p-3 border-b border-border">
+        <button
+          type="button"
+          onclick={goUp}
+          disabled={!parentPath}
+          class="p-1.5 rounded-md border border-input bg-background hover:bg-muted disabled:opacity-40 cursor-pointer disabled:cursor-default"
+          title={t('Go to parent directory')}
+        >
+          <ArrowUp size={14} />
+        </button>
+        <Input
+          bind:value={pathInput}
+          placeholder={t('/path/to/directory')}
+          class="flex-1 text-xs h-8"
+        />
+        <Button size="sm" type="submit" variant="secondary">
+          {#snippet children()}{t('Go')}{/snippet}
+        </Button>
+      </form>
+
+      <!-- Entries list -->
+      <div class="flex-1 overflow-y-auto min-h-0">
+        {#if loading}
+          <div class="flex items-center justify-center p-8 text-muted-foreground text-sm">
+            {t('Loading...')}
+          </div>
+        {:else if error}
+          <div class="p-4 text-destructive text-sm">{error}</div>
+        {:else if entries.length === 0}
+          <div class="flex items-center justify-center p-8 text-muted-foreground text-sm">
+            {t('Empty directory')}
+          </div>
+        {:else}
+          <div class="divide-y divide-border">
+            {#each entries as entry (entry.path)}
+              {#if entry.is_dir}
+                <button
+                  class="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-muted text-left bg-transparent border-0 cursor-pointer text-sm"
+                  ondblclick={() => navigateTo(entry.path)}
+                  onclick={() => navigateTo(entry.path)}
+                >
+                  <Folder size={14} class="text-primary shrink-0" />
+                  <span class="truncate text-foreground">{entry.name}</span>
+                  <ChevronRight size={12} class="text-muted-foreground ml-auto shrink-0" />
+                </button>
+              {:else}
+                <div class="w-full flex items-center gap-2 px-3 py-1.5 text-sm opacity-60">
+                  <FileText size={14} class="text-muted-foreground shrink-0" />
+                  <span class="truncate text-muted-foreground">{entry.name}</span>
+                  {#if entry.size != null}
+                    <span class="text-xs text-muted-foreground ml-auto shrink-0">
+                      {formatBytes(entry.size)}
+                    </span>
+                  {/if}
+                </div>
+              {/if}
+            {/each}
+          </div>
+        {/if}
+      </div>
+
+      <!-- Footer -->
+      <div class="flex items-center justify-between p-3 border-t border-border">
+        <span class="text-xs text-muted-foreground">
+          {torrentCount > 0
+            ? t('{torrentCount} .torrent file(s) found', { torrentCount })
+            : t('No .torrent files in this directory')}
+        </span>
+        <div class="flex gap-2">
+          <Button onclick={close} size="sm" variant="secondary">
+            {#snippet children()}{t('Cancel')}{/snippet}
+          </Button>
+          <Button onclick={selectFolder} size="sm">
+            {#snippet children()}{t('Select Folder')}{/snippet}
+          </Button>
+        </div>
+      </div>
+    </BaseModal>
+  </div>
 {/if}
