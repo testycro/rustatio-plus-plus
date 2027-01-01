@@ -164,7 +164,8 @@
     }
   }
 
-  // Closed by a click elsewhere, or when the page moves under it
+  // Closed by a click elsewhere, or when the page moves under it: what scrolls holds the button.
+  // Anything else may scroll by itself meanwhile, such as the logs at each new line
   $effect(() => {
     if (!open) return;
     const controller = new AbortController();
@@ -173,7 +174,7 @@
       if (!button?.contains(event.target) && !list?.contains(event.target)) close();
     };
     document.addEventListener('pointerdown', outside, { capture: true, signal });
-    window.addEventListener('scroll', event => !list?.contains(event.target) && close(), {
+    window.addEventListener('scroll', event => event.target.contains?.(button) && close(), {
       capture: true,
       signal,
     });
