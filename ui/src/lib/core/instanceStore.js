@@ -11,7 +11,7 @@ import {
   getStatusFromStats,
   getTrackerIssue,
 } from '$lib/core/status.js';
-import { bytesToGb, matchesConfig } from '$lib/core/fakerConfig.js';
+import { buildFakerConfig, bytesToGb, matchesConfig } from '$lib/core/fakerConfig.js';
 import { mergeSummary } from '$lib/core/instanceSync.js';
 import { hydrateInstances } from '$lib/core/instanceHydration.js';
 import {
@@ -532,6 +532,20 @@ async function loadDesktopRestoredInstances(config) {
   };
 }
 
+// Browser-only build: the module forgets everything when the page is reloaded. The grid shows what
+// it knows, so the instance is given back at once, not only when it starts.
+async function restoreInBrowser(instance) {
+  try {
+    const clients = await api.getClientInfos();
+    const versions = Object.fromEntries(clients.map(client => [client.id, client.versions]));
+    const config = buildFakerConfig(instance, versions, { keptTotals: true });
+    await api.restoreInstance(instance.id, instance.torrent, config);
+  } catch (error) {
+    // Still in the list: it is created when it starts
+    console.warn(`Failed to restore instance ${instance.id}:`, error);
+  }
+}
+
 // Actions
 export const instanceActions = {
   // Initialize - create first instance or restore from storage/server
@@ -586,6 +600,12 @@ export const instanceActions = {
 
       // Fall back to localStorage/config restoration (web/WASM mode, or backend had no instances)
       const savedSession = loadSessionFromStorage(config);
+      // The server keeps its torrents: those it does not have any more (deleted by the daemon, by
+      // another browser, or with its data) must not come back from this browser, where they would
+      // be in the list but not in the grid. The forms without a torrent only exist here.
+      if (savedSession?.instances && getRunMode() === 'server') {
+        savedSession.instances = savedSession.instances.filter(inst => !inst.torrentPath);
+      }
 
       if (savedSession && savedSession.instances && savedSession.instances.length > 0) {
         // Restore from saved session
@@ -618,6 +638,7 @@ export const instanceActions = {
                 instance.torrentPath = savedInst.torrentPath;
                 instance.statusMessage = t('Ready to start faking');
                 instance.statusType = 'idle';
+                if (getRunMode() === 'wasm') await restoreInBrowser(instance);
               } else {
                 instance.statusMessage = t('Please re-upload your torrent file');
                 instance.statusType = 'warning';

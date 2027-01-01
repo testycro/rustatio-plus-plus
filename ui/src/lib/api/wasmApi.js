@@ -27,6 +27,10 @@ export const wasmApi = {
     const bytes = new Uint8Array(await file.arrayBuffer());
     return runtime.wasm.load_instance_torrent(Number(id), bytes);
   },
+  // An instance kept by the page, unknown to the module after a reload
+  restoreInstance: async (id, torrent, config) => {
+    return runtime.wasm.restore_instance(Number(id), torrent, config);
+  },
   startFaker: async (id, torrent, config) => {
     return runtime.wasm.start_faker(Number(id), torrent, config);
   },

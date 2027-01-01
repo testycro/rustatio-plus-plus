@@ -7,7 +7,7 @@ use rustatio_core::{
 };
 use serde::Serialize;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{hash_map::Entry, HashMap};
 use std::fmt::Write;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -293,6 +293,41 @@ pub fn load_instance_torrent(id: u32, file_bytes: &[u8]) -> Result<JsValue, JsVa
     );
 
     to_js(&response_torrent)
+}
+
+/// Gives back to the module, stopped, an instance kept by the page: after a reload nothing is left
+/// here, and the grid only shows what the module knows. Nothing is sent to the tracker.
+#[wasm_bindgen]
+pub fn restore_instance(
+    id: u32,
+    torrent_json: JsValue,
+    config_json: JsValue,
+) -> Result<(), JsValue> {
+    let torrent: TorrentInfo = serde_wasm_bindgen::from_value(torrent_json).map_err(js_error)?;
+    let config: FakerConfig = serde_wasm_bindgen::from_value(config_json).map_err(js_error)?;
+
+    let torrent_info_hash = torrent.info_hash;
+    let torrent = Arc::new(torrent.without_files());
+    let summary = Arc::new(torrent.summary());
+    let faker = RatioFaker::new(Arc::clone(&torrent), config.clone(), None).map_err(js_error)?;
+
+    INSTANCES.with(|instances| {
+        // Never in the place of a session that may be running
+        if let Entry::Vacant(entry) = instances.borrow_mut().entry(id) {
+            entry.insert(WasmFakerInstance {
+                faker: SharedFaker::new(faker),
+                torrent,
+                summary,
+                torrent_info_hash,
+                cumulative_uploaded: config.initial_uploaded,
+                cumulative_downloaded: config.initial_downloaded,
+                config,
+                tags: Vec::new(),
+                created_at: now_millis(),
+            });
+        }
+    });
+    Ok(())
 }
 
 #[wasm_bindgen]
