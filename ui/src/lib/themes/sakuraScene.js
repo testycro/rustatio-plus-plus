@@ -709,6 +709,9 @@ function nearShore(g, w, h, unit) {
 }
 
 export const hanami = {
+  theme: 'sakura',
+  version: import.meta.url,
+  crowns,
   relief: FUJI,
   below: 0.8,
   layers: [

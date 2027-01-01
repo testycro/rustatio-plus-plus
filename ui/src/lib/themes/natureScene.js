@@ -602,6 +602,9 @@ function nearLeaves(g, w, h, unit) {
 }
 
 export const clearing = {
+  theme: 'nature',
+  version: import.meta.url,
+  crowns,
   relief: CLIFF,
   below: 0.8,
   layers: [

@@ -25,7 +25,8 @@ export function startSakuraEffects(settings) {
       gustAt = -1,
       drift = 0,
       luck = 0,
-      bloom = 0,
+      // Already in blossom when the theme opens, the last ones open then
+      bloom = settings.bloom * 0.7,
       wilted = 0,
       stir = { x: 0, y: 0 };
     // The branches moved by the pointer: they swing back like springs

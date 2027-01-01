@@ -1,13 +1,15 @@
 /**
  * Painted sceneries, for the Crazy themes whose picture is a landscape. What is costly is done only
- * once per window size: mountains are computed in 3D by a shader (`relief`), trees are drawn stroke by
- * stroke on canvases (`layers`). Each frame then only has to light, mist and mirror them.
+ * once per window size, then kept by the browser, see crazyCache.js: mountains are computed in 3D by
+ * a shader (`relief`), trees are drawn stroke by stroke on canvases (`layers`). Each frame then only
+ * has to light, mist and mirror them.
  *
  * These pictures hold no color, so that the settings can change it at any time:
  * - relief: red is the light received, green the slope, blue the distance (1 is the sky), alpha what
  *   the theme wants
  * - layers: red is the light received, green and blue what the theme wants
  */
+import { keep, recall } from './crazyCache.js';
 import { glProgram } from './crazyKit.js';
 
 /** Random numbers that are the same each time: a scenery painted again does not change. */
@@ -108,8 +110,8 @@ float eroded(vec2 p, int octaves) {
 const STRIPS = 48;
 const later = action =>
   globalThis.requestIdleCallback
-    ? requestIdleCallback(action, { timeout: 2500 })
-    : setTimeout(action, 250);
+    ? requestIdleCallback(action, { timeout: 600 })
+    : setTimeout(action, 60);
 
 /**
  * @param {HTMLCanvasElement} canvas
@@ -118,6 +120,10 @@ const later = action =>
  * @param {string} source.common
  * @param {string} source.fragment
  * @param {object} source.scenery
+ * @param {string} source.scenery.theme
+ * @param {string} source.scenery.version address of the module that paints: it holds a hash of its
+ *   content, so that a new version of the theme is painted again
+ * @param {number[][]} [source.scenery.crowns] filled by the layers, kept with them
  * @param {string} source.scenery.relief a shader writing the relief, in the upper part of the window
  * @param {number} source.scenery.below height where the relief stops
  * @param {{ span: number[], sharp: number, paint: Function }[]} source.scenery.layers paint(g, w, h,
@@ -187,24 +193,83 @@ export function createScene(canvas, { vertex, common, fragment, scenery }) {
     ready = 0,
     waited = 1,
     queue = [],
+    strips = 1,
+    pictures = [],
+    // Changes with each window size: what was asked for the previous one is dropped
+    turn = 0,
+    // The size being painted: the window may change meanwhile
+    aim = null,
+    remembered = false,
     stopped = false;
+  const entry = () => ({
+    key: `${scenery.version} ${aim.width} ${aim.height}`,
+    theme: scenery.theme,
+    version: scenery.version,
+  });
+  // The address of a module has no hash while developing
+  const cached = !import.meta.env?.DEV;
+
+  const placeRelief = (w, h, dots) => {
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, relief);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, dots);
+  };
+  const placeLayer = (i, picture) => {
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.activeTexture(gl.TEXTURE3 + i);
+    gl.bindTexture(gl.TEXTURE_2D, layers[i]);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  };
+  const prepare = async () => {
+    const asked = ++turn;
+    aim = { width: canvas.width, height: canvas.height };
+    queue = [];
+    const found = cached ? await recall(entry().key) : null;
+    if (stopped || asked !== turn) return;
+    if (!found) {
+      paint();
+      return;
+    }
+    placeRelief(found.w, found.h, found.relief);
+    found.layers.forEach((picture, i) => {
+      placeLayer(i, picture);
+      picture.close();
+    });
+    scenery.crowns?.splice(0, Infinity, ...found.crowns);
+    carved = { w: found.w, h: found.h, strip: STRIPS };
+    remembered = true;
+    ready = 0;
+  };
+  const remember = () => {
+    remembered = true;
+    if (!cached) return;
+    const { w, h } = carved;
+    const dots = new Uint8Array(w * h * 4);
+    into(relief);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, dots);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    keep({ ...entry(), w, h, crowns: [...(scenery.crowns ?? [])] }, dots, pictures);
+    pictures = [];
+  };
   const paint = () => {
-    const { width, height } = canvas;
+    const { width, height } = aim;
     // The relief is carved strip after strip, to never hold the computer
     const w = Math.round(Math.min(2200, width * 1.4)),
       h = Math.round((w / width) * height * scenery.below);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, relief);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    placeRelief(w, h, null);
     carved = { w, h, strip: 0 };
+    pictures = [];
+    remembered = false;
     queue = [...scenery.layers.entries()];
-    later(paintLayer);
+    const painted = turn;
+    later(() => paintLayer(painted));
     ready = 0;
   };
   // One layer at a time, when the page has nothing better to do: what it shows comes first
-  const paintLayer = () => {
-    if (stopped || !queue.length) return;
-    const { width, height } = canvas;
+  const paintLayer = painted => {
+    if (stopped || painted !== turn || !queue.length) return;
+    const { width, height } = aim;
     const [i, layer] = queue.shift();
     const unit = height * layer.sharp;
     const [picture, g] = blank(
@@ -213,12 +278,9 @@ export function createScene(canvas, { vertex, common, fragment, scenery }) {
     );
     g.lineCap = g.lineJoin = 'round';
     layer.paint(g, picture.width, picture.height, unit);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    gl.activeTexture(gl.TEXTURE3 + i);
-    gl.bindTexture(gl.TEXTURE_2D, layers[i]);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    later(paintLayer);
+    placeLayer(i, picture);
+    pictures[i] = picture;
+    later(() => paintLayer(painted));
   };
   const carveStrip = () => {
     const { w, h, strip } = carved;
@@ -257,10 +319,16 @@ export function createScene(canvas, { vertex, common, fragment, scenery }) {
       // A window being resized is only painted again once it stops
       if (wanted !== size && (!size || since > 0.35)) {
         size = wanted;
-        paint();
+        prepare();
       }
-      if (carved?.strip < STRIPS) carveStrip();
-      else if (!queue.length) ready = Math.min(1, ready + Math.max(dt, 0.016) * 1.4);
+      if (carved?.strip < STRIPS) {
+        // As many at once as the graphics card follows
+        strips = dt < 0.045 ? Math.min(8, strips + 1) : Math.max(1, strips >> 1);
+        for (let i = 0; i < strips && carved.strip < STRIPS; i++) carveStrip();
+      } else if (carved && !queue.length) {
+        ready = Math.min(1, ready + Math.max(dt, 0.016) * 2.5);
+        if (ready === 1 && !remembered) remember();
+      }
       gl.viewport(0, 0, canvas.width, canvas.height);
       show.set('ready', ready * ready * (3 - 2 * ready));
       for (const [name, value] of Object.entries(values))
