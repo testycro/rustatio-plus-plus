@@ -487,7 +487,7 @@ To add a language or fix a translation, edit `ui/src/lib/i18n/locales/<code>.js`
 | Transmission | 4.1.5 |
 | Deluge | 2.2.0 |
 | BitTorrent | 7.11.0 |
-| rTorrent | 0.16.32 |
+| rTorrent | 0.16.33 |
 
 Each client is emulated with its proper peer ID format, User-Agent header, HTTP protocol version, and query parameter ordering; older versions remain selectable in the UI.
 
