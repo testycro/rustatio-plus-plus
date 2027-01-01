@@ -3,6 +3,7 @@
   import { describeDeleteFailures } from '$lib/core/archiveSettings.js';
   import { currentArchiveDir, currentDeleteFiles } from '$lib/core/archiveDir.js';
   import { onDestroy } from 'svelte';
+  import { createBatcher } from '$lib/core/batcher.js';
   import { api, getRunMode, listenToInstanceEvents } from '$lib/api.js';
   import {
     filteredGridInstances,
@@ -93,12 +94,9 @@
     }
   }
 
-  // Debounce rapid instance events (e.g. during restoration) into a single fetch
-  let debounceTimer = null;
-  function debouncedFetch() {
-    clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => gridActions.fetchSummaries(), 200);
-  }
+  // Groups the events of many instances into one read. Not by waiting for a silence: while the
+  // watch folder is loading, each torrent sends one, and the grid would only be read at the end.
+  const refresh = createBatcher(() => gridActions.fetchSummaries(), 300);
 
   // Start polling and SSE on mount. In server mode summaries arrive over SSE.
   if (getRunMode() === 'server') {
@@ -118,7 +116,7 @@
       event.type === 'deleted' ||
       event.type === 'state_changed'
     ) {
-      debouncedFetch();
+      refresh.add(event.type);
     }
   });
 
@@ -216,7 +214,7 @@
     gridActions.stopPolling();
     cleanupEvents();
     window.removeEventListener('rustatio:clients-changed', refreshClientInfos);
-    clearTimeout(debounceTimer);
+    refresh.stop();
   });
 </script>
 
