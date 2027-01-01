@@ -11,7 +11,7 @@ use tokio::sync::watch;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PeerSharing {
-    /// Give the peers received from the tracker to the peers that connect
+    /// Give the peers received from the tracker to the peers that connect, for public torrents
     #[serde(default)]
     pub pex: bool,
     /// Answer the requests of the DHT, without ever announcing a torrent there
@@ -233,9 +233,12 @@ async fn send_peers(
     }
 }
 
-/// Ends when the option is disabled or the torrent stops
+/// Ends when the option is disabled, or the torrent stops or is no longer a public one
 async fn until_disabled(mut sharing: watch::Receiver<PeerSharing>, faker: &RatioFakerHandle) {
-    while sharing.borrow_and_update().pex && faker.is_peer_connectable().await {
+    while sharing.borrow_and_update().pex
+        && faker.is_peer_connectable().await
+        && faker.is_public().await
+    {
         if let Ok(Err(_)) = tokio::time::timeout(PEX_CHECK, sharing.changed()).await {
             return;
         }

@@ -1313,9 +1313,9 @@ export default {
   'Relay the DHT': 'Ретранслировать DHT',
   'Helps the shared directory of public torrents: answers the searches of other clients. Your own torrents are never announced there.':
     'Помогает общему каталогу публичных торрентов: отвечает на поиски других клиентов. Ваши торренты там никогда не анонсируются.',
-  'Private torrents are not excluded from PEX.': 'Приватные торренты не исключены из PEX.',
-  'Private trackers forbid sharing their peers this way: PEX gives the addresses of their members to anyone who connects, and can get you banned.':
-    'Приватные трекеры запрещают так делиться пирами: PEX передаёт адреса их участников всем, кто подключается, и вас могут забанить.',
+  'Private torrents are left out of PEX.': 'Приватные торренты исключены из PEX.',
+  'Their trackers forbid sharing their peers this way. A torrent added with an old version, not known to be public, is left out too: delete it and add it again.':
+    'Их трекеры запрещают так делиться пирами. Торрент, добавленный в старой версии, о котором неизвестно, публичный ли он, тоже исключён: удалите его и добавьте снова.',
   'The DHT makes your IP address public: use a VPN. It does not start when a proxy is set, because it cannot go through it.':
     'DHT делает ваш IP-адрес публичным: используйте VPN. Он не запускается, если задан прокси, так как не может идти через него.',
   'Works while a torrent is running, on its port: TCP must be open for PEX, UDP for the DHT.':

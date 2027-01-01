@@ -87,9 +87,9 @@
       <AlertTriangle size={14} class="mt-0.5 shrink-0 text-stat-ratio" />
       <div class="space-y-1">
         <p>
-          <strong>{t('Private torrents are not excluded from PEX.')}</strong>
+          <strong>{t('Private torrents are left out of PEX.')}</strong>
           {t(
-            'Private trackers forbid sharing their peers this way: PEX gives the addresses of their members to anyone who connects, and can get you banned.'
+            'Their trackers forbid sharing their peers this way. A torrent added with an old version, not known to be public, is left out too: delete it and add it again.'
           )}
         </p>
         <p>

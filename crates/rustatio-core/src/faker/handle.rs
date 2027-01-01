@@ -609,6 +609,11 @@ impl RatioFakerHandle {
         self.publish(&guard);
     }
 
+    /// Peer exchange would give the members of a private tracker to anyone who connects
+    pub async fn is_public(&self) -> bool {
+        self.inner.lock().await.torrent.is_public()
+    }
+
     pub async fn is_peer_connectable(&self) -> bool {
         let guard = self.inner.lock().await;
         handle_is_connectable(guard.stats.state)

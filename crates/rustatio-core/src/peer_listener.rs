@@ -372,9 +372,14 @@ async fn handle_peer(
     let peer_id = faker.peer_id_bytes().await.map_err(|e| e.to_string())?;
     let enabled = sharing.borrow().pex;
     let supported = peer_sharing::supports_extensions(&hs.reserved);
-    let pex = if enabled && supported { pex_slots.try_acquire().ok() } else { None };
+    let public = faker.is_public().await;
+    let pex = if enabled && public && supported { pex_slots.try_acquire().ok() } else { None };
     if enabled && pex.is_none() {
-        let reason = if supported { "too many exchanges" } else { "not supported by the peer" };
+        let reason = match (public, supported) {
+            (false, _) => "private torrent, or not known to be public",
+            (true, false) => "not supported by the peer",
+            (true, true) => "too many exchanges",
+        };
         log_debug!("PEX: none with {} for {}: {}", from, faker.torrent_name().await, reason);
     }
     let reserved = if pex.is_some() { peer_sharing::extension_bits() } else { [0u8; 8] };
@@ -682,8 +687,46 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_private_torrent_answers_as_if_pex_was_off() {
+        for private in [Some(true), None] {
+            let faker = faker_handle();
+            let mut stats = faker.stats_snapshot();
+            stats.state = FakerState::Running;
+            faker.restore_snapshot(stats).await;
+            faker.set_torrent(Arc::new(TorrentInfo { private, ..(*torrent()).clone() })).await;
+            faker.set_extra_peers("http://a.test", vec!["1.2.3.4:6881".parse().unwrap()]).await;
+
+            let mut svc = PeerListenerService::new();
+            let catalog = HashMap::from([([7u8; 20], Ok(faker))]);
+            svc.start(Arc::new(StaticLookup { catalog }));
+            svc.set_sharing(PeerSharing { pex: true, ..PeerSharing::default() });
+            let port = free_port();
+            svc.set_desired_port(Some(port));
+            let mut status = svc.subscribe();
+            status.wait_for(|status| status.bound_port == Some(port)).await.unwrap();
+
+            let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+            let extensions = peer_sharing::extension_bits();
+            let hs = PeerHandshake::new(extensions, [7u8; 20], *b"-UT0001-123456789012").to_bytes();
+            stream.write_all(&hs).await.unwrap();
+
+            // The handshake without any extension, then nothing until the connection closes
+            let mut received = Vec::new();
+            tokio::time::timeout(Duration::from_secs(20), stream.read_to_end(&mut received))
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(received.len(), 68, "{private:?}");
+            assert_eq!(received[20..28], [0; 8], "{private:?}");
+            svc.shutdown().await;
+        }
+    }
+
+    #[tokio::test]
     async fn a_peer_receives_the_known_peers_by_pex() {
         let faker = faker_handle();
+        let public = TorrentInfo { private: Some(false), ..(*torrent()).clone() };
+        faker.set_torrent(Arc::new(public)).await;
         let mut stats = faker.stats_snapshot();
         stats.state = FakerState::Running;
         faker.restore_snapshot(stats).await;

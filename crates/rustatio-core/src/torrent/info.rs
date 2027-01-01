@@ -467,10 +467,16 @@ impl TorrentInfo {
         urls.into_iter().collect::<std::collections::HashSet<_>>().into_iter().collect()
     }
 
+    /// Its peers may be given by others than its trackers. False when it is not known, as for a
+    /// torrent saved before this was read.
+    pub fn is_public(&self) -> bool {
+        self.private == Some(false)
+    }
+
     /// The trackers of the list after the one that is always used, each server once. Empty unless
     /// the torrent is known to be public.
     pub fn extra_trackers(&self) -> Vec<String> {
-        if self.private != Some(false) {
+        if !self.is_public() {
             return Vec::new();
         }
         let server = |url: &str| {
