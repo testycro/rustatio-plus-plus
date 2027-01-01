@@ -144,6 +144,15 @@ test('another torrent keeps nothing of the progress of the previous one', () => 
   assert.equal(config.completion_percent, 25);
   assert.equal(config.upload_rate, 77);
 
+  // Chosen, not reached by a download: a torrent to seed stays one
+  const next = (previous, defaults) => forgetProgress(defaults, previous).completionPercent;
+  assert.equal(next({ completionPercent: 100 }, {}), 100);
+  assert.equal(next({ completionPercent: 100, stats: { downloaded: 0 } }, {}), 100);
+  assert.equal(next({ completionPercent: 60, stats: { downloaded: 5 } }, {}), 0);
+  assert.equal(next({ completionPercent: 60, cumulativeDownloadedBytes: 5 }, {}), 0);
+  const reached = { completionPercent: 60, cumulativeDownloaded: 5 };
+  assert.equal(next(reached, { completionPercent: 25 }), 25);
+
   assert.equal(sameTorrent({ info_hash: [1, 2] }, { info_hash: new Uint8Array([1, 2]) }), true);
   assert.equal(sameTorrent({ info_hash: [1, 2] }, { info_hash: [1, 3] }), false);
   assert.equal(sameTorrent({}, {}), false);

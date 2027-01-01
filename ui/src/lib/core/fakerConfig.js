@@ -12,13 +12,18 @@ export function sameTorrent(a, b) {
 }
 
 /**
- * What an instance forgets when it takes another torrent: all that belongs to the previous one.
- * The completion is the one of a new instance, the limits and the rates stay.
+ * What `previous`, an instance, forgets when it takes another torrent: all that belongs to the
+ * former one. The limits and the rates stay, and so does the completion while nothing was
+ * downloaded: it is the chosen one. Otherwise it is the one of a new instance.
  */
-export function forgetProgress(newInstanceDefaults = {}) {
+export function forgetProgress(newInstanceDefaults = {}, previous = {}) {
+  const downloaded =
+    previous.stats?.downloaded > 0 ||
+    keptBytes(previous.cumulativeDownloadedBytes, previous.cumulativeDownloaded) > 0;
+  const chosen = downloaded ? null : previous.completionPercent;
   return {
     stats: null,
-    completionPercent: newInstanceDefaults.completionPercent ?? 0,
+    completionPercent: chosen ?? newInstanceDefaults.completionPercent ?? 0,
     initialUploaded: 0,
     initialDownloaded: 0,
     cumulativeUploaded: 0,

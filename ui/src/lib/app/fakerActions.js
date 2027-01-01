@@ -93,10 +93,10 @@ export function createFakerActions({
 
       // The session that ran was ended by the backend, whatever the torrent
       clearInstanceIntervals(id);
-      // Another torrent: the totals, times and completion of the previous one are not its own
+      // Another torrent: the totals, times and progress of the previous one are not its own
       const fresh =
         active.torrent && !sameTorrent(active.torrent, loaded)
-          ? forgetProgress(await buildNewInstanceDefaults().catch(() => ({})))
+          ? forgetProgress(await buildNewInstanceDefaults().catch(() => ({})), active)
           : {};
 
       instanceActions.updateInstance(id, {
