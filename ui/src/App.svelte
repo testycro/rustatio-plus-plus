@@ -50,6 +50,9 @@
   import BaseModal from './components/common/BaseModal.svelte';
   import Button from './lib/components/ui/button.svelte';
   import ConfirmDialog from './components/common/ConfirmDialog.svelte';
+  import ClientChangeNotice from './components/common/ClientChangeNotice.svelte';
+  import { countClientChanges } from '$lib/clients/clientChange.js';
+  import { getInstanceState } from '$lib/core/status.js';
   import GridView from './components/grid/GridView.svelte';
   import TrackerEditDialog from './components/grid/TrackerEditDialog.svelte';
   import InstanceEditDialog from './components/grid/InstanceEditDialog.svelte';
@@ -846,9 +849,31 @@
     configSync.edited(instanceId, partial ? pickConfig(config, Object.keys(updates)) : config);
   }
 
+  // Preset waiting for an agreement: it gives another client to a torrent its tracker knows
+  let presetToConfirm = $state(null);
+
   // Preset applied from the settings, also to a running instance (like its edit dialog)
   async function applyPreset(preset) {
     const instance = get(activeInstance);
+    if (!instance) return;
+
+    const clientOf = item => ({ client: item.selectedClient, version: item.selectedClientVersion });
+    const clientChanges = countClientChanges([
+      {
+        state: instance.torrent ? getInstanceState(instance) : 'stopped',
+        from: clientOf(instance),
+        to: clientOf({ ...instance, ...presetUpdates(instance, preset.settings) }),
+      },
+    ]);
+    if (clientChanges.running + clientChanges.paused > 0) {
+      presetToConfirm = { preset, instanceId: instance.id, clientChanges };
+      return;
+    }
+    await applyPresetTo(instance.id, preset);
+  }
+
+  async function applyPresetTo(instanceId, preset) {
+    const instance = get(instances).find(item => sameId(item.id, instanceId));
     if (!instance) return;
 
     const updates = presetUpdates(instance, preset.settings);
@@ -1218,6 +1243,22 @@
     </div>
   </div>
 </BaseModal>
+
+<ConfirmDialog
+  open={presetToConfirm !== null}
+  title={presetToConfirm?.preset.name}
+  confirmLabel={t('Apply')}
+  kind="warning"
+  titleId="preset-client-dialog-title"
+  onCancel={() => (presetToConfirm = null)}
+  onConfirm={() => {
+    const { instanceId, preset } = presetToConfirm;
+    presetToConfirm = null;
+    applyPresetTo(instanceId, preset);
+  }}
+>
+  <ClientChangeNotice {...presetToConfirm?.clientChanges} />
+</ConfirmDialog>
 
 <ConfirmDialog
   bind:open={closePromptVisible}
