@@ -501,6 +501,10 @@ impl RatioFakerHandle {
         guard.info_hash()
     }
 
+    pub async fn torrent_name(&self) -> String {
+        self.inner.lock().await.torrent.name.clone()
+    }
+
     /// Peers of the last answer of each tracker
     pub async fn known_peers(&self) -> Vec<SocketAddr> {
         let guard = self.inner.lock().await;

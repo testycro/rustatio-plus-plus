@@ -115,7 +115,11 @@ impl PeerListenerService {
 
     /// Applied at once, also to the connections already open.
     pub fn set_sharing(&self, sharing: PeerSharing) {
-        self.sharing_tx.send_replace(sharing.normalized());
+        let sharing = sharing.normalized();
+        let previous = self.sharing_tx.send_replace(sharing);
+        if previous.pex != sharing.pex {
+            log_info!("Peer exchange (PEX) {}", if sharing.pex { "enabled" } else { "disabled" });
+        }
     }
 
     pub async fn shutdown(&mut self) {
@@ -366,8 +370,13 @@ async fn handle_peer(
     }
 
     let peer_id = faker.peer_id_bytes().await.map_err(|e| e.to_string())?;
-    let wanted = sharing.borrow().pex && peer_sharing::supports_extensions(&hs.reserved);
-    let pex = if wanted { pex_slots.try_acquire().ok() } else { None };
+    let enabled = sharing.borrow().pex;
+    let supported = peer_sharing::supports_extensions(&hs.reserved);
+    let pex = if enabled && supported { pex_slots.try_acquire().ok() } else { None };
+    if enabled && pex.is_none() {
+        let reason = if supported { "too many exchanges" } else { "not supported by the peer" };
+        log_debug!("PEX: none with {} for {}: {}", from, faker.torrent_name().await, reason);
+    }
     let reserved = if pex.is_some() { peer_sharing::extension_bits() } else { [0u8; 8] };
     let reply = PeerHandshake::new(reserved, hs.info_hash, peer_id).to_bytes();
     stream.write_all(&reply).await.map_err(|e| e.to_string())?;
@@ -669,6 +678,41 @@ mod tests {
         assert!(read.is_ok());
         assert_eq!(read.unwrap_or_else(|_| unreachable!()).unwrap_or(1), 0);
 
+        svc.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn a_peer_receives_the_known_peers_by_pex() {
+        let faker = faker_handle();
+        let mut stats = faker.stats_snapshot();
+        stats.state = FakerState::Running;
+        faker.restore_snapshot(stats).await;
+        faker.set_extra_peers("http://tracker.test", vec!["1.2.3.4:6881".parse().unwrap()]).await;
+
+        let mut svc = PeerListenerService::new();
+        svc.start(Arc::new(StaticLookup { catalog: HashMap::from([([7u8; 20], Ok(faker))]) }));
+        svc.set_sharing(PeerSharing { pex: true, ..PeerSharing::default() });
+        let port = free_port();
+        svc.set_desired_port(Some(port));
+        let mut status = svc.subscribe();
+        status.wait_for(|status| status.bound_port == Some(port)).await.unwrap();
+
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let extensions = peer_sharing::extension_bits();
+        let hs = PeerHandshake::new(extensions, [7u8; 20], *b"-UT0001-123456789012").to_bytes();
+        stream.write_all(&hs).await.unwrap();
+        // Extended handshake: here `ut_pex` is the message 3
+        stream.write_all(b"\0\0\0\x14\x14\0d1:md6:ut_pexi3eee").await.unwrap();
+
+        let mut received = Vec::new();
+        let given = b"5:added6:\x01\x02\x03\x04\x1a\xe1";
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while !received.windows(given.len()).any(|part| part == given) {
+                assert_ne!(stream.read_buf(&mut received).await.unwrap(), 0, "closed too early");
+            }
+        })
+        .await
+        .unwrap();
         svc.shutdown().await;
     }
 

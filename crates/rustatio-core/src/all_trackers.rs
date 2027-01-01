@@ -192,9 +192,10 @@ impl Extras {
             return;
         };
         extra.busy = false;
+        let name = done.faker.torrent_name().await;
         match done.result {
             Ok(response) => {
-                log_debug!("Extra tracker {}: {} peers", host, response.peers.len());
+                log_debug!("Extra tracker {} for {}: {} peers", host, name, response.peers.len());
                 extra.failures = 0;
                 extra.started = Some(done.identity);
                 let interval = Duration::from_secs(u64::try_from(response.interval).unwrap_or(0))
@@ -204,7 +205,7 @@ impl Extras {
                 done.faker.set_extra_peers(&done.key.1, response.peers).await;
             }
             Err(e) => {
-                log_debug!("Extra tracker {}: {}", host, e);
+                log_debug!("Extra tracker {} for {}: {}", host, name, e);
                 extra.next = now + (RETRY * 2u32.pow(extra.failures.min(4))).min(MAX_RETRY);
                 extra.failures += 1;
             }

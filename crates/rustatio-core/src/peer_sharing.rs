@@ -1,7 +1,7 @@
 //! Helping other peers find each other, like a real client: peer exchange (PEX, BEP 11) on the
 //! incoming connections, and a DHT node (see `dht`) that only relays. Both are off by default.
 
-use crate::RatioFakerHandle;
+use crate::{log_debug, RatioFakerHandle};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::net::{IpAddr, SocketAddr};
@@ -178,14 +178,28 @@ async fn send_peers(
     recipient: IpAddr,
 ) -> Result<(), String> {
     let port = faker.effective_port().await;
+    let name = faker.torrent_name().await;
+    log_debug!("PEX: {} connected for {}", recipient, name);
     let handshake = format!("d1:md6:ut_pexi{OUR_PEX_ID}ee1:pi{port}ee");
     stream
         .write_all(&extended_message(0, handshake.as_bytes()))
         .await
         .map_err(|e| e.to_string())?;
 
-    let id = *peer_pex_id.wait_for(|id| *id != 0).await.map_err(|e| e.to_string())?;
+    let mut told = false;
+    let id = loop {
+        peer_pex_id.changed().await.map_err(|e| e.to_string())?;
+        let id = *peer_pex_id.borrow_and_update();
+        if id != 0 {
+            break id;
+        }
+        if !told {
+            told = true;
+            log_debug!("PEX: {} does not exchange peers for {}", recipient, name);
+        }
+    };
     let mut sent: BTreeSet<SocketAddr> = BTreeSet::new();
+    let mut first = true;
     loop {
         let known: BTreeSet<SocketAddr> =
             faker.known_peers().await.into_iter().filter(|peer| peer.ip() != recipient).collect();
@@ -201,6 +215,18 @@ async fn send_peers(
             extended_message(id, &pex_payload(&added, &dropped))
         };
         stream.write_all(&message).await.map_err(|e| e.to_string())?;
+        if !added.is_empty() || !dropped.is_empty() {
+            log_debug!(
+                "PEX: sent to {} for {}: {} peers added, {} dropped",
+                recipient,
+                name,
+                added.len(),
+                dropped.len()
+            );
+        } else if first {
+            log_debug!("PEX: no other peer to give to {} for {} yet", recipient, name);
+        }
+        first = false;
         sent.retain(|peer| !dropped.contains(peer));
         sent.extend(added);
         tokio::time::sleep(PEX_INTERVAL).await;

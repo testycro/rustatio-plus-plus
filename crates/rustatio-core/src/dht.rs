@@ -547,6 +547,7 @@ async fn resolve(host: &str) -> Vec<SocketAddrV4> {
 }
 
 async fn run(socket: UdpSocket, bootstrap: Vec<String>, accept_local: bool) {
+    let port = socket.local_addr().map_or(0, |addr| addr.port());
     let mut node = Node::new(Instant::now(), accept_local);
     let started = Instant::now();
     let mut announced = false;
@@ -579,13 +580,16 @@ async fn run(socket: UdpSocket, bootstrap: Vec<String>, accept_local: bool) {
                 }
                 if !announced && node.size() >= K {
                     announced = true;
-                    log_info!("DHT relay connected to {} nodes", node.size());
+                    log_info!("DHT relay on UDP port {}: {} nodes known", port, node.size());
                 } else if !announced && started.elapsed() > Duration::from_mins(1) {
                     announced = true;
                     if node.size() == 0 {
-                        log_warn!("DHT relay: no node answers, is the UDP traffic blocked?");
+                        log_warn!(
+                            "DHT relay on UDP port {}: no node answers, is the UDP traffic blocked?",
+                            port
+                        );
                     } else {
-                        log_info!("DHT relay connected to {} nodes only", node.size());
+                        log_info!("DHT relay on UDP port {}: only {} nodes known", port, node.size());
                     }
                 }
             }
