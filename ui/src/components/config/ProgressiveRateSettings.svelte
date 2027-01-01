@@ -114,7 +114,7 @@
                 class="h-7 w-16 text-center tabular-nums"
                 onfocus={() => (typedFrom = validTarget(targetUploadRate) ?? 0)}
                 oninput={() => targetInput('targetUploadRate', targetUploadRate)}
-                onblur={() => (targetUploadRate = typedFrom)}
+                onblur={() => (targetUploadRate = validTarget(targetUploadRate) ?? typedFrom)}
               />
             </div>
           </div>
@@ -150,7 +150,7 @@
                 class="h-7 w-16 text-center tabular-nums"
                 onfocus={() => (typedFrom = validTarget(targetDownloadRate) ?? 0)}
                 oninput={() => targetInput('targetDownloadRate', targetDownloadRate)}
-                onblur={() => (targetDownloadRate = typedFrom)}
+                onblur={() => (targetDownloadRate = validTarget(targetDownloadRate) ?? typedFrom)}
               />
             </div>
           </div>
