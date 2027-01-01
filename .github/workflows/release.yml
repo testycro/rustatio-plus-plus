@@ -123,7 +123,7 @@ jobs:
           cache: true
 
       - name: Setup mold linker
-        uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
+        uses: rui314/setup-mold@994fdadcbca47d3bda98b229de2e82f050bd4bdf # v1
 
       - name: Cache cargo
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -185,7 +185,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup mold linker
-        uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
+        uses: rui314/setup-mold@994fdadcbca47d3bda98b229de2e82f050bd4bdf # v1
 
       - name: Install mise
         uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5
@@ -260,7 +260,7 @@ jobs:
 
       # Build scripts are compiled for the host, which .cargo/config.toml links with mold
       - name: Setup mold linker
-        uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
+        uses: rui314/setup-mold@994fdadcbca47d3bda98b229de2e82f050bd4bdf # v1
 
       - name: Install musl toolchain
         run: |
@@ -591,7 +591,7 @@ jobs:
 
       - name: Setup mold linker (Ubuntu)
         if: matrix.platform == 'ubuntu-24.04'
-        uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
+        uses: rui314/setup-mold@994fdadcbca47d3bda98b229de2e82f050bd4bdf # v1
 
       - name: Install unzip (Windows)
         if: runner.os == 'Windows'
