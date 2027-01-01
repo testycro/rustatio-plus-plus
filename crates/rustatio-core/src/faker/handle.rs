@@ -3,9 +3,9 @@
 
 use super::{
     handle_is_connectable, log_info, peer_id_to_array, watch, AnnouncePlan, AnnounceRequest,
-    AnnounceResponse, Arc, FakerConfig, FakerError, FakerState, FakerStats, Instant, Mutex,
-    PostStopAction, RatioFaker, Result, SocketAddr, TorrentInfo, TrackerClient, TrackerEvent,
-    UpdateOutcome,
+    AnnounceResponse, Arc, ExtraTracker, FakerConfig, FakerError, FakerState, FakerStats, Instant,
+    Mutex, PostStopAction, RatioFaker, Result, SocketAddr, TorrentInfo, TrackerClient,
+    TrackerEvent, UpdateOutcome,
 };
 
 /// A client as the trackers see it: one that was replaced can still say it leaves.
@@ -518,10 +518,40 @@ impl RatioFakerHandle {
         guard.extra_peers.push((tracker_url.to_string(), peers));
     }
 
-    /// Forgets the peers of the trackers that are not in this list
+    /// Shows where another tracker than the first one stands
+    pub async fn set_extra_tracker(&self, tracker: &ExtraTracker) {
+        if self.with_stats(|stats| stats.extra_trackers.contains(tracker)) {
+            return;
+        }
+        let mut guard = self.inner.lock().await;
+        let shown = &mut guard.stats.extra_trackers;
+        match shown.iter_mut().find(|known| known.url == tracker.url) {
+            Some(known) => known.clone_from(tracker),
+            None => shown.push(tracker.clone()),
+        }
+        self.publish_extra_trackers(&guard);
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn change_unpublished(&self, uploaded: u64) {
+        self.inner.lock().await.stats.uploaded = uploaded;
+    }
+
+    /// Only these: the rest may be in the middle of an announce, and is published with its answer.
+    fn publish_extra_trackers(&self, faker: &RatioFaker) {
+        self.stats_tx
+            .send_modify(|stats| stats.extra_trackers.clone_from(&faker.stats.extra_trackers));
+    }
+
+    /// Forgets the peers and the state of the trackers that are not in this list
     pub async fn keep_extra_peers(&self, tracker_urls: &[String]) {
         let mut guard = self.inner.lock().await;
         guard.extra_peers.retain(|(url, _)| tracker_urls.contains(url));
+        let shown = guard.stats.extra_trackers.len();
+        guard.stats.extra_trackers.retain(|tracker| tracker_urls.contains(&tracker.url));
+        if guard.stats.extra_trackers.len() != shown {
+            self.publish_extra_trackers(&guard);
+        }
     }
 
     /// Trackers to announce to in addition to the first one: none while the torrent does not run.

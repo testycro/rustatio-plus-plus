@@ -117,6 +117,7 @@ impl RatioFaker {
             tracker_error: None,
             tracker_retry_attempt: 0,
             tracker_retry_at_ms: None,
+            extra_trackers: Vec::new(),
             completion_due: false,
 
             // Session stats (starts fresh at 0)

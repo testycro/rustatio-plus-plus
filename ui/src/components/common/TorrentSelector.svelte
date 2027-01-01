@@ -1,6 +1,7 @@
 <script>
   import { getRunMode } from '$lib/api.js';
   import { t, tn, getLocale } from '$lib/i18n/index.js';
+  import { extraTrackerState } from '$lib/grid/trackers.js';
   import Card from '$lib/components/ui/card.svelte';
   import Button from '$lib/components/ui/button.svelte';
   import {
@@ -15,7 +16,7 @@
     Upload,
   } from '@lucide/svelte';
 
-  let { torrent, selectTorrent, formatBytes } = $props();
+  let { torrent, extraTrackers = null, selectTorrent, formatBytes } = $props();
 
   let showDetails = $state(false);
   let isDragging = $state(false);
@@ -94,6 +95,21 @@
   }
 
   let trackers = $derived(getAllTrackers(torrent));
+
+  const TRACKER_COLORS = { ok: 'text-stat-upload', error: 'text-destructive' };
+
+  function trackerLabel(status) {
+    if (status.state === 'ok') return tn('{count} peer|{count} peers', status.peers);
+    if (status.state === 'error') return t('Failed');
+    return status.state === 'waiting' ? t('Waiting') : t('Not contacted');
+  }
+
+  function trackerHint(status) {
+    if (status.state === 'unused') {
+      return t('Same server as another tracker of the list, or too many trackers');
+    }
+    return t('Next announce in {minutes} min', { minutes: status.nextMinutes });
+  }
 </script>
 
 <Card>
@@ -233,6 +249,7 @@
               </div>
               <div class="flex max-h-[6.875rem] flex-col gap-1 overflow-y-auto">
                 {#each trackers as tracker, index (tracker)}
+                  {@const status = extraTrackerState(torrent, tracker, extraTrackers)}
                   <div class="flex items-center gap-2 text-[0.625rem]">
                     {#if index === 0}
                       <span
@@ -248,7 +265,21 @@
                     <code class="min-w-0 flex-1 break-all text-stat-upload">
                       {tracker}
                     </code>
+                    {#if status}
+                      <span
+                        class="flex-shrink-0 tabular-nums {TRACKER_COLORS[status.state] ??
+                          'text-muted-foreground'}"
+                        title={trackerHint(status)}
+                      >
+                        {trackerLabel(status)}
+                      </span>
+                    {/if}
                   </div>
+                  {#if status?.error}
+                    <p class="break-words pl-10 text-[0.5625rem] text-destructive">
+                      {status.error}
+                    </p>
+                  {/if}
                 {/each}
               </div>
             </div>

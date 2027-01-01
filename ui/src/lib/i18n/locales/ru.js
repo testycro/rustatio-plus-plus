@@ -120,6 +120,13 @@ export default {
   'Info hash': 'Info hash',
   'Trackers ({length})': 'Трекеры ({length})',
   Primary: 'Основной',
+  '{count} peer|{count} peers': '{count} пир|{count} пира|{count} пиров',
+  Failed: 'Ошибка',
+  Waiting: 'Ожидание',
+  'Not contacted': 'Не используется',
+  'Same server as another tracker of the list, or too many trackers':
+    'Тот же сервер, что у другого трекера из списка, или слишком много трекеров',
+  'Next announce in {minutes} min': 'Следующий анонс через {minutes} мин',
   'Files ({length})': 'Файлы ({length})',
   '{length} files (too many to display)': '{length} файлов (слишком много для отображения)',
   'Drop torrent file here': 'Перетащите torrent-файл сюда',

@@ -144,6 +144,7 @@ impl RatioFaker {
             tracker_error: None,
             tracker_retry_attempt: 0,
             tracker_retry_at_ms: None,
+            extra_trackers: Vec::new(),
             completion_due: false,
             session_uploaded: 0,
             session_downloaded: 0,

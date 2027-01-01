@@ -6,8 +6,7 @@ use crate::faker::{is_forgotten, Identity};
 use crate::peer_listener::PeerLookup;
 use crate::peer_sharing::PeerSharing;
 use crate::protocol::{AnnounceResponse, TrackerEvent};
-use crate::FakerState;
-use crate::{log_debug, log_info, RatioFakerHandle};
+use crate::{log_debug, log_info, ExtraTracker, FakerState, RatioFaker, RatioFakerHandle};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -40,6 +39,8 @@ struct Extra {
     leaving: bool,
     /// Paused torrent: no announce until it runs again
     paused: bool,
+    /// What the interface shows
+    shown: ExtraTracker,
 }
 
 struct Done {
@@ -49,6 +50,12 @@ struct Done {
     identity: Identity,
     stopping: bool,
     result: Result<AnnounceResponse, String>,
+}
+
+/// The time of an announce made after `wait`, for the interface
+fn at_ms(wait: Duration) -> u64 {
+    let wait = u64::try_from(wait.as_millis()).unwrap_or(u64::MAX);
+    RatioFaker::current_timestamp_millis().saturating_add(wait)
 }
 
 #[derive(Default)]
@@ -125,7 +132,9 @@ impl Extras {
         for (key, faker) in wanted {
             let paused = is_paused(&faker);
             let wait = Duration::from_millis(rand::random::<u64>() % START_SPREAD_MS);
+            let url = key.1.clone();
             let extra = self.trackers.entry(key).or_insert_with(|| Extra {
+                shown: ExtraTracker { url, next_announce_at_ms: at_ms(wait), ..Default::default() },
                 faker,
                 next: now + wait,
                 failures: 0,
@@ -173,6 +182,13 @@ impl Extras {
         }
     }
 
+    /// Also after a start of the faker or a change of its list: what is shown already costs nothing
+    async fn show(&self) {
+        for extra in self.trackers.values() {
+            extra.faker.set_extra_tracker(&extra.shown).await;
+        }
+    }
+
     async fn finish(&mut self, done: Done, now: Instant) {
         let host = crate::primary_tracker_host(&done.key.1).unwrap_or_default();
         let extra =
@@ -202,14 +218,22 @@ impl Extras {
                     .clamp(MIN_INTERVAL, MAX_INTERVAL);
                 extra.answered = Some((now, interval));
                 extra.next = now + interval;
+                extra.shown.peers = Some(response.peers.len());
+                extra.shown.error = None;
+                extra.shown.next_announce_at_ms = at_ms(interval);
                 done.faker.set_extra_peers(&done.key.1, response.peers).await;
             }
             Err(e) => {
                 log_debug!("Extra tracker {} for {}: {}", host, name, e);
-                extra.next = now + (RETRY * 2u32.pow(extra.failures.min(4))).min(MAX_RETRY);
+                let wait = (RETRY * 2u32.pow(extra.failures.min(4))).min(MAX_RETRY);
+                extra.next = now + wait;
                 extra.failures += 1;
+                extra.shown.peers = None;
+                extra.shown.error = Some(e);
+                extra.shown.next_announce_at_ms = at_ms(wait);
             }
         }
+        extra.faker.set_extra_tracker(&extra.shown).await;
     }
 }
 
@@ -267,6 +291,7 @@ pub async fn run(
             extras.follow(wanted, now);
             extras.follow_clients().await;
             extras.announce_due(now);
+            extras.show().await;
         }
     }
     extras.follow(HashMap::new(), Instant::now());
@@ -319,6 +344,42 @@ mod tests {
         extras.announce_due(later);
         assert_eq!(extras.running.len(), 1);
         assert!(extras.trackers[&key].busy);
+    }
+
+    #[tokio::test]
+    async fn the_state_of_the_extra_trackers_is_shown() {
+        let (_tracker, url) = Recorder::start(Duration::from_millis(1)).await;
+        let down = "http://127.0.0.1:9/extra".to_string();
+        let faker = handle();
+        let wanted = [&url, &down].map(|url| (([7; 20], url.clone()), Arc::clone(&faker)));
+        let shown = |url: &str| {
+            let trackers = faker.stats_snapshot().extra_trackers;
+            trackers.into_iter().find(|tracker| tracker.url == url).unwrap()
+        };
+        let mut extras = Extras::default();
+        let now = Instant::now();
+
+        extras.follow_with(HashMap::from(wanted), now, |_| false);
+        extras.show().await;
+        assert_eq!((shown(&url).peers, shown(&url).error), (None, None));
+
+        extras.announce_due(now + Duration::from_mins(1));
+        while let Some(done) = extras.running.join_next().await {
+            extras.finish(done.unwrap(), now).await;
+        }
+        assert!(shown(&url).peers.is_some() && shown(&url).error.is_none());
+        assert!(shown(&down).peers.is_none() && shown(&down).error.is_some());
+
+        // Nothing else is published: an announce may be on its way
+        faker.change_unpublished(42).await;
+        faker.set_extra_tracker(&ExtraTracker { url: down.clone(), ..Default::default() }).await;
+        assert_eq!((shown(&down).error, faker.stats_snapshot().uploaded), (None, 0));
+
+        // Option disabled, or torrent stopped: nothing is left
+        faker.keep_extra_peers(&[]).await;
+        assert_eq!(faker.stats_snapshot().extra_trackers, []);
+        let json = serde_json::to_string(&faker.stats_snapshot()).unwrap();
+        assert!(!json.contains("extra_trackers"));
     }
 
     #[tokio::test]

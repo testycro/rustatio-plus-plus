@@ -38,6 +38,18 @@ pub enum FakerState {
 /// Number of points kept in each stats history (graphs)
 pub(super) const HISTORY_LEN: usize = 60;
 
+/// A tracker of the list announced to in addition to the first one (see `all_trackers`). Without
+/// `peers` nor `error`, it was not announced to yet.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExtraTracker {
+    pub url: String,
+    /// Peers of its last answer
+    pub peers: Option<usize>,
+    /// Why the last announce failed
+    pub error: Option<String>,
+    pub next_announce_at_ms: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FakerStats {
     // === CUMULATIVE STATS (lifetime totals for display) ===
@@ -69,6 +81,9 @@ pub struct FakerStats {
     pub tracker_retry_attempt: u32,
     #[serde(default)]
     pub tracker_retry_at_ms: Option<u64>,
+    /// Empty unless the option to announce to every tracker is enabled
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_trackers: Vec<ExtraTracker>,
     /// The download ended but the tracker was not told yet: kept by the saves, so that it is told
     /// after a restart
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

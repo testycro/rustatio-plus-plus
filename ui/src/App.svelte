@@ -1023,7 +1023,14 @@
             {/if}
             <!-- Torrent Selection & Configuration -->
             <div class="mb-2 grid grid-cols-1 gap-2 md:grid-cols-2">
-              <TorrentSelector torrent={$activeInstance?.torrent} {selectTorrent} {formatBytes} />
+              <TorrentSelector
+                torrent={$activeInstance?.torrent}
+                extraTrackers={statsMode($activeInstance) === 'live'
+                  ? $activeInstance.stats?.extra_trackers
+                  : null}
+                {selectTorrent}
+                {formatBytes}
+              />
 
               {#if $activeInstance}
                 <ConfigurationForm

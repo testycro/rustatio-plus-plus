@@ -22,9 +22,9 @@ pub use config::{AppConfig, ClientSettings, ConfigError, FakerSettings, UiSettin
 #[cfg(not(target_arch = "wasm32"))]
 pub use faker::RatioFakerHandle;
 pub use faker::{
-    repair_seeding_secs, resolve_preset_client, saved_seeding_secs, FakerConfig, FakerError,
-    FakerState, FakerStats, PostStopAction, PresetSettings, RatioFaker, TrackerErrorAction,
-    SEEDING_SAVE_VERSION,
+    repair_seeding_secs, resolve_preset_client, saved_seeding_secs, ExtraTracker, FakerConfig,
+    FakerError, FakerState, FakerStats, PostStopAction, PresetSettings, RatioFaker,
+    TrackerErrorAction, SEEDING_SAVE_VERSION,
 };
 pub use grid::{primary_tracker_host, GridImportSettings, GridMode, InstanceSummary};
 #[cfg(not(target_arch = "wasm32"))]

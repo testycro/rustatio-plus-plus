@@ -122,6 +122,13 @@ export default {
   'Info hash': 'Info hash',
   'Trackers ({length})': 'Trackers ({length})',
   Primary: 'Principal',
+  '{count} peer|{count} peers': '{count} pair|{count} pairs',
+  Failed: 'Échec',
+  Waiting: 'En attente',
+  'Not contacted': 'Non contacté',
+  'Same server as another tracker of the list, or too many trackers':
+    'Même serveur qu’un autre tracker de la liste, ou trop de trackers',
+  'Next announce in {minutes} min': 'Prochaine annonce dans {minutes} min',
   'Files ({length})': 'Fichiers ({length})',
   '{length} files (too many to display)': '{length} fichiers (trop nombreux pour être affichés)',
   'Drop torrent file here': 'Déposez le fichier torrent ici',

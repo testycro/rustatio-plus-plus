@@ -421,6 +421,7 @@ impl AppState {
             tracker_error: runtime.tracker_error.clone(),
             tracker_retry_attempt: 0,
             tracker_retry_at_ms: None,
+            extra_trackers: Vec::new(),
             completion_due: runtime.completion_due,
             session_uploaded: runtime.session_uploaded,
             session_downloaded: runtime.session_downloaded,
