@@ -7,7 +7,7 @@
 //! The ports, the address of the app and the token of the former standalone daemon are gone:
 //! the daemon runs inside the app and talks to it directly.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
@@ -78,6 +78,8 @@ pub struct ConfigManager {
     /// State file of the app: the defaults are its own while `DEFAULTS_FILE` names this file.
     app_state: PathBuf,
     initial: BTreeMap<String, Value>,
+    /// Settings given by the host, even with the value they have by default.
+    given: BTreeSet<String>,
     state: RwLock<BTreeMap<String, Value>>,
     /// Where the values changed in the app are kept. None: the host keeps them itself.
     saved: Option<PathBuf>,
@@ -89,6 +91,9 @@ pub struct ConfigManager {
 struct SavedValue {
     value: Value,
     instead_of: Value,
+    /// Whether the environment gave the replaced value (unknown in the files of 2.29.2 to 2.29.5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    given: Option<bool>,
 }
 
 const fn kind_of(value: &Value) -> Kind {
@@ -182,17 +187,19 @@ impl ConfigManager {
     /// desktop app). A value that cannot be read is ignored.
     pub fn new(paths: &DaemonPaths, overrides: &BTreeMap<String, Value>) -> Self {
         let mut initial = defaults(paths);
+        let mut given = BTreeSet::new();
         for (key, sample) in initial.clone() {
             let parsed = overrides
                 .get(&key)
                 .and_then(|raw| normalize(&key, raw).ok())
                 .and_then(|raw| parse_value(&raw, &sample).ok());
             if let Some(value) = parsed {
+                given.insert(key.clone());
                 initial.insert(key, value);
             }
         }
         let state = RwLock::new(initial.clone());
-        Self { app_state: paths.defaults.clone(), initial, state, saved: None }
+        Self { app_state: paths.defaults.clone(), initial, given, state, saved: None }
     }
 
     /// Keeps the values changed in the app in `file`, and takes back those of the last run.
@@ -201,10 +208,14 @@ impl ConfigManager {
         let read = std::fs::read_to_string(&file)
             .ok()
             .and_then(|text| serde_json::from_str::<BTreeMap<String, SavedValue>>(&text).ok());
+        let mut outdated = false;
         if let Ok(state) = self.state.get_mut() {
             for (key, saved) in read.unwrap_or_default() {
                 let Some(initial) = self.initial.get(&key) else { continue };
-                if READONLY_KEYS.contains(&key.as_str()) || *initial != saved.instead_of {
+                // A variable added since counts, even with the value the setting already had
+                let added = saved.given == Some(false) && self.given.contains(&key);
+                if READONLY_KEYS.contains(&key.as_str()) || *initial != saved.instead_of || added {
+                    outdated = true;
                     continue;
                 }
                 let value = normalize(&key, &saved.value).ok();
@@ -214,6 +225,11 @@ impl ConfigManager {
             }
         }
         self.saved = Some(file);
+        // Forgotten for good: the old value must not come back with an older environment. When it
+        // cannot be written, the next start compares again
+        if outdated {
+            let _ = self.save();
+        }
         self
     }
 
@@ -227,7 +243,8 @@ impl ConfigManager {
             .into_iter()
             .filter_map(|(key, value)| {
                 let instead_of = self.initial.get(&key)?.clone();
-                (value != instead_of).then_some((key, SavedValue { value, instead_of }))
+                let given = Some(self.given.contains(&key));
+                (value != instead_of).then_some((key, SavedValue { value, instead_of, given }))
             })
             .collect();
         if changed.is_empty() {
@@ -303,6 +320,7 @@ impl ConfigManager {
         Self {
             app_state: self.app_state.clone(),
             initial: self.initial.clone(),
+            given: self.given.clone(),
             state: RwLock::new(state),
             saved: None,
         }
@@ -485,6 +503,24 @@ mod tests {
         assert!(start(&[("REFRESH_INTERVAL", json!("30"))]).reset().is_ok());
         assert!(!file.exists());
         assert_eq!(start(&[("REFRESH_INTERVAL", json!("30"))]).settings().refresh_interval, 30);
+
+        // A variable added with the value by default wins too, and the old value stays forgotten
+        // once the variable is removed
+        assert!(start(&[]).update(&map(&json!({ "LOGS_WATCHER": 0 }))).is_ok());
+        assert!(!start(&[]).settings().logs_watcher);
+        assert!(start(&[("LOGS_WATCHER", json!("1"))]).settings().logs_watcher);
+        assert!(start(&[]).settings().logs_watcher);
+
+        // Nor does it come back with the former value of the variable
+        let thirty = [("REFRESH_INTERVAL", json!("30"))];
+        assert!(start(&thirty).update(&map(&json!({ "REFRESH_INTERVAL": 7 }))).is_ok());
+        assert_eq!(start(&[("REFRESH_INTERVAL", json!("45"))]).settings().refresh_interval, 45);
+        assert_eq!(start(&thirty).settings().refresh_interval, 30);
+
+        // A file of 2.29.2 to 2.29.5 is still read
+        let old = r#"{ "REFRESH_INTERVAL": { "value": 7, "instead_of": 30 } }"#;
+        assert!(std::fs::write(&file, old).is_ok());
+        assert_eq!(start(&thirty).settings().refresh_interval, 7);
 
         // A damaged file is ignored
         assert!(std::fs::write(&file, "{").is_ok());
