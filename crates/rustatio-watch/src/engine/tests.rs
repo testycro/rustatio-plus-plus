@@ -210,6 +210,15 @@ async fn remove_files_by_info_hash_takes_every_copy() -> Result<(), Box<dyn std:
     // Nothing left: not an error
     assert_eq!(service.remove_files_by_info_hash(&hash, Some(&archive)).await?, 0);
 
+    // A copy leaves the files where they are, and is never made in the watch folder
+    put().await?;
+    assert!(service.copy_to_archive(&hash, &inside).await.is_err());
+    let before = std::fs::read_dir(&archive)?.count();
+    service.copy_to_archive(&hash, &archive).await?;
+    service.copy_to_archive(&[9; 20], &archive).await?;
+    assert_eq!(std::fs::read_dir(&archive)?.count(), before, "already archived");
+    assert!(service.has_file(&hash).await && !inside.exists());
+
     // The archive asked with a deletion takes the copies too
     put().await?;
     let moved = service.archive_by_info_hash(&hash, &archive).await?;

@@ -1,5 +1,6 @@
 <script>
   import { t } from '$lib/i18n/index.js';
+  import { getRunMode } from '$lib/api.js';
   import Dropdown from '$lib/components/ui/Dropdown.svelte';
   import Checkbox from '$lib/components/ui/checkbox.svelte';
   import Input from '$lib/components/ui/input.svelte';
@@ -34,6 +35,7 @@
     postStopAction = $bindable('idle'),
     archiveOnDelete = $bindable(false),
     archiveDir = $bindable(''),
+    deleteTorrentFile = $bindable(true),
     trackerErrorAction = $bindable('retry'),
     completionPercent = 100,
     disabled = false,
@@ -354,11 +356,34 @@
         class="border-t border-border bg-muted/30 px-2 py-1.5"
         bind:enabled={archiveOnDelete}
         bind:dir={archiveDir}
-        label={t('Archive the torrent file instead of deleting it')}
         emptyHint={t('Choose a folder: without one, the instance and its torrent file are kept.')}
         {disabled}
         onchange={({ enabled, dir }) => onchange?.({ archiveOnDelete: enabled, archiveDir: dir })}
       />
+      {#if getRunMode() !== 'wasm'}
+        <label
+          class="flex cursor-pointer items-start gap-2 border-t border-border bg-muted/30 px-2 py-1.5"
+        >
+          <input
+            id="stop-delete-file"
+            type="checkbox"
+            bind:checked={deleteTorrentFile}
+            {disabled}
+            onchange={() => onchange?.({ deleteTorrentFile })}
+            class="mt-0.5 h-3.5 w-3.5 cursor-pointer rounded-none border-input accent-primary"
+          />
+          <span class="flex flex-col">
+            <span class="text-xs text-foreground">
+              {t('Also delete the .torrent file from the watch folder')}
+            </span>
+            <span class="text-[0.6875rem] leading-4 text-muted-foreground">
+              {deleteTorrentFile
+                ? t('It is not loaded again. Only torrents loaded from the watch folder have one.')
+                : t('Left there, it is loaded again at the next start, as a new instance.')}
+            </span>
+          </span>
+        </label>
+      {/if}
     {/if}
   {/if}
 

@@ -825,3 +825,50 @@ async fn a_torrent_loaded_in_a_new_instance_gets_the_default_settings() {
     assert!(crate::commands::place_torrent(&state, 7, torrent()).await.is_ok());
     assert_eq!(state.fakers.read().await[&7].config.upload_rate, 321.0);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_finished_instance_archives_and_deletes_its_file_as_asked() {
+    let _guard = state_path_test_lock().lock().await;
+    let temp = tempfile::tempdir().unwrap();
+    persistence::set_test_state_file_path(Some(temp.path().join("desktop-state.json")));
+    for (archive, delete) in [(false, true), (true, true), (true, false), (false, false)] {
+        let case = temp.path().join(format!("{archive}-{delete}"));
+        let (folder, archived) = (case.join("watch"), case.join("archive"));
+        std::fs::create_dir_all(&folder).unwrap();
+        let data = "d8:announce11:http://x/an4:infod6:lengthi1024e4:name3:one\
+                    12:piece lengthi1024e6:pieces20:aaaaaaaaaaaaaaaaaaaaee";
+        std::fs::write(folder.join("one.torrent"), data).unwrap();
+
+        let state = app_state();
+        let config = rustatio_watch::EngineConfig {
+            watch_dir: folder.clone(),
+            auto_start: false,
+            enabled: true,
+            max_depth: 1,
+        };
+        let engine = crate::watch::DesktopWatchEngine::new(state.clone());
+        let mut watch = rustatio_watch::WatchService::new(config, Arc::new(engine));
+        watch.start().await.unwrap();
+        watch.wait_indexed().await;
+        *state.watch.write().await = Some(watch);
+        let id = *state.fakers.read().await.keys().next().unwrap();
+        {
+            let mut fakers = state.fakers.write().await;
+            let config = &mut fakers.get_mut(&id).unwrap().config;
+            (config.archive_on_delete, config.delete_torrent_file) = (archive, delete);
+        }
+
+        // Without an archive folder nothing is lost
+        if archive {
+            assert!(!crate::scheduler::delete(&state, id).await);
+            assert!(folder.join("one.torrent").exists());
+            state.fakers.write().await.get_mut(&id).unwrap().config.archive_dir =
+                Some(archived.display().to_string());
+        }
+        assert!(crate::scheduler::delete(&state, id).await);
+        assert!(state.fakers.read().await.is_empty());
+        assert_eq!(archived.join("one.torrent").exists(), archive, "{archive} {delete}");
+        assert_eq!(folder.join("one.torrent").exists(), !delete, "{archive} {delete}");
+    }
+    persistence::set_test_state_file_path(None);
+}

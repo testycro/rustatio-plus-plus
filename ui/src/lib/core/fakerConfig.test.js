@@ -52,6 +52,16 @@ test('the archive choice is sent and read back', () => {
   assert.equal(off.archive_dir, null);
 });
 
+test('the torrent file is deleted unless the choice says otherwise', () => {
+  const read = config => mapServerInstance({ id: '1', config, stats: {}, torrent: {} });
+  assert.equal(buildFakerConfig({}).delete_torrent_file, true);
+  // A server that does not know this choice deletes it
+  assert.equal(read({}).deleteTorrentFile, true);
+  const kept = buildFakerConfig({ deleteTorrentFile: false });
+  assert.equal(kept.delete_torrent_file, false);
+  assert.equal(read(kept).deleteTorrentFile, false);
+});
+
 test('a limit that is off does not propose 0, which would be reached at once', () => {
   const instance = mapServerInstance({
     id: '1',

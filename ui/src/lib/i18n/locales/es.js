@@ -41,8 +41,8 @@ export default {
   'Also archive the torrent file (if it exists)': 'Archivar también el archivo torrent (si existe)',
   'Choose a folder: without one, the instance and its torrent file are kept.':
     'Elija una carpeta: sin carpeta, la instancia y su archivo torrent se conservan.',
-  'Archive the torrent file instead of deleting it':
-    'Archivar el archivo torrent en lugar de eliminarlo',
+  'Left there, it is loaded again at the next start, as a new instance.':
+    'Si se deja ahí, se vuelve a cargar en el próximo inicio, como una nueva instancia.',
   'Archive folder, e.g. /data/archive': 'Carpeta de archivo, p. ej. /data/archive',
   'Archive folder': 'Carpeta de archivo',
   'Browse for the archive folder': 'Examinar para elegir la carpeta de archivo',

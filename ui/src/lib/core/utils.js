@@ -169,6 +169,7 @@ export function serializeSessionInstances(instances) {
     post_stop_action: inst.postStopAction,
     archive_on_delete: inst.archiveOnDelete ?? false,
     archive_dir: inst.archiveDir?.trim() || null,
+    delete_torrent_file: inst.deleteTorrentFile ?? true,
     tracker_error_action: inst.trackerErrorAction || 'retry',
     progressive_rates_enabled: inst.progressiveRatesEnabled,
     target_upload_rate: parseFloat(inst.targetUploadRate),

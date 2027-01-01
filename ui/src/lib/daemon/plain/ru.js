@@ -41,6 +41,7 @@ export default {
     'config.post_stop_action': 'После условия остановки',
     'config.archive_on_delete': 'Архивировать при удалении',
     'config.archive_dir': 'Папка архива',
+    'config.delete_torrent_file': 'Torrent-файл тоже удаляется',
     'config.tracker_error_action': 'При ошибке трекера',
     'stats.uploaded': 'Всего отдано',
     'stats.downloaded': 'Всего загружено',

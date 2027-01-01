@@ -21,6 +21,7 @@
     postStopAction,
     archiveOnDelete = false,
     archiveDir = '',
+    deleteTorrentFile = true,
     trackerErrorAction = 'retry',
     completionPercent = 100,
     isRunning,
@@ -43,6 +44,7 @@
   let localPostStopAction = $state('idle');
   let localArchiveOnDelete = $state(false);
   let localArchiveDir = $state('');
+  let localDeleteTorrentFile = $state(true);
   let localTrackerErrorAction = $state('retry');
 
   // Track if we're currently editing to prevent external updates from interfering
@@ -67,6 +69,7 @@
       localPostStopAction = postStopAction;
       localArchiveOnDelete = archiveOnDelete ?? false;
       localArchiveDir = archiveDir ?? '';
+      localDeleteTorrentFile = deleteTorrentFile ?? true;
       localTrackerErrorAction = trackerErrorAction || 'retry';
     }
   });
@@ -132,6 +135,7 @@
       bind:postStopAction={localPostStopAction}
       bind:archiveOnDelete={localArchiveOnDelete}
       bind:archiveDir={localArchiveDir}
+      bind:deleteTorrentFile={localDeleteTorrentFile}
       bind:trackerErrorAction={localTrackerErrorAction}
       {completionPercent}
       disabled={isRunning}

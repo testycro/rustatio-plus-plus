@@ -42,6 +42,7 @@ export const FIELDS = [
   'config.post_stop_action',
   'config.archive_on_delete',
   'config.archive_dir',
+  'config.delete_torrent_file',
   'config.tracker_error_action',
   'stats.uploaded',
   'stats.downloaded',
@@ -115,6 +116,7 @@ export const CONFIG_TYPES = {
   'config.post_stop_action': 'string',
   'config.archive_on_delete': 'boolean',
   'config.archive_dir': 'string',
+  'config.delete_torrent_file': 'boolean',
   'config.tracker_error_action': 'string',
 };
 

@@ -41,6 +41,7 @@ export default {
     'config.post_stop_action': 'Nach der Stoppbedingung',
     'config.archive_on_delete': 'Beim Löschen archivieren',
     'config.archive_dir': 'Archivordner',
+    'config.delete_torrent_file': '.torrent-Datei mitgelöscht',
     'config.tracker_error_action': 'Bei einem Tracker-Fehler',
     'stats.uploaded': 'Insgesamt hochgeladen',
     'stats.downloaded': 'Insgesamt heruntergeladen',

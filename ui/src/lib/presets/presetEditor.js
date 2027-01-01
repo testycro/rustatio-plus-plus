@@ -44,6 +44,7 @@ export const PRESET_DEFAULTS = Object.freeze({
   postStopAction: 'idle',
   archiveOnDelete: false,
   archiveDir: '',
+  deleteTorrentFile: true,
   trackerErrorAction: 'retry',
 });
 
@@ -209,9 +210,15 @@ export const PRESET_FIELD_GROUPS = Object.freeze([
       },
       {
         key: 'archiveOnDelete',
-        label: t('Archive the torrent file instead of deleting it'),
+        label: t('Also archive the torrent file (if it exists)'),
         type: 'archive',
         dirKey: 'archiveDir',
+        visible: settings => settings.postStopAction === 'delete_instance',
+      },
+      {
+        key: 'deleteTorrentFile',
+        label: t('Also delete the .torrent file from the watch folder'),
+        type: 'boolean',
         visible: settings => settings.postStopAction === 'delete_instance',
       },
       {

@@ -141,6 +141,7 @@ function createDefaultInstance(id, defaults = {}) {
     // Torrent file of an instance deleted at its limit: archived instead of deleted
     archiveOnDelete: defaults.archiveOnDelete ?? false,
     archiveDir: defaults.archiveDir ?? '',
+    deleteTorrentFile: defaults.deleteTorrentFile ?? true,
 
     // Tracker error behaviour: 'retry' (keep running) or 'stop'
     trackerErrorAction:
@@ -310,6 +311,7 @@ function loadSessionFromStorage(config = null) {
         postStopAction: inst.post_stop_action || 'idle',
         archiveOnDelete: inst.archive_on_delete || false,
         archiveDir: inst.archive_dir || '',
+        deleteTorrentFile: inst.delete_torrent_file ?? true,
         trackerErrorAction: inst.tracker_error_action || 'retry',
         progressiveRatesEnabled: inst.progressive_rates_enabled,
         targetUploadRate: inst.target_upload_rate,
@@ -401,6 +403,7 @@ function buildInstanceDefaultsFromServer(serverInst) {
     postStopAction: config.post_stop_action || 'idle',
     archiveOnDelete: config.archive_on_delete || false,
     archiveDir: config.archive_dir || '',
+    deleteTorrentFile: config.delete_torrent_file ?? true,
     trackerErrorAction: config.tracker_error_action || 'retry',
     progressiveRatesEnabled: config.progressive_rates || false,
     targetUploadRate:
@@ -1048,6 +1051,7 @@ export const instanceActions = {
           postStopAction: serverDefaults.postStopAction,
           archiveOnDelete: serverDefaults.archiveOnDelete,
           archiveDir: serverDefaults.archiveDir,
+          deleteTorrentFile: serverDefaults.deleteTorrentFile,
           trackerErrorAction: serverDefaults.trackerErrorAction,
           scrapeInterval: serverDefaults.scrapeInterval,
         });

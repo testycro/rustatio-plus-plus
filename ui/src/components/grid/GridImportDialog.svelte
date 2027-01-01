@@ -102,6 +102,7 @@
   let postStopAction = $state('idle');
   let archiveOnDelete = $state(false);
   let archiveDir = $state('');
+  let deleteTorrentFile = $state(true);
   let trackerErrorAction = $state('retry');
   let advancedOpen = $state(false);
 
@@ -204,6 +205,7 @@
     if (s.postStopAction) postStopAction = s.postStopAction;
     if (s.archiveOnDelete != null) archiveOnDelete = s.archiveOnDelete;
     if (s.archiveDir != null) archiveDir = s.archiveDir;
+    if (s.deleteTorrentFile != null) deleteTorrentFile = s.deleteTorrentFile;
     if (s.trackerErrorAction) trackerErrorAction = s.trackerErrorAction;
     if (s.updateIntervalSeconds != null) updateIntervalSeconds = s.updateIntervalSeconds;
     if (s.scrapeInterval != null) scrapeInterval = s.scrapeInterval;
@@ -381,6 +383,7 @@
       postStopAction,
       archiveOnDelete,
       archiveDir: archiveDir.trim() || undefined,
+      deleteTorrentFile,
       trackerErrorAction,
       progressiveRatesEnabled,
       targetUploadRate: progressiveRatesEnabled ? parseFloat(targetUploadRate) : undefined,
@@ -482,6 +485,7 @@
     postStopAction = 'idle';
     archiveOnDelete = false;
     archiveDir = '';
+    deleteTorrentFile = true;
     trackerErrorAction = 'retry';
     updateIntervalSeconds = 5;
     scrapeInterval = 60;
@@ -996,6 +1000,7 @@
                 bind:postStopAction
                 bind:archiveOnDelete
                 bind:archiveDir
+                bind:deleteTorrentFile
                 bind:trackerErrorAction
                 {completionPercent}
               />

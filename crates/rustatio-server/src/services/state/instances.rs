@@ -44,8 +44,8 @@ impl AppState {
     }
 
     /// After an update: deletes the instance that has just reached its limit, when that is what
-    /// must be done then, and its torrent file of the watch folder (moved to the archive folder
-    /// when the instance asks for it). Returns whether it was deleted.
+    /// must be done then. Its torrent file of the watch folder is archived, then deleted, when the
+    /// instance asks for it. Returns whether it was deleted.
     pub async fn delete_if_over(&self, id: &str, faker: &RatioFakerHandle) -> bool {
         let over = faker.with_stats(|stats| {
             stats.state == FakerState::Stopped
@@ -59,15 +59,16 @@ impl AppState {
             let config = &instance.config;
             let archive =
                 config.archive_on_delete.then(|| config.archive_dir.clone().unwrap_or_default());
-            (instance.summary.name.clone(), instance.summary.info_hash, archive)
+            let delete_file = config.delete_torrent_file;
+            (instance.summary.name.clone(), instance.summary.info_hash, archive, delete_file)
         });
-        let Some((name, info_hash, archive)) = found else {
+        let Some((name, info_hash, archive, delete_file)) = found else {
             return false;
         };
 
         // Archive first: when it fails the instance and its file are kept, so nothing is lost
         if let Some(dir) = &archive {
-            if let Err(e) = self.archive_finished(&info_hash, dir.trim()).await {
+            if let Err(e) = self.archive_finished(&info_hash, dir.trim(), delete_file).await {
                 tracing::warn!(
                     "Limit reached by '{name}', but its torrent file could not be archived \
                      (instance and file kept): {e}"
@@ -81,10 +82,15 @@ impl AppState {
         }
         tracing::info!("Limit reached: instance '{name}' deleted");
         if let Some(watch) = self.watch.get() {
-            // Nothing is left here once archived
-            let removed = watch.read().await.remove_files_by_info_hash(&info_hash, None).await;
-            if let Err(e) = removed {
-                tracing::warn!("Torrent file of '{name}' still in the watch folder: {e}");
+            let watch = watch.read().await;
+            if delete_file {
+                // Nothing is left here once moved to the archive
+                if let Err(e) = watch.remove_files_by_info_hash(&info_hash, None).await {
+                    tracing::warn!("Torrent file of '{name}' still in the watch folder: {e}");
+                }
+            } else {
+                // The folder forgets it with its instance, as with a single delete
+                watch.remove_info_hash(&info_hash).await;
             }
         }
         true
@@ -94,6 +100,7 @@ impl AppState {
         &self,
         info_hash: &[u8; 20],
         dir: &str,
+        delete_file: bool,
     ) -> Result<(), String> {
         let Some(watch) = self.watch.get() else {
             return Ok(());
@@ -107,6 +114,9 @@ impl AppState {
         }
         let dir = Path::new(dir);
         guard::check_allowed_target_dir(dir, &guard::allowed_roots())?;
+        if !delete_file {
+            return watch.copy_to_archive(info_hash, dir).await;
+        }
         watch.remove_files_by_info_hash(info_hash, Some(dir)).await.map(|_| ())
     }
 

@@ -117,14 +117,19 @@ pub struct FakerConfig {
     #[serde(default)]
     pub post_stop_action: PostStopAction,
 
-    /// When the limit deletes the instance: move its torrent file from the watch folder to
-    /// `archive_dir` instead of deleting it
+    /// When the limit deletes the instance: first put its torrent file of the watch folder in
+    /// `archive_dir`
     #[serde(default)]
     pub archive_on_delete: bool,
 
     /// Absolute folder, outside the watch folder, for `archive_on_delete`
     #[serde(default)]
     pub archive_dir: Option<String>,
+
+    /// When the limit deletes the instance: take its torrent file out of the watch folder. Left
+    /// there, it is loaded again at the next start.
+    #[serde(default = "crate::config::default_delete_torrent_file")]
+    pub delete_torrent_file: bool,
 
     /// What to do when the tracker returns an error (default: keep running and retry)
     #[serde(default)]
@@ -174,6 +179,7 @@ pub struct PresetSettings {
     pub post_stop_action: Option<String>,
     pub archive_on_delete: Option<bool>,
     pub archive_dir: Option<String>,
+    pub delete_torrent_file: Option<bool>,
     /// "retry" (default) or "stop"
     pub tracker_error_action: Option<String>,
     // Progressive rates
@@ -264,6 +270,7 @@ impl PresetSettings {
             ("update_interval_seconds", self.update_interval_seconds.map(Value::from)),
             ("archive_on_delete", self.archive_on_delete.map(Value::from)),
             ("archive_dir", self.archive_dir.clone().map(Value::from)),
+            ("delete_torrent_file", self.delete_torrent_file.map(Value::from)),
             ("progressive_rates", self.progressive_rates_enabled.map(Value::from)),
             ("target_upload_rate", self.target_upload_rate.map(Value::from)),
             ("target_download_rate", self.target_download_rate.map(Value::from)),
@@ -393,6 +400,7 @@ impl From<PresetSettings> for FakerConfig {
             },
             archive_on_delete: p.archive_on_delete.unwrap_or(false),
             archive_dir: p.archive_dir,
+            delete_torrent_file: p.delete_torrent_file.unwrap_or(true),
             tracker_error_action: match p.tracker_error_action.as_deref() {
                 Some("stop") => TrackerErrorAction::Stop,
                 _ => TrackerErrorAction::Retry,
@@ -509,6 +517,7 @@ impl Default for FakerConfig {
             post_stop_action: PostStopAction::Idle,
             archive_on_delete: false,
             archive_dir: None,
+            delete_torrent_file: true,
             tracker_error_action: TrackerErrorAction::Retry,
         }
     }

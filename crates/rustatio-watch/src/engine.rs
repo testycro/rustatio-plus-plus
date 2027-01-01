@@ -1,4 +1,4 @@
-use crate::archive::{archive_torrent_file, is_inside, validate_archive_dir};
+use crate::archive::{archive_torrent_file, copy_torrent_file, is_inside, validate_archive_dir};
 use crate::paths::relative_watch_path;
 use crate::scan::{has_torrent_extension, is_torrent_file, scan_torrent_paths};
 use crate::types::{EngineConfig, WatchStatus, WatchedFile, WatchedFileStatus};
@@ -468,6 +468,21 @@ impl<E: WatchEngine + 'static> WatchService<E> {
     /// Is a torrent file with this info hash in the watch folder?
     pub async fn has_file(&self, info_hash: &[u8; 20]) -> bool {
         !self.files_of(info_hash).await.is_empty()
+    }
+
+    /// Copies the torrent file with this info hash to `archive_dir`, and leaves it in the watch
+    /// folder. Nothing is done when there is none.
+    pub async fn copy_to_archive(
+        &self,
+        info_hash: &[u8; 20],
+        archive_dir: &Path,
+    ) -> Result<(), String> {
+        // Its copies hold the same torrent
+        let Some(relative) = self.files_of(info_hash).await.into_iter().min() else {
+            return Ok(());
+        };
+        self.check_archive_dir(archive_dir)?;
+        copy_torrent_file(&self.config.watch_dir.join(relative), archive_dir).map(|_| ())
     }
 
     /// Takes every torrent file with this info hash out of the watch folder: moved to

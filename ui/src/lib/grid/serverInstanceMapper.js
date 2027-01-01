@@ -36,6 +36,7 @@ export function mapServerInstance(serverInst) {
     postStopAction: config.post_stop_action || 'idle',
     archiveOnDelete: config.archive_on_delete || false,
     archiveDir: config.archive_dir || '',
+    deleteTorrentFile: config.delete_torrent_file ?? true,
     trackerErrorAction: config.tracker_error_action || 'retry',
     progressiveRatesEnabled: config.progressive_rates || false,
     targetUploadRate:

@@ -428,6 +428,7 @@ pub fn create_faker_config(config: &RunnerConfig) -> FakerConfig {
         post_stop_action: config.post_stop_action.into(),
         archive_on_delete: false,
         archive_dir: None,
+        delete_torrent_file: true,
         tracker_error_action: config.tracker_error_action.into(),
         progressive_rates: config.progressive,
         target_upload_rate: config.target_upload,

@@ -163,22 +163,22 @@ async fn retry_due(stats: &FakerStats, faker: &RatioFakerHandle) -> bool {
         && faker.tracker_retry_due_now().await
 }
 
-/// Deletes a finished instance and its torrent file of the watch folder, moved to the archive
-/// folder when the instance asks for it. `false` when it could not be archived: the instance and
+/// Deletes a finished instance. Its torrent file of the watch folder is archived, then deleted,
+/// when the instance asks for it. `false` when it could not be archived: the instance and
 /// the file are then kept.
-async fn delete(state: &AppState, id: u32) -> bool {
+pub async fn delete(state: &AppState, id: u32) -> bool {
     let found = state.fakers.read().await.get(&id).map(|instance| {
         let config = &instance.config;
         let archive =
             config.archive_on_delete.then(|| config.archive_dir.clone().unwrap_or_default());
-        (instance.summary.info_hash, archive)
+        (instance.summary.info_hash, archive, config.delete_torrent_file)
     });
-    let Some((hash, archive)) = found else {
+    let Some((hash, archive, delete_file)) = found else {
         return true;
     };
 
     if let Some(dir) = archive {
-        if let Err(error) = archive_files(state, &hash, dir.trim()).await {
+        if let Err(error) = archive_files(state, &hash, dir.trim(), delete_file).await {
             log::warn!(
                 "Limit reached by instance {id}, but its torrent file could not be archived \
                  (instance and file kept): {error}"
@@ -192,7 +192,12 @@ async fn delete(state: &AppState, id: u32) -> bool {
         return true;
     };
 
-    remove_files(state, id, &hash).await;
+    if delete_file {
+        remove_files(state, id, &hash).await;
+    } else if let Some(watch) = state.watch.read().await.as_ref() {
+        // The folder forgets it with its instance, as with a single delete
+        watch.remove_info_hash(&hash).await;
+    }
 
     if let Err(error) = instance.faker.stop().await {
         log::warn!("Scheduler failed to stop deleted instance {id}: {error}");
@@ -209,7 +214,12 @@ pub async fn delete_if_over(state: &AppState, app: &AppHandle, id: u32, faker: &
     }
 }
 
-async fn archive_files(state: &AppState, hash: &[u8; 20], dir: &str) -> Result<(), String> {
+async fn archive_files(
+    state: &AppState,
+    hash: &[u8; 20],
+    dir: &str,
+    delete_file: bool,
+) -> Result<(), String> {
     let guard = state.watch.read().await;
     let Some(watch) = guard.as_ref() else {
         return Ok(());
@@ -220,7 +230,11 @@ async fn archive_files(state: &AppState, hash: &[u8; 20], dir: &str) -> Result<(
     if dir.is_empty() {
         return Err("no archive folder is chosen".to_string());
     }
-    watch.remove_files_by_info_hash(hash, Some(std::path::Path::new(dir))).await.map(|_| ())
+    let dir = std::path::Path::new(dir);
+    if !delete_file {
+        return watch.copy_to_archive(hash, dir).await;
+    }
+    watch.remove_files_by_info_hash(hash, Some(dir)).await.map(|_| ())
 }
 
 async fn remove_files(state: &AppState, id: u32, hash: &[u8; 20]) {

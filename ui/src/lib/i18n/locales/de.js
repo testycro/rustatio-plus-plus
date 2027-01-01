@@ -42,7 +42,8 @@ export default {
     'Auch die Torrent-Datei archivieren (falls vorhanden)',
   'Choose a folder: without one, the instance and its torrent file are kept.':
     'Wählen Sie einen Ordner: Ohne Ordner bleiben die Instanz und ihre Torrent-Datei erhalten.',
-  'Archive the torrent file instead of deleting it': 'Torrent-Datei archivieren statt löschen',
+  'Left there, it is loaded again at the next start, as a new instance.':
+    'Bleibt sie dort, wird sie beim nächsten Start als neue Instanz erneut geladen.',
   'Archive folder, e.g. /data/archive': 'Archivordner, z. B. /data/archive',
   'Archive folder': 'Archivordner',
   'Browse for the archive folder': 'Archivordner durchsuchen',

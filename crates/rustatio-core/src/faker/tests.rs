@@ -2023,6 +2023,7 @@ fn a_full_preset_gives_the_settings_of_its_conversion() {
         post_stop_action: Some("stop_seeding".into()),
         archive_on_delete: Some(true),
         archive_dir: Some("/archive".into()),
+        delete_torrent_file: Some(false),
         tracker_error_action: Some("stop".into()),
         progressive_rates_enabled: Some(true),
         target_upload_rate: Some(33.0),

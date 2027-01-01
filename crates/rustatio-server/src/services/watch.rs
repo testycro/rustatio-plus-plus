@@ -345,6 +345,15 @@ impl WatchServiceWrapper {
         self.inner.has_file(info_hash).await
     }
 
+    /// Copies the torrent file with this info hash to `archive_dir`, the watch folder keeps it.
+    pub async fn copy_to_archive(
+        &self,
+        info_hash: &[u8; 20],
+        archive_dir: &Path,
+    ) -> Result<(), String> {
+        self.inner.copy_to_archive(info_hash, archive_dir).await
+    }
+
     /// Moves the torrent files with this info hash to `archive_dir`, or deletes them without one.
     pub async fn remove_files_by_info_hash(
         &self,

@@ -773,7 +773,7 @@ async fn the_torrent_file_of_a_finished_instance_goes_with_it() {
     let state = AppState::new(&temp.path().join("data").to_string_lossy());
     let folder = temp.path().join("watch");
     std::fs::create_dir_all(&folder).expect("watch folder");
-    for name in ["deleted", "refused", "no_folder", "running"] {
+    for name in ["deleted", "refused", "no_folder", "running", "kept"] {
         let data = format!(
             "d8:announce11:http://x/an4:infod6:lengthi1024e4:name{}:{name}\
              12:piece lengthi1024e6:pieces20:aaaaaaaaaaaaaaaaaaaaee",
@@ -795,7 +795,8 @@ async fn the_torrent_file_of_a_finished_instance_goes_with_it() {
         let name = instance.torrent.name.clone();
         let mut changes = serde_json::json!({
             "stop_at_seed_time": 0, "post_stop_action": "delete_instance",
-            "archive_on_delete": name != "deleted",
+            "archive_on_delete": !["deleted", "kept"].contains(&name.as_str()),
+            "delete_torrent_file": name != "kept",
         });
         if name == "refused" {
             changes["archive_dir"] = serde_json::json!(outside);
@@ -812,7 +813,7 @@ async fn the_torrent_file_of_a_finished_instance_goes_with_it() {
         state.list_instances().await.into_iter().map(|i| i.torrent.name.clone()).collect();
     left.sort();
     assert_eq!(left, ["no_folder", "refused", "running"]);
-    for name in ["deleted", "no_folder", "refused", "running"] {
+    for name in ["deleted", "no_folder", "refused", "running", "kept"] {
         assert_eq!(folder.join(format!("{name}.torrent")).exists(), name != "deleted");
     }
     assert!(!outside.exists());

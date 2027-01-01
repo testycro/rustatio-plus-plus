@@ -41,6 +41,7 @@ export default {
     'config.post_stop_action': 'After the stop condition',
     'config.archive_on_delete': 'Archive when deleted',
     'config.archive_dir': 'Archive folder',
+    'config.delete_torrent_file': 'Torrent file deleted too',
     'config.tracker_error_action': 'On a tracker error',
     'stats.uploaded': 'Total uploaded',
     'stats.downloaded': 'Total downloaded',

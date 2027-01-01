@@ -80,6 +80,7 @@ export function createBulkEditState(instances = []) {
     postStopAction: inst.postStopAction,
     archiveOnDelete: inst.archiveOnDelete ?? false,
     archiveDir: inst.archiveDir ?? '',
+    deleteTorrentFile: inst.deleteTorrentFile ?? true,
     trackerErrorAction: inst.trackerErrorAction ?? 'retry',
   }));
 
@@ -215,6 +216,7 @@ export function applyPresetToBulkState(state, preset, { clientDefaultPorts = {} 
     settings.postStopAction != null ||
     settings.archiveOnDelete != null ||
     settings.archiveDir != null ||
+    settings.deleteTorrentFile != null ||
     settings.trackerErrorAction != null
   ) {
     next.sections.stopConditions.apply = true;
@@ -259,6 +261,9 @@ export function applyPresetToBulkState(state, preset, { clientDefaultPorts = {} 
       ...(settings.postStopAction != null ? { postStopAction: settings.postStopAction } : {}),
       ...(settings.archiveOnDelete != null ? { archiveOnDelete: settings.archiveOnDelete } : {}),
       ...(settings.archiveDir != null ? { archiveDir: settings.archiveDir } : {}),
+      ...(settings.deleteTorrentFile != null
+        ? { deleteTorrentFile: settings.deleteTorrentFile }
+        : {}),
       ...(settings.trackerErrorAction != null
         ? { trackerErrorAction: settings.trackerErrorAction }
         : {}),

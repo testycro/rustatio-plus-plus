@@ -89,6 +89,8 @@ pub struct InstanceConfig {
     pub archive_on_delete: bool,
     #[serde(default)]
     pub archive_dir: Option<String>,
+    #[serde(default = "default_delete_torrent_file")]
+    pub delete_torrent_file: bool,
     #[serde(default)]
     pub tracker_error_action: TrackerErrorAction,
     pub progressive_rates_enabled: bool,
@@ -156,6 +158,11 @@ pub struct UiSettings {
 // Default values
 fn default_client_type() -> ClientType {
     ClientType::default()
+}
+
+/// What a deletion did before it was a choice
+pub(crate) const fn default_delete_torrent_file() -> bool {
+    true
 }
 
 const fn default_port() -> u16 {

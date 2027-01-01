@@ -84,6 +84,7 @@
   let postStopAction = $state('idle');
   let archiveOnDelete = $state(false);
   let archiveDir = $state('');
+  let deleteTorrentFile = $state(true);
   let trackerErrorAction = $state('retry');
 
   let selectedCount = $derived(selectedIds.length);
@@ -200,6 +201,7 @@
     postStopAction = stopConditions.postStopAction || 'idle';
     archiveOnDelete = stopConditions.archiveOnDelete ?? false;
     archiveDir = stopConditions.archiveDir ?? '';
+    deleteTorrentFile = stopConditions.deleteTorrentFile ?? true;
     trackerErrorAction = stopConditions.trackerErrorAction || 'retry';
   }
 
@@ -255,6 +257,7 @@
       postStopAction: 'idle',
       archiveOnDelete: false,
       archiveDir: '',
+      deleteTorrentFile: true,
       trackerErrorAction: 'retry',
       progressiveRatesEnabled: false,
       targetUploadRate: 100,
@@ -296,6 +299,7 @@
       postStopAction: instance.postStopAction,
       archiveOnDelete: instance.archiveOnDelete ?? false,
       archiveDir: instance.archiveDir ?? '',
+      deleteTorrentFile: instance.deleteTorrentFile ?? true,
       trackerErrorAction: instance.trackerErrorAction || 'retry',
       progressiveRatesEnabled: instance.progressiveRatesEnabled,
       targetUploadRate: instance.targetUploadRate,
@@ -841,6 +845,7 @@
               bind:postStopAction
               bind:archiveOnDelete
               bind:archiveDir
+              bind:deleteTorrentFile
               bind:trackerErrorAction
               {completionPercent}
               onchange={updates => autoEnable('stopConditions', updates)}

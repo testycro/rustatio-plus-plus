@@ -41,7 +41,8 @@ export default {
   'Also archive the torrent file (if it exists)': 'Также архивировать torrent-файл (если он есть)',
   'Choose a folder: without one, the instance and its torrent file are kept.':
     'Выберите папку: без неё экземпляр и его torrent-файл сохраняются.',
-  'Archive the torrent file instead of deleting it': 'Архивировать torrent-файл вместо удаления',
+  'Left there, it is loaded again at the next start, as a new instance.':
+    'Если оставить его там, при следующем запуске он загрузится снова как новый экземпляр.',
   'Archive folder, e.g. /data/archive': 'Папка архива, например /data/archive',
   'Archive folder': 'Папка архива',
   'Browse for the archive folder': 'Выбрать папку архива',

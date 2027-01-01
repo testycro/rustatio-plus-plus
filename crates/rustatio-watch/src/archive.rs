@@ -79,11 +79,8 @@ fn unique_destination(dir: &Path, file_name: &OsStr) -> PathBuf {
     }
 }
 
-/// Moves `file` into `archive_dir` (created when missing) and returns the new path.
-///
-/// An existing file is never overwritten: the archived file gets a numeric suffix instead. When
-/// the folders are on different devices the file is copied then removed.
-pub fn archive_torrent_file(file: &Path, archive_dir: &Path) -> Result<PathBuf, String> {
+/// Checks both, creates the archive folder when missing and returns the name of the file.
+fn prepare<'a>(file: &'a Path, archive_dir: &Path) -> Result<&'a OsStr, String> {
     validate_archive_dir(archive_dir)?;
 
     if !file.is_file() {
@@ -93,7 +90,34 @@ pub fn archive_torrent_file(file: &Path, archive_dir: &Path) -> Result<PathBuf, 
 
     fs::create_dir_all(archive_dir)
         .map_err(|e| format!("Failed to create archive folder {}: {e}", archive_dir.display()))?;
+    Ok(file_name)
+}
 
+/// Like [`archive_torrent_file`], but `file` stays where it is. Left in the watch folder, it can
+/// be archived again later: the same file is not archived twice.
+pub fn copy_torrent_file(file: &Path, archive_dir: &Path) -> Result<PathBuf, String> {
+    let file_name = prepare(file, archive_dir)?;
+    let data = fs::read(file).map_err(|e| format!("Failed to read torrent file: {e}"))?;
+    let existing = archive_dir.join(file_name);
+    if fs::read(&existing).is_ok_and(|archived| archived == data) {
+        return Ok(existing);
+    }
+
+    let destination = unique_destination(archive_dir, file_name);
+    if let Err(e) = fs::write(&destination, data) {
+        // No truncated torrent left behind
+        let _ = fs::remove_file(&destination);
+        return Err(format!("Failed to copy torrent to {}: {e}", destination.display()));
+    }
+    Ok(destination)
+}
+
+/// Moves `file` into `archive_dir` (created when missing) and returns the new path.
+///
+/// An existing file is never overwritten: the archived file gets a numeric suffix instead. When
+/// the folders are on different devices the file is copied then removed.
+pub fn archive_torrent_file(file: &Path, archive_dir: &Path) -> Result<PathBuf, String> {
+    let file_name = prepare(file, archive_dir)?;
     let destination = unique_destination(archive_dir, file_name);
 
     if fs::rename(file, &destination).is_ok() {
@@ -146,6 +170,25 @@ mod tests {
         assert_eq!(moved, archive.join("one (2).torrent"));
         assert_eq!(fs::read(archive.join("one.torrent"))?, b"old");
         assert_eq!(fs::read(&moved)?, b"new");
+        Ok(())
+    }
+
+    #[test]
+    fn a_copy_keeps_the_file_and_is_made_once() -> Result<(), Box<dyn std::error::Error>> {
+        let temp = TempDir::new()?;
+        let source = temp.path().join("one.torrent");
+        fs::write(&source, b"data")?;
+        let archive = temp.path().join("archive");
+
+        assert_eq!(copy_torrent_file(&source, &archive)?, archive.join("one.torrent"));
+        assert_eq!(copy_torrent_file(&source, &archive)?, archive.join("one.torrent"));
+        assert_eq!(fs::read_dir(&archive)?.count(), 1);
+
+        // Another torrent of the same name does not replace it
+        fs::write(&source, b"other")?;
+        assert_eq!(copy_torrent_file(&source, &archive)?, archive.join("one (1).torrent"));
+        assert_eq!(fs::read(archive.join("one.torrent"))?, b"data");
+        assert!(source.is_file());
         Ok(())
     }
 

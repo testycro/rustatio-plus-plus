@@ -41,6 +41,7 @@ export default {
     'config.post_stop_action': 'Tras la condición de parada',
     'config.archive_on_delete': 'Archivar al eliminar',
     'config.archive_dir': 'Carpeta de archivo',
+    'config.delete_torrent_file': 'Archivo .torrent eliminado también',
     'config.tracker_error_action': 'Si falla el tracker',
     'stats.uploaded': 'Total subido',
     'stats.downloaded': 'Total bajado',

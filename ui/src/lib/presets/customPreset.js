@@ -55,6 +55,7 @@ export const PRESET_INSTANCE_KEYS = Object.freeze([
   'postStopAction',
   'archiveOnDelete',
   'archiveDir',
+  'deleteTorrentFile',
   'trackerErrorAction',
 ]);
 
@@ -182,6 +183,7 @@ export function buildCustomPreset(
       postStopAction: instance.postStopAction,
       archiveOnDelete: instance.archiveOnDelete ?? false,
       archiveDir: instance.archiveDir ?? '',
+      deleteTorrentFile: instance.deleteTorrentFile ?? true,
       trackerErrorAction: instance.trackerErrorAction,
     },
   };

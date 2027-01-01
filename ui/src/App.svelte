@@ -1121,6 +1121,7 @@
                   postStopAction={$activeInstance.postStopAction}
                   archiveOnDelete={$activeInstance.archiveOnDelete}
                   archiveDir={$activeInstance.archiveDir}
+                  deleteTorrentFile={$activeInstance.deleteTorrentFile}
                   trackerErrorAction={$activeInstance.trackerErrorAction}
                   completionPercent={$activeInstance.completionPercent}
                   isRunning={$activeInstance.isRunning || false}
