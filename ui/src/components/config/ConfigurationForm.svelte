@@ -156,10 +156,10 @@
     return parsed;
   }
 
-  // Handle port input - only update if it's a valid number
+  // Handle port input - the first digits of a port are no port yet, and the server refuses them
   function handlePortInput() {
     const parsed = parseInt(localPort, 10);
-    if (!isNaN(parsed)) {
+    if (parsed >= PORT_MIN && parsed <= PORT_MAX) {
       updateValue('port', parsed);
     }
   }
@@ -177,7 +177,7 @@
   // Handle completion percent input
   function handleCompletionPercentInput() {
     const parsed = parseFloat(localCompletionPercent);
-    if (!isNaN(parsed)) {
+    if (parsed >= COMPLETION_MIN && parsed <= COMPLETION_MAX) {
       updateValue('completionPercent', parsed);
     }
   }
