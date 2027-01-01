@@ -520,6 +520,8 @@
     logsCleanup = await listenToLogs(logFeed.push);
 
     // Initialize instance store (will restore session from localStorage)
+    // The grid is read at the same time as the instances: both are long with many torrents
+    if (getRunMode() === 'server' && get(viewMode) === 'grid') gridActions.fetchSummaries();
     await instanceActions.initialize();
     network.startNetworkStatusPolling();
     window.addEventListener('rustatio:refresh-network-status', network.refreshNetworkStatus);

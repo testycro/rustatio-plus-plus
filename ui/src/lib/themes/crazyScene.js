@@ -106,6 +106,10 @@ float eroded(vec2 p, int octaves) {
 `;
 
 const STRIPS = 48;
+const later = action =>
+  globalThis.requestIdleCallback
+    ? requestIdleCallback(action, { timeout: 2500 })
+    : setTimeout(action, 250);
 
 /**
  * @param {HTMLCanvasElement} canvas
@@ -181,7 +185,9 @@ export function createScene(canvas, { vertex, common, fragment, scenery }) {
     since = 0,
     carved = null,
     ready = 0,
-    waited = 1;
+    waited = 1,
+    queue = [],
+    stopped = false;
   const paint = () => {
     const { width, height } = canvas;
     // The relief is carved strip after strip, to never hold the computer
@@ -191,21 +197,28 @@ export function createScene(canvas, { vertex, common, fragment, scenery }) {
     gl.bindTexture(gl.TEXTURE_2D, relief);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     carved = { w, h, strip: 0 };
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    scenery.layers.forEach((layer, i) => {
-      const unit = height * layer.sharp;
-      const [picture, g] = blank(
-        width * layer.sharp * MARGIN,
-        unit * (layer.span[1] - layer.span[0])
-      );
-      g.lineCap = g.lineJoin = 'round';
-      layer.paint(g, picture.width, picture.height, unit);
-      gl.activeTexture(gl.TEXTURE3 + i);
-      gl.bindTexture(gl.TEXTURE_2D, layers[i]);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
-    });
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    queue = [...scenery.layers.entries()];
+    later(paintLayer);
     ready = 0;
+  };
+  // One layer at a time, when the page has nothing better to do: what it shows comes first
+  const paintLayer = () => {
+    if (stopped || !queue.length) return;
+    const { width, height } = canvas;
+    const [i, layer] = queue.shift();
+    const unit = height * layer.sharp;
+    const [picture, g] = blank(
+      width * layer.sharp * MARGIN,
+      unit * (layer.span[1] - layer.span[0])
+    );
+    g.lineCap = g.lineJoin = 'round';
+    layer.paint(g, picture.width, picture.height, unit);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.activeTexture(gl.TEXTURE3 + i);
+    gl.bindTexture(gl.TEXTURE_2D, layers[i]);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    later(paintLayer);
   };
   const carveStrip = () => {
     const { w, h, strip } = carved;
@@ -247,7 +260,7 @@ export function createScene(canvas, { vertex, common, fragment, scenery }) {
         paint();
       }
       if (carved?.strip < STRIPS) carveStrip();
-      else ready = Math.min(1, ready + Math.max(dt, 0.016) * 1.4);
+      else if (!queue.length) ready = Math.min(1, ready + Math.max(dt, 0.016) * 1.4);
       gl.viewport(0, 0, canvas.width, canvas.height);
       show.set('ready', ready * ready * (3 - 2 * ready));
       for (const [name, value] of Object.entries(values))
@@ -255,6 +268,9 @@ export function createScene(canvas, { vertex, common, fragment, scenery }) {
         else show.set(name, ...[value].flat());
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
-    free: () => gl.getExtension('WEBGL_lose_context')?.loseContext(),
+    free() {
+      stopped = true;
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    },
   };
 }

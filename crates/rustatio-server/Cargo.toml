@@ -19,7 +19,7 @@ rustatio-daemon = { path = "../rustatio-daemon" }
 # Web framework
 axum = { version = "0.8", features = ["multipart"] }
 tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.7", features = ["fs", "cors", "trace"] }
+tower-http = { version = "0.7", features = ["fs", "cors", "trace", "compression-gzip"] }
 utoipa = { version = "6.0", features = ["macros", "axum_extras"] }
 utoipa-swagger-ui = { version = "10", features = ["axum"] }
 

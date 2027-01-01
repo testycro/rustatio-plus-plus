@@ -12,6 +12,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::signal;
 use tokio::sync::{oneshot, RwLock};
+use tower_http::compression::{CompressionLayer, CompressionLevel};
 use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 use tower_http::trace::{MakeSpan, TraceLayer};
 use tracing_subscriber::layer::SubscriberExt;
@@ -198,6 +199,9 @@ async fn serve() -> Option<updates::UpdateService> {
         .nest("/api", api::router().layer(middleware::from_fn(api::middleware::auth_middleware)))
         .fallback(util::static_handler)
         .layer(cors)
+        // The list of the instances takes megabytes with thousands of torrents. The live events are
+        // left out by the layer itself.
+        .layer(CompressionLayer::new().quality(CompressionLevel::Fastest))
         .layer(middleware::from_fn(api::middleware::security_headers))
         .layer(TraceLayer::new_for_http().make_span_with(PathOnlyMakeSpan))
         .with_state(server_state);

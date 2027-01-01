@@ -45,6 +45,9 @@ viewMode.subscribe(mode => {
 // All instance summaries from the server
 export const gridInstances = writable([]);
 
+// False until the list was read once: an empty grid then means "not yet", not "no instance"
+export const gridLoaded = writable(false);
+
 // Selected instance IDs
 export const selectedIds = writable(new Set());
 
@@ -126,6 +129,9 @@ function pruneSelection(summaries) {
 // Polling interval reference
 let pollInterval = null;
 let isFetching = false;
+// Asked again while a read was in progress: what changed meanwhile may be missing from it
+let fetchAgain = false;
+const RETRY_MS = 2000;
 
 // Track IDs with an action in progress, by id (as text).
 // Maps id -> { optimistic: state shown meanwhile, targets: states that end it, ts: Date.now() }
@@ -272,7 +278,10 @@ const updating = new Set();
 
 export const gridActions = {
   fetchSummaries: async () => {
-    if (isFetching) return;
+    if (isFetching) {
+      fetchAgain = true;
+      return;
+    }
     isFetching = true;
     try {
       // Desktop and server advance fakers in backend schedulers. WASM has no
@@ -296,10 +305,17 @@ export const gridActions = {
       // Reconcile pending optimistic states with backend reality
       gridInstances.set(summaries.map(reconcileSummary));
       pruneSelection(summaries);
+      gridLoaded.set(true);
     } catch (error) {
       console.error('Failed to fetch summaries:', error);
+      // The server only sends what changes: without this, the grid would stay empty until then
+      if (!get(gridLoaded)) setTimeout(() => gridActions.fetchSummaries(), RETRY_MS);
     } finally {
       isFetching = false;
+    }
+    if (fetchAgain) {
+      fetchAgain = false;
+      await gridActions.fetchSummaries();
     }
   },
 

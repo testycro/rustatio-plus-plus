@@ -8,6 +8,7 @@
     filteredGridInstances,
     gridActions,
     gridFilters,
+    gridLoaded,
     selectedIds,
     viewMode,
   } from '$lib/grid/gridStore.js';
@@ -240,10 +241,14 @@
 
     {#if $filteredGridInstances.length === 0}
       <div class="flex flex-1 flex-col items-center justify-center gap-2 text-muted-foreground">
-        <p class="text-xs">{t('No instances found')}</p>
-        <p class="text-[0.6875rem]">
-          {t('Import torrents or adjust filters to see instances here.')}
-        </p>
+        {#if $gridLoaded}
+          <p class="text-xs">{t('No instances found')}</p>
+          <p class="text-[0.6875rem]">
+            {t('Import torrents or adjust filters to see instances here.')}
+          </p>
+        {:else}
+          <p class="text-xs" role="status">{t('Loading...')}</p>
+        {/if}
       </div>
     {:else}
       <GridTable data={$filteredGridInstances} oncontextaction={handleContextAction} />
