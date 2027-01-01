@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { graphToRules, rulesToGraph } from './workflow.js';
-import { WATCH_DIALECT, parseDuration, watchActionIssue, watchSummary } from './watchWorkflow.js';
+import { WATCH_DIALECT, parseDuration, watchActionIssue } from './watchWorkflow.js';
 
 const DEFAULT_FILE = new URL(
   '../../../../crates/rustatio-daemon/src/default_watcher_rules.txt',
@@ -73,12 +73,4 @@ test('durations are read like the daemon does', () => {
   assert.equal(parseDuration('abc'), null);
   assert.equal(parseDuration(''), null);
   assert.equal(watchActionIssue({ action: 'pause', duration: '0' }), '');
-});
-
-test('the block summary shows strikes, window and duration', () => {
-  assert.equal(
-    watchSummary({ tags: 'X', strikes: '3', window: '1h', duration: '0' }),
-    'X · ×3 / 1h → ∞'
-  );
-  assert.equal(watchSummary({}), '×3 / 1h → 1h');
 });

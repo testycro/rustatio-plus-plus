@@ -3,10 +3,10 @@
   import { getContext } from 'svelte';
   import { Handle, Position } from '@xyflow/svelte';
   import { t } from '$lib/daemon/i18n.svelte.js';
+  import { actionLabel, fill, sayAction, sayAtom, words } from '$lib/daemon/plain.js';
   import { assignmentOf, formatAtom } from '$lib/daemon/workflow.js';
+  import PlainText from './PlainText.svelte';
   import { blockIcon, toneClass } from './workflowIcons.js';
-
-  const SHOWN = 3; // comparisons of a group shown on its block
 
   let { id, data, selected } = $props();
   const workflow = getContext('daemonWorkflow');
@@ -15,27 +15,29 @@
   let issue = $derived(workflow.issue(id));
   let order = $derived(workflow.order(id));
   let group = $derived(data.kind === 'and' || data.kind === 'or');
-  let param = $derived(
-    data.kind === 'action' ? (workflow.summary ? workflow.summary(data) : assignmentOf(data)) : ''
-  );
-  // Full text on hover: long comparisons are cut, and a group only shows the first ones
+  let lines = $derived(data.kind === 'action' ? sayAction(data, workflow.watcher) : []);
+  let first = $derived(workflow.first(id));
+  let title = $derived.by(() => {
+    if (data.kind === 'start') return workflow.watcher ? words.start_log : words.start;
+    if (data.kind === 'cond') return first ? words.if : words.and_if;
+    if (data.kind === 'and') return first ? words.if_all : words.and_if_all;
+    if (data.kind === 'or') return first ? words.if_any : words.and_if_any;
+    return data.kind === 'expr' ? words.free : actionLabel(data.action);
+  });
+  // On hover: the text as the rules file has it
   let full = $derived.by(() => {
     if (data.kind === 'cond') return formatAtom(data.atom);
     if (group) return data.items.map(formatAtom).join(`\n${data.kind === 'and' ? 'AND' : 'OR'} `);
-    return data.kind === 'expr' ? data.text : param;
+    return data.kind === 'expr'
+      ? data.text
+      : data.kind === 'action'
+        ? `${data.action} ${workflow.watcher ? data.tags : assignmentOf(data)}`.trim()
+        : '';
   });
 </script>
 
-{#snippet comparison(atom)}
-  <div class="wf-atom">
-    <span class="wf-atom-field">{atom.field}</span>
-    <span class="wf-atom-op">{atom.op}</span>
-    <span class="wf-atom-val">{atom.val}</span>
-  </div>
-{/snippet}
-
 <div
-  class="wf-block wf-{data.kind} {toneClass(data)}"
+  class="wf-block wf-plain wf-{data.kind} {toneClass(data)}"
   class:wf-selected={selected}
   class:wf-issue={!!issue}
   title={(issue ? t(issue) : full) || undefined}
@@ -46,38 +48,28 @@
 
   <div class="wf-head">
     <span class="wf-chip"><Icon size={13} aria-hidden="true" /></span>
-    {#if data.kind === 'start'}
-      <strong class="truncate">{t(workflow.start ?? 'wf_start')}</strong>
-    {:else if data.kind === 'cond'}
-      <strong class="truncate">{t('wf_cond')}</strong>
-    {:else if group}
-      <strong>{data.kind === 'and' ? 'AND' : 'OR'}</strong>
-      <span class="wf-badge ml-auto">{data.items.length}</span>
-    {:else if data.kind === 'expr'}
-      <strong class="truncate">{t('wf_expr')}</strong>
-    {:else}
-      <strong class="truncate">{data.action}</strong>
-      {#if order}
-        <span class="wf-badge ml-auto">{t('wf_rule_n', { n: order })}</span>
-      {/if}
+    <strong class="truncate">{title}</strong>
+    {#if order}
+      <span class="wf-badge ml-auto">{fill(words.number, { n: order })}</span>
     {/if}
   </div>
 
-  {#if data.kind === 'cond'}
-    <div class="wf-body">{@render comparison(data.atom)}</div>
+  {#if data.kind === 'start'}
+    <div class="wf-body">{workflow.watcher ? words.start_log_body : words.start_body}</div>
+  {:else if data.kind === 'cond'}
+    <div class="wf-body"><PlainText parts={sayAtom(data.atom)} /></div>
   {:else if group}
-    <div class="wf-body">
-      {#each data.items.slice(0, SHOWN) as atom, i (i)}
-        {@render comparison(atom)}
+    <ul class="wf-body wf-list">
+      {#each data.items as atom, i (i)}
+        <li><PlainText parts={sayAtom(atom)} /></li>
       {/each}
-      {#if data.items.length > SHOWN}
-        <div class="wf-more">+{data.items.length - SHOWN}</div>
-      {/if}
-    </div>
+    </ul>
   {:else if data.kind === 'expr'}
     <div class="wf-body"><div class="line-clamp-3 break-words">{data.text || '…'}</div></div>
-  {:else if param}
-    <div class="wf-body"><div class="truncate">{param}</div></div>
+  {:else if lines.length}
+    <div class="wf-body">
+      {#each lines as line, i (i)}<div><PlainText parts={line} /></div>{/each}
+    </div>
   {/if}
 
   {#if data.kind !== 'action'}

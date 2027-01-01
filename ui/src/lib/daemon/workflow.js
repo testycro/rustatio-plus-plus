@@ -283,37 +283,51 @@ function orderedChildren(nodes, edges) {
  * read like a list, from the top). With `keepOrder`
  * the children keep the order of `edges` (used right after parsing); otherwise the current
  * vertical order is kept, so the rule order never changes.
+ * `heightOf(data)`: room a block needs, for lanes as high as their blocks. `shift(rule, depth)`:
+ * { x, y } added to the blocks of a branch of the start (`rule`, from 0), so that they do not all
+ * line up; `y` must be the same for the blocks of one depth of a branch, which keeps their order.
  */
-export function layout(nodes, edges, keepOrder = false) {
+export function layout(
+  nodes,
+  edges,
+  keepOrder = false,
+  { column = COLUMN, heightOf = () => LANE, shift = () => ({ x: 0, y: 0 }) } = {}
+) {
   const children = keepOrder ? childrenMap(edges) : orderedChildren(nodes, edges);
   const positions = new Map();
   let lane = 0;
   const seen = new Set();
-  function place(id, depth) {
+  function place(id, depth, rule) {
     seen.add(id);
     const kids = (children.get(id) ?? []).filter(kid => !seen.has(kid));
-    const offsets = kids.map(kid => place(kid, depth + 1));
+    const offsets = kids.map((kid, index) => place(kid, depth + 1, depth ? rule : index));
     const center = offsets.length ? offsets[0] : lane++;
-    positions.set(id, { x: depth * COLUMN, y: center * LANE });
+    const { x, y } = depth ? shift(rule, depth) : { x: 0, y: 0 };
+    positions.set(id, { x: depth * column + x, lane: center, drop: y });
     return center;
   }
-  place(START_ID, 0);
+  place(START_ID, 0, 0);
+  const dataOf = new Map(nodes.map(n => [n.id, n.data]));
+  const high = Array(lane).fill(0);
+  for (const [id, { lane: row, drop }] of positions) {
+    if (dataOf.has(id)) high[row] = Math.max(high[row], drop + heightOf(dataOf.get(id)));
+  }
+  const tops = [0];
+  for (const height of high) tops.push(tops.at(-1) + height);
+  for (const [id, { x, lane: row, drop }] of positions) {
+    positions.set(id, { x, y: tops[row] + drop });
+  }
   // Blocks not linked to the tree: one row below it
   let x = 0;
   for (const n of nodes) {
     if (positions.has(n.id)) continue;
-    positions.set(n.id, { x, y: (lane + 0.5) * LANE });
-    x += COLUMN;
+    positions.set(n.id, { x, y: tops[lane] + LANE / 2 });
+    x += column;
   }
   return {
     nodes: nodes.map(n => ({ ...n, position: positions.get(n.id) })),
     edges,
   };
-}
-
-/** Blocks of the first `count` rules (with the start): what the view first shows. */
-export function firstRules(nodes, count = 6) {
-  return nodes.filter(n => n.position.y < count * LANE).map(n => ({ id: n.id }));
 }
 
 /** Problem of a daemon action block (`''` when it is fine). */

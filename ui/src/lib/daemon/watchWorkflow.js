@@ -9,8 +9,6 @@ import {
   serializeWatchTail,
 } from './watchRules.js';
 
-export const WATCH_ATOM_OPERATORS = ['~', '=', '!=', '>', '>=', '<', '<='];
-
 /** Same units as the daemon (`3600`, `90s`, `30min`, `30m`, `2h`, `1h30`, `1d`); `null` if invalid. */
 export function parseDuration(text) {
   const value = String(text ?? '')
@@ -115,16 +113,6 @@ export function watchActionIssue(data) {
     if (/["|\n]/.test(String(data[key] ?? ''))) return 'wf_err_words';
   }
   return '';
-}
-
-/** Short text under the action name of a block: tags, then strikes / window → duration. */
-export function watchSummary(data) {
-  const tags = String(data.tags ?? '').trim();
-  const strikes = String(data.strikes || WATCH_DEFAULTS.strikes);
-  const window = String(data.window || WATCH_DEFAULTS.window);
-  const duration = String(data.duration || WATCH_DEFAULTS.duration);
-  const length = parseDuration(duration) === 0 ? '∞' : duration;
-  return `${tags ? `${tags} · ` : ''}×${strikes} / ${window} → ${length}`;
 }
 
 export const WATCH_DIALECT = {

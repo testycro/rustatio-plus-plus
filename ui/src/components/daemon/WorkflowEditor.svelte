@@ -19,17 +19,8 @@
     CircleCheck,
   } from '@lucide/svelte';
   import { t } from '$lib/daemon/i18n.svelte.js';
+  import { ACTIONS, CONFIG_KEYS, FIELDS, isSimpleAction, withCurrent } from '$lib/daemon/rules.js';
   import {
-    ACTIONS,
-    CONFIG_KEYS,
-    FIELDS,
-    OPERATORS,
-    isSimpleAction,
-    withCurrent,
-  } from '$lib/daemon/rules.js';
-  import {
-    COLUMN,
-    LANE,
     START_ID,
     canConnect,
     connect,
@@ -38,20 +29,30 @@
     graphToRules,
     impact,
     insertOnLink,
-    layout,
+    layout as layoutGraph,
     nextId,
-    firstRules,
     rulesToGraph,
   } from '$lib/daemon/workflow.js';
-  import {
-    WATCH_ATOM_OPERATORS,
-    WATCH_DIALECT,
-    createWatchAction,
-    createWatchAtom,
-    watchSummary,
-  } from '$lib/daemon/watchWorkflow.js';
+  import { WATCH_DIALECT, createWatchAction, createWatchAtom } from '$lib/daemon/watchWorkflow.js';
   import { WATCH_ACTIONS, WATCH_FIELDS } from '$lib/daemon/watchRules.js';
-  import { btn, field } from '$lib/daemon/ui.js';
+  import {
+    COMMON_FIELDS,
+    COMMON_LOG_FIELDS,
+    COMMON_SETTINGS,
+    TEMPLATES,
+    WATCH_TEMPLATES,
+    actionLabel,
+    choicesOf,
+    heightOf,
+    sayRule,
+    typeOf,
+    words,
+  } from '$lib/daemon/plain.js';
+  import { btn, btnPrimary, field } from '$lib/daemon/ui.js';
+  import AtomEditor from './AtomEditor.svelte';
+  import FieldPicker from './FieldPicker.svelte';
+  import PlainText from './PlainText.svelte';
+  import ValueInput from './ValueInput.svelte';
   import WatchActionPanel from './WatchActionPanel.svelte';
   import WorkflowBlock from './WorkflowBlock.svelte';
   import WorkflowEdge from './WorkflowEdge.svelte';
@@ -62,13 +63,35 @@
   const watcher = untrack(() => profile === 'watcher');
   const dialect = watcher ? WATCH_DIALECT : undefined;
   const fields = watcher ? WATCH_FIELDS : FIELDS;
-  const operators = watcher ? WATCH_ATOM_OPERATORS : OPERATORS;
+  const common = watcher ? COMMON_LOG_FIELDS : COMMON_FIELDS;
+  const templates = watcher ? WATCH_TEMPLATES : TEMPLATES;
+  const COLUMN = 385;
+  const GAP = 44;
+  // The rules are not lined up: each one starts more or less to the right, its action a bit lower
+  const STAGGER = [
+    { x: 0, y: 34 },
+    { x: 95, y: 18 },
+    { x: 30, y: 44 },
+    { x: 125, y: 26 },
+  ];
+  const shiftFrom = first => (rule, depth) => {
+    const { x, y } = STAGGER[(rule + first) % STAGGER.length];
+    // The start block is narrower than the others
+    return { x: x - 50, y: y * (depth - 1) };
+  };
+  const heights = data => heightOf(data, watcher) + GAP;
+  const layout = (n, e, first = 0) =>
+    layoutGraph(n, e, false, { column: COLUMN, heightOf: heights, shift: shiftFrom(first) });
   const actions = watcher ? WATCH_ACTIONS : ACTIONS;
   const newAction = watcher ? createWatchAction : createAction;
   const newAtom = watcher ? createWatchAtom : () => createAtom();
 
   const { screenToFlowPosition, fitView } = useSvelteFlow();
-  const initial = untrack(() => rulesToGraph(source, dialect));
+  const initial = untrack(() => {
+    const graph = rulesToGraph(source, dialect);
+    return { ...graph, ...layout(graph.nodes, graph.edges) };
+  });
+  const firstBlocks = initial.nodes.filter(n => n.position.y < 520).map(n => ({ id: n.id }));
   const nodeTypes = { block: WorkflowBlock };
   const edgeTypes = { rule: WorkflowEdge };
 
@@ -79,6 +102,8 @@
   let fullscreen = $state(false);
   let hoverLink = $state('');
   let notice = $state('');
+  let choosing = $state(false); // list of ready-made rules
+  let epoch = $state(0); // after an undo, the fields of the panel are drawn again
 
   let result = $derived(graphToRules(nodes, edges, dialect));
   let issueById = $derived(new Map(result.issues.map(issue => [issue.id, issue.key])));
@@ -101,13 +126,33 @@
     new Map(nodes.filter(n => n.data.kind === 'action').map(n => [n.id, toneClass(n.data)]))
   );
 
+  // The rule of the selected block, as a sentence (when it belongs to only one)
+  let sentence = $derived.by(() => {
+    if (!current || current.data.kind === 'start') return null;
+    const byId = new Map(nodes.map(n => [n.id, n]));
+    let id = current.id;
+    while (byId.get(id)?.data.kind !== 'action') {
+      const next = edges.filter(e => e.source === id);
+      if (next.length !== 1) return null;
+      id = next[0].target;
+    }
+    const action = byId.get(id).data;
+    const blocks = [];
+    for (let e = edges.find(x => x.target === id); e;) {
+      const { source: from } = e;
+      if (from !== START_ID) blocks.unshift(byId.get(from).data);
+      e = edges.find(x => x.target === from);
+    }
+    return blocks.length ? sayRule(blocks, action, watcher) : null;
+  });
+
   setContext('daemonWorkflow', {
     edgeTone: target => actionTones.get(target) ?? '',
     onPath: target => path.has(target),
     issue: id => issueById.get(id),
     order: id => result.order[id],
-    summary: watcher ? watchSummary : null,
-    start: watcher ? 'wf_start_log' : 'wf_start',
+    watcher,
+    first: id => edges.some(e => e.target === id && e.source === START_ID),
   });
 
   $effect(() => {
@@ -115,11 +160,16 @@
   });
 
   const PALETTE = [
-    { group: 'wf_palette_cond', kind: 'cond', label: 'wf_cond' },
-    { group: 'wf_palette_cond', kind: 'and', label: 'wf_and', short: 'wf_and_short' },
-    { group: 'wf_palette_cond', kind: 'or', label: 'wf_or', short: 'wf_or_short' },
-    { group: 'wf_palette_cond', kind: 'expr', label: 'wf_expr' },
-    ...actions.map(action => ({ group: 'wf_palette_act', kind: 'action', action })),
+    { group: 'add_cond', kind: 'cond', label: words.p_cond },
+    { group: 'add_cond', kind: 'and', label: words.p_and },
+    { group: 'add_cond', kind: 'or', label: words.p_or },
+    ...actions.map(action => ({
+      group: 'add_act',
+      kind: 'action',
+      action,
+      label: actionLabel(action),
+    })),
+    { group: 'advanced', kind: 'expr', label: words.p_expr },
   ];
 
   function dataFor(item) {
@@ -133,7 +183,10 @@
       };
     }
     if (item.kind === 'expr') return { kind: 'expr', text: '' };
-    return newAction(item.action);
+    const data = newAction(item.action);
+    // Nothing made up: what is missing is asked for
+    if (/tags$/.test(item.action)) data[watcher ? 'tags' : 'text'] = '';
+    return data;
   }
 
   // ---- History -------------------------------------------------------------------------
@@ -159,15 +212,16 @@
     past = undo ? past.slice(0, -1) : [...past, now];
     future = undo ? [...future, now] : future.slice(0, -1);
     ({ nodes, edges } = saved);
+    epoch++;
   }
 
   // ---- Blocks --------------------------------------------------------------------------
 
   function freePosition(point) {
-    // A block is 250px wide and at most ~120px high
+    // A block is 300px wide
     const taken = p =>
-      nodes.some(n => Math.abs(n.position.x - p.x) < 250 && Math.abs(n.position.y - p.y) < 120);
-    while (taken(point)) point = { ...point, y: point.y + LANE };
+      nodes.some(n => Math.abs(n.position.x - p.x) < 300 && Math.abs(n.position.y - p.y) < 130);
+    while (taken(point)) point = { ...point, y: point.y + 140 };
     return point;
   }
 
@@ -188,7 +242,7 @@
     if (link) {
       const from = nodes.find(n => n.id === link.source).position;
       const to = nodes.find(n => n.id === link.target).position;
-      point = freePosition({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 + LANE / 2 });
+      point = freePosition({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 + 70 });
       edges = insertOnLink(edges, link, id);
     } else if (position) {
       point = position; // dropped: exactly where the user let go
@@ -201,7 +255,7 @@
         .map(e => nodes.find(n => n.id === e.target)?.position.y ?? parent.position.y);
       point = freePosition({
         x: parent.position.x + COLUMN,
-        y: siblings.length ? Math.max(...siblings) + LANE : parent.position.y,
+        y: siblings.length ? Math.max(...siblings) + 140 : parent.position.y,
       });
       edges = connect(edges, parent.id, id);
     }
@@ -209,12 +263,32 @@
     selectOnly(id);
   }
 
+  /** Adds a whole rule at the end, ready to adjust: its first condition is selected. */
+  function addRule(line) {
+    choosing = false;
+    remember();
+    const graph = rulesToGraph(line, dialect);
+    const rules = edges.filter(e => e.source === START_ID).length;
+    const added = layout(graph.nodes, graph.edges, rules).nodes.filter(n => n.id !== START_ID);
+    const placed = nodes.filter(n => n.id !== START_ID);
+    const bottom = Math.max(0, ...placed.map(n => n.position.y + heights(n.data)));
+    nodes = [
+      ...nodes,
+      ...added.map(n => ({ ...n, position: { x: n.position.x, y: bottom + n.position.y } })),
+    ];
+    edges = [...edges, ...graph.edges];
+    selectOnly(added[0].id);
+    setTimeout(() => {
+      fitView({ nodes: added.map(n => ({ id: n.id })), maxZoom: 1, padding: '15%', duration: 300 });
+    }, 60);
+  }
+
   function duplicate() {
     if (!current || current.data.kind === 'start') return;
     remember();
     const id = nextId();
     const copy = structuredClone($state.snapshot(current.data));
-    const point = freePosition({ x: current.position.x, y: current.position.y + LANE });
+    const point = freePosition({ x: current.position.x, y: current.position.y + 140 });
     nodes = [...nodes, { id, type: 'block', position: point, data: copy, deletable: true }];
     const parent = edges.find(e => e.target === current.id)?.source;
     if (parent) edges = connect(edges, parent, id);
@@ -248,6 +322,15 @@
         ),
       });
     }
+  }
+
+  /** One more comparison; a single condition becomes a group. */
+  function addItem() {
+    remember();
+    const { data } = current;
+    const atom = createAtom(watcher ? 'log.message' : 'tags', watcher ? '~' : '=', '');
+    if (data.kind === 'cond') edit({ kind: 'and', items: [data.atom, atom], atom: undefined });
+    else edit({ items: [...data.items, atom] });
   }
 
   function tidy() {
@@ -323,6 +406,10 @@
 
   function keydown(event) {
     if (event.defaultPrevented) return;
+    if (event.key === 'Escape' && choosing) {
+      choosing = false;
+      return;
+    }
     if (event.key === 'Escape' && fullscreen) {
       fullscreen = false;
       return;
@@ -337,8 +424,6 @@
       restore(false);
     }
   }
-
-  const label = 'text-[0.6875rem] font-semibold uppercase tracking-wider text-muted-foreground';
 </script>
 
 <svelte:window onkeydown={keydown} />
@@ -346,6 +431,14 @@
 <div class="dm-wf flex flex-col border border-border bg-background" class:dm-wf-full={fullscreen}>
   <!-- Toolbar -->
   <div class="flex flex-wrap items-center gap-1.5 border-b border-border p-1.5">
+    <button
+      type="button"
+      class={btnPrimary}
+      aria-expanded={choosing}
+      onclick={() => (choosing = !choosing)}
+    >
+      <Plus size={12} />{words.new_rule}
+    </button>
     <button
       type="button"
       class={btn}
@@ -379,29 +472,35 @@
 
   <div class="dm-wf-main">
     <!-- Palette -->
-    <aside class="dm-wf-side border-r border-border" aria-label={t('wf_palette_cond')}>
-      {#each ['wf_palette_cond', 'wf_palette_act'] as group (group)}
-        <div class="{label} mb-1 mt-2 first:mt-0">{t(group)}</div>
+    <aside class="dm-wf-side border-r border-border" aria-label={words.add_cond}>
+      {#snippet tool(item, index)}
+        {@const Icon = blockIcon(item)}
+        <button
+          type="button"
+          draggable="true"
+          class="dm-wf-tool {toneClass(item)}"
+          title={words.action_hints[item.action]}
+          ondragstart={event =>
+            event.dataTransfer.setData('application/x-rustatio-block', String(index))}
+          ondragend={() => setHover('')}
+          onclick={() => add(item)}
+        >
+          <span class="wf-chip"><Icon size={13} aria-hidden="true" /></span>
+          <span class="min-w-0">{item.label}</span>
+        </button>
+      {/snippet}
+      {#each ['add_cond', 'add_act'] as group (group)}
+        <div class="wf-side-title">{words[group]}</div>
         {#each PALETTE as item, index (index)}
-          {#if item.group === group}
-            {@const Icon = blockIcon(item)}
-            <button
-              type="button"
-              draggable="true"
-              class="dm-wf-tool {toneClass(item)}"
-              ondragstart={event =>
-                event.dataTransfer.setData('application/x-rustatio-block', String(index))}
-              ondragend={() => setHover('')}
-              onclick={() => add(item)}
-            >
-              <span class="wf-chip"><Icon size={13} aria-hidden="true" /></span>
-              <span class="truncate" title={item.kind === 'action' ? item.action : t(item.label)}>
-                {item.kind === 'action' ? item.action : t(item.short ?? item.label)}
-              </span>
-            </button>
-          {/if}
+          {#if item.group === group}{@render tool(item, index)}{/if}
         {/each}
       {/each}
+      <details class="wf-more-box">
+        <summary>{words.advanced}</summary>
+        {#each PALETTE as item, index (index)}
+          {#if item.group === 'advanced'}{@render tool(item, index)}{/if}
+        {/each}
+      </details>
     </aside>
 
     <!-- Canvas -->
@@ -421,7 +520,7 @@
         {nodeTypes}
         {edgeTypes}
         fitView
-        fitViewOptions={{ padding: '4%', maxZoom: 1, nodes: firstRules(initial.nodes) }}
+        fitViewOptions={{ padding: '4%', maxZoom: 1, nodes: firstBlocks }}
         minZoom={0.15}
         deleteKey={['Delete', 'Backspace']}
         isValidConnection={c => canConnect(nodes, edges, c.source, c.target)}
@@ -441,11 +540,53 @@
           zoomable
         />
       </SvelteFlow>
+      {#if choosing}
+        <div class="wf-templates">
+          <div class="mb-2 flex items-center justify-between gap-2">
+            <strong>{words.new_rule_title}</strong>
+            <button
+              type="button"
+              class="cursor-pointer p-1"
+              aria-label={words.close}
+              onclick={() => (choosing = false)}
+            >
+              <X size={14} />
+            </button>
+          </div>
+          <div class="wf-template-grid">
+            {#each templates as template (template.key)}
+              {@const Icon = blockIcon({ kind: 'action', action: template.action })}
+              {@const [title, hint] = words.templates[template.key]}
+              <button
+                type="button"
+                class="wf-template dm-act-{template.action}"
+                onclick={() => addRule(template.line)}
+              >
+                <span class="wf-chip"><Icon size={13} aria-hidden="true" /></span>
+                <span><b>{title}</b><small>{hint}</small></span>
+              </button>
+            {/each}
+            <button
+              type="button"
+              class="wf-template wf-tone-expr"
+              onclick={() =>
+                addRule(
+                  watcher
+                    ? 'log.message ~ error | pause | | strikes=3 window=1h duration=1h'
+                    : 'stats.leechers = 0 | pause |'
+                )}
+            >
+              <span class="wf-chip"><Plus size={13} aria-hidden="true" /></span>
+              <span><b>{words.new_rule_blank}</b><small>{words.new_rule_blank_hint}</small></span>
+            </button>
+          </div>
+        </div>
+      {/if}
     </section>
 
     <!-- Properties -->
-    <aside class="dm-wf-side border-l border-border" aria-label={t('wf_props')}>
-      <div class="{label} mb-2">{t('wf_props')}</div>
+    <aside class="dm-wf-side border-l border-border" aria-label={words.panel}>
+      <div class="wf-side-title">{words.panel}</div>
       {#if selectedNodes.length + selectedEdges.length > 1}
         <p class="mb-2 text-xs">
           {t('wf_selected', { n: selectedNodes.length + selectedEdges.length })}
@@ -458,11 +599,10 @@
           <Trash2 size={12} />{t('wf_remove')}
         </button>
       {:else if !current}
-        <p class="text-xs text-muted-foreground">{t('wf_select_hint')}</p>
-        <p class="mt-2 text-xs text-muted-foreground">
-          {t(watcher ? 'wf_start_hint_log' : 'wf_start_hint')}
-        </p>
-        <p class="mt-2 text-xs text-muted-foreground">{t('wf_hint')}</p>
+        <p class="text-xs">{words.empty_title}</p>
+        <ul class="mt-2 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
+          {#each words.empty_steps as step (step)}<li>{step}</li>{/each}
+        </ul>
       {:else}
         {@const data = current.data}
         {#if issueById.get(current.id)}
@@ -471,105 +611,56 @@
           </p>
         {/if}
 
+        {#if sentence}
+          <p class="wf-sentence"><PlainText parts={sentence} /></p>
+        {/if}
+
         {#if data.kind === 'start'}
           <p class="text-xs text-muted-foreground">
             {t(watcher ? 'wf_start_hint_log' : 'wf_start_hint')}
           </p>
         {:else if data.kind === 'cond' || data.kind === 'and' || data.kind === 'or'}
           {#if data.kind !== 'cond'}
-            <label class="mb-2 block text-xs">
-              {t('wf_group_kind')}
-              <Dropdown
-                class="{field} mt-1 w-full"
-                value={data.kind}
-                onchange={e => {
-                  remember();
-                  edit({ kind: e.currentTarget.value });
-                }}
-              >
-                <option value="and">{t('wf_and')}</option>
-                <option value="or">{t('wf_or')}</option>
-              </Dropdown>
-            </label>
-            <div class="{label} mb-1">{t('wf_items')}</div>
-          {/if}
-          {#each data.kind === 'cond' ? [data.atom] : data.items as atom, index (index)}
-            {#if index > 0}
-              <div class="my-1 text-center text-[0.6875rem] font-semibold text-muted-foreground">
-                {data.kind === 'or' ? 'OR' : 'AND'}
-              </div>
-            {/if}
-            <div class="space-y-1 border border-border p-1.5">
-              <div class="flex items-center gap-1">
-                <Dropdown
-                  class="{field} min-w-0 flex-1"
-                  aria-label={t('wf_field')}
-                  value={atom.field}
-                  onchange={e => {
+            <div class="mb-1 text-xs">{words.all_any}</div>
+            <div class="wf-seg mb-2" role="group" aria-label={words.all_any}>
+              {#each ['and', 'or'] as kind (kind)}
+                <button
+                  type="button"
+                  aria-pressed={data.kind === kind}
+                  onclick={() => {
                     remember();
-                    editAtom(index, { field: e.currentTarget.value });
+                    edit({ kind });
                   }}
                 >
-                  {#each withCurrent(fields, atom.field) as name (name)}
-                    <option value={name}>{name}</option>
-                  {/each}
-                </Dropdown>
-                {#if data.kind !== 'cond'}
-                  <button
-                    type="button"
-                    class="p-1 text-muted-foreground hover:text-stat-danger disabled:opacity-40 cursor-pointer"
-                    disabled={data.items.length <= 1}
-                    aria-label={t('btn_del')}
-                    title={t('btn_del')}
-                    onclick={() => {
-                      remember();
-                      edit({ items: data.items.filter((_, i) => i !== index) });
-                    }}
-                  >
-                    <X size={12} />
-                  </button>
-                {/if}
-              </div>
-              <div class="flex items-center gap-1">
-                <Dropdown
-                  class={field}
-                  aria-label={t('wf_op')}
-                  value={atom.op}
-                  onchange={e => {
-                    remember();
-                    editAtom(index, { op: e.currentTarget.value });
-                  }}
-                >
-                  {#each withCurrent(operators, atom.op) as op (op)}
-                    <option value={op}>{op}</option>
-                  {/each}
-                </Dropdown>
-                <input
-                  type="text"
-                  class="{field} min-w-0 flex-1"
-                  aria-label={t('wf_value')}
-                  placeholder={atom.op === ':' ? t('ph_ex') : t('ph_val_only')}
-                  value={atom.val}
-                  onfocus={enterField}
-                  oninput={e => editAtom(index, { val: e.currentTarget.value })}
-                />
-              </div>
+                  {kind === 'and' ? words.all : words.any}
+                </button>
+              {/each}
             </div>
-          {/each}
-          {#if data.kind !== 'cond'}
-            <button
-              type="button"
-              class="{btn} mt-2 w-full"
-              onclick={() => {
-                remember();
-                edit({
-                  items: [...data.items, watcher ? newAtom() : createAtom('tags', '!=', 'TAG')],
-                });
-              }}
-            >
-              <Plus size={12} />{t('wf_add_item')}
-            </button>
           {/if}
+          <div class="space-y-1.5">
+            {#each data.kind === 'cond' ? [data.atom] : data.items as atom, index (index)}
+              {#key `${current.id}/${epoch}/${data.items?.length}`}
+                <AtomEditor
+                  {atom}
+                  {fields}
+                  {common}
+                  {watcher}
+                  {remember}
+                  {enterField}
+                  onedit={changes => editAtom(index, changes)}
+                  onremove={data.items?.length > 1
+                    ? () => {
+                        remember();
+                        edit({ items: data.items.filter((_, i) => i !== index) });
+                      }
+                    : null}
+                />
+              {/key}
+            {/each}
+          </div>
+          <button type="button" class="{btn} mt-2 w-full" onclick={addItem}>
+            <Plus size={12} />{words.add_item}
+          </button>
         {:else if data.kind === 'expr'}
           <p class="mb-1 text-xs text-muted-foreground">{t('wf_expr_hint')}</p>
           <textarea
@@ -579,77 +670,88 @@
             value={data.text}
             onfocus={enterField}
             oninput={e => edit({ text: e.currentTarget.value.replace(/\n/g, ' ') })}></textarea>
-        {:else if data.kind === 'action' && watcher}
-          <WatchActionPanel {data} {edit} {remember} {enterField} />
         {:else if data.kind === 'action'}
           <label class="mb-2 block text-xs">
-            {t('wf_action')}
+            {words.act_what}
             <Dropdown
-              class="{field} dm-tone dm-act-{data.action} mt-1 w-full font-semibold uppercase"
+              class="{field} dm-tone dm-act-{data.action} mt-1 w-full font-semibold"
               value={data.action}
               onchange={e => {
                 remember();
-                const fresh = createAction(e.currentTarget.value);
-                edit({ action: fresh.action, text: fresh.text });
+                const action = e.currentTarget.value;
+                if (watcher) edit({ action });
+                else {
+                  const { conf, value, text } = dataFor({ kind: 'action', action });
+                  const keep = /tags$/.test(action) && /tags$/.test(data.action);
+                  edit({ action, conf, value, text: keep ? data.text : text });
+                }
               }}
             >
-              {#each withCurrent(ACTIONS, data.action) as action (action)}
-                <option value={action}>{action}</option>
+              {#each withCurrent(actions, data.action) as action (action)}
+                <option value={action}>{actionLabel(action)}</option>
               {/each}
             </Dropdown>
           </label>
-          {#if isSimpleAction(data.action)}
-            <p class="text-xs italic text-muted-foreground">{t('no_params')}</p>
+          {#if words.action_hints[data.action]}
+            <p class="mb-2 text-xs text-muted-foreground">{words.action_hints[data.action]}</p>
+          {/if}
+          {#if watcher}
+            <WatchActionPanel {data} {edit} {enterField} />
           {:else if data.action === 'update'}
-            <div class="space-y-1">
-              <Dropdown
-                class="{field} w-full"
-                value={data.conf}
-                onchange={e => {
-                  remember();
-                  edit({ conf: e.currentTarget.value });
-                }}
-              >
-                {#each withCurrent(CONFIG_KEYS, data.conf) as key (key)}
-                  <option value={key}>{key}</option>
-                {/each}
-              </Dropdown>
-              <input
-                type="text"
-                list="daemon-default-config-list"
-                class="{field} w-full"
-                placeholder={t('ph_val')}
+            <div class="mb-1 text-xs">{words.setting}</div>
+            <FieldPicker
+              value={data.conf}
+              fields={CONFIG_KEYS}
+              common={COMMON_SETTINGS}
+              label={words.setting}
+              onpick={conf => {
+                remember();
+                edit({
+                  conf,
+                  value: typeOf(conf) === 'bool' ? 'true' : (choicesOf(conf)[0] ?? ''),
+                });
+              }}
+            />
+            <div class="mb-1 mt-2 text-xs">{words.new_value}</div>
+            {#key `${current.id}/${epoch}/${data.conf}`}
+              <ValueInput
+                field={data.conf}
                 value={data.value}
-                onfocus={enterField}
-                oninput={e => edit({ value: e.currentTarget.value })}
+                label={words.new_value}
+                byDefault={`default_${data.conf}`}
+                onvalue={value => edit({ value })}
+                {remember}
+                {enterField}
               />
-            </div>
+            {/key}
           {:else if data.action === 'delete'}
-            <div class="{label} mb-1">{t('wf_del_targets')}</div>
-            {#each [['instance', 'wf_del_instance'], ['watchfile', 'wf_del_watchfile'], ['archive', 'wf_del_archive']] as [target, text] (target)}
-              <label class="flex items-center gap-2 py-0.5 text-xs">
+            {#each DELETE_TARGETS as target (target)}
+              <label class="flex items-start gap-2 py-0.5 text-xs">
                 <input
                   type="checkbox"
+                  class="mt-0.5"
                   checked={deleteTargets(data.text).includes(target)}
                   onchange={e => toggleDeleteTarget(target, e.currentTarget.checked)}
                 />
-                {t(text)}
+                {words.delete_targets[target]}
               </label>
             {/each}
-          {:else}
-            <input
-              type="text"
-              class="{field} w-full"
-              placeholder={t('ph_param')}
-              value={data.text}
-              onfocus={enterField}
-              oninput={e => edit({ text: e.currentTarget.value })}
-            />
+          {:else if !isSimpleAction(data.action)}
+            <label class="block text-xs">
+              {words.tags_label}
+              <input
+                type="text"
+                class="{field} mt-1 w-full"
+                value={data.text}
+                onfocus={enterField}
+                oninput={e => edit({ text: e.currentTarget.value })}
+              />
+            </label>
           {/if}
         {/if}
 
         {#if data.kind !== 'start'}
-          <div class="mt-3 flex gap-1.5">
+          <div class="mt-3 flex flex-wrap gap-1.5">
             <button type="button" class="{btn} flex-1" onclick={duplicate}>
               <Copy size={12} />{t('wf_duplicate')}
             </button>
@@ -693,6 +795,5 @@
     {#if risks.file}<strong class="dm-act-delete" style="color: var(--tone)">
         {t('wf_impact_file')}
       </strong>{/if}
-    <span class="ml-auto text-muted-foreground">{nodes.length} · {edges.length}</span>
   </div>
 </div>
