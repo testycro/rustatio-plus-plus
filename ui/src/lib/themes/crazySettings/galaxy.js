@@ -1,4 +1,5 @@
 import { t } from '../../i18n/index.js';
+import { framesGroup } from './frames.js';
 import { glowGroup } from './glow.js';
 
 export default {
@@ -40,6 +41,7 @@ export default {
         ['buttonStars', t('Stars in the button'), 22, 0, 60, 1, ''],
       ],
     ],
+    framesGroup,
     glowGroup,
     [
       t('Madness'),
@@ -60,6 +62,7 @@ export default {
       t('Readable'),
       {
         panel: 90,
+        framePanels: 0,
         rest: 0.35,
         sheen: 0.5,
         stars: 3500,

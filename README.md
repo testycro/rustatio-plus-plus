@@ -122,7 +122,7 @@ The images follow the light or dark theme of your browser.
 
 ### Crazy themes
 
-Ten animated themes for those who find the others too quiet. Each one has its own settings, behind the button next to the theme menu.
+Ten animated themes for those who find the others too quiet. Each one has its own settings, behind the button next to the theme menu. Their windows are framed by a decoration of the theme (vines, cherry branches, icicles, flames…), which can be toned down or turned off there.
 
 <details>
 <summary><b>Show the collection</b> (20 screenshots)</summary>

@@ -1,4 +1,5 @@
 import { t } from '../../i18n/index.js';
+import { framesGroup } from './frames.js';
 import { glowGroup } from './glow.js';
 
 export default {
@@ -22,6 +23,7 @@ export default {
         ['lean', t('Tilting panels'), 1.5, 0, 3, 0.1, '×'],
       ],
     ],
+    framesGroup,
     glowGroup,
     [
       t('Madness'),
@@ -37,6 +39,7 @@ export default {
       t('Readable'),
       {
         panel: 90,
+        framePanels: 0,
         auroras: 0.5,
         comets: 0.4,
         grid: 0.3,

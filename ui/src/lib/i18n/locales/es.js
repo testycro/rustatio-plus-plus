@@ -1527,6 +1527,12 @@ export default {
   'Excite the hamster': 'Animar al hámster',
   'Under high voltage, with a hamster in its wheel':
     'Bajo alta tensión, con un hámster en su rueda',
+  'Window decoration': 'Decoración de las ventanas',
+  'Amount of decoration': 'Cantidad de decoración',
+  'Size of the decoration': 'Tamaño de la decoración',
+  'Speed of the decoration': 'Velocidad de la decoración',
+  'Opacity around everything': 'Opacidad alrededor de todo',
+  'Opacity around the panels of the page': 'Opacidad alrededor de los paneles de la página',
   'Glow on hover': 'Resplandor al pasar el puntero',
   'Intensity of the glow': 'Intensidad del resplandor',
   'Size of the glow': 'Tamaño del resplandor',

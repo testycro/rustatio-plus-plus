@@ -1,4 +1,5 @@
 import { t } from '../../i18n/index.js';
+import { framesGroup } from './frames.js';
 import { glowGroup } from './glow.js';
 
 // The same glow as in the other themes, only softer
@@ -55,6 +56,7 @@ export default {
         ['grow', t('Growth on hover'), 0.05, 0, 0.4, 0.01, 'ratio'],
       ],
     ],
+    framesGroup,
     softGlow,
     [
       t('Magic'),
@@ -72,6 +74,7 @@ export default {
       t('Readable'),
       {
         panel: 90,
+        framePanels: 0,
         light: 0.42,
         fireflies: 10,
         petals: 2,

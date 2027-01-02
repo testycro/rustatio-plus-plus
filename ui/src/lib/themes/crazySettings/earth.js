@@ -1,4 +1,5 @@
 import { t } from '../../i18n/index.js';
+import { framesGroup } from './frames.js';
 import { glowGroup } from './glow.js';
 
 export default {
@@ -44,6 +45,7 @@ export default {
         ['flyHue', t('Hue of the fireflies'), 66, 0, 360, 1, '°'],
       ],
     ],
+    framesGroup,
     glowGroup,
     [
       t('Madness'),
@@ -66,6 +68,7 @@ export default {
       t('Readable'),
       {
         panel: 90,
+        framePanels: 0,
         quake: 0.3,
         cracks: 0.6,
         debris: 0.4,

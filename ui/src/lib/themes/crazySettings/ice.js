@@ -1,4 +1,5 @@
 import { t } from '../../i18n/index.js';
+import { framesGroup } from './frames.js';
 import { glowGroup } from './glow.js';
 
 export default {
@@ -30,6 +31,7 @@ export default {
         ['grow', t('Growth on hover'), 0.07, 0, 0.4, 0.01, 'ratio'],
       ],
     ],
+    framesGroup,
     glowGroup,
     [
       t('Madness'),
@@ -47,6 +49,7 @@ export default {
       t('Readable'),
       {
         panel: 90,
+        framePanels: 0,
         snow: 20,
         heap: 10,
         frost: 0.2,

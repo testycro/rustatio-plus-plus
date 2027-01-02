@@ -5,6 +5,7 @@
  * The landscape is in natureScene.js, the styles in nature.css. Loaded by themeStore only while the theme is selected.
  */
 import { between, clamp, startElement } from './crazyElement.js';
+import { growAgain } from './crazyFrames.js';
 import { maple } from './crazyPlants.js';
 import { placeRow } from './crazyRows.js';
 import { CLEARING, clearing, crowns } from './natureScene.js';
@@ -21,8 +22,7 @@ export function startNatureEffects(settings) {
       petals = [],
       blooms = [],
       dust = [],
-      butterflies = [],
-      wreaths = [];
+      butterflies = [];
     let gust = 0,
       gustAt = 0,
       drift = 0,
@@ -548,7 +548,7 @@ export function startNatureEffects(settings) {
       g.restore();
     };
 
-    // ----- Vines: along the hovered row, or around the whole interface -----
+    // ----- Vines along the hovered row; those around the windows are in crazyFramePainters.js -----
     const vine = (g, place, size, t, more) =>
       drawVine(
         g,
@@ -599,26 +599,10 @@ export function startNatureEffects(settings) {
     };
     const sprout = { g: null, x: 0 };
     let growing = false;
-    const LASTS = 9;
     const bloom = () => {
       if (growing) return;
       growing = true;
-      const boxes = [
-        ...document.querySelectorAll(
-          '#app header, #app .app-rail, #app main .bg-card:not(th, td, tr, button)'
-        ),
-      ]
-        .map(panel => panel.getBoundingClientRect())
-        .filter(b => b.width > 110 && b.height > 30 && b.top < kit.floor && b.bottom > 0)
-        .sort((a, b) => b.width * b.height - a.width * a.height)
-        .slice(0, 9);
-      for (const b of boxes) {
-        const x = Math.max(4, b.left),
-          y = Math.max(4, b.top),
-          w = Math.min(kit.w - 4, b.right) - x,
-          h = Math.min(kit.floor, b.bottom) - y;
-        wreaths.push({ x, y, w, h, age: -Math.random() * 0.8, seed: Math.random() * 3 });
-      }
+      growAgain();
       for (let i = 0; i < 24; i++)
         open(
           between(30, kit.w - 30),
@@ -639,39 +623,8 @@ export function startNatureEffects(settings) {
         5200,
         900
       );
-      kit.after(LASTS * 1000 + 900, () => (growing = false));
+      kit.after(6100, () => (growing = false));
     };
-    const drawWreaths = (g, dt, t) => {
-      for (let i = wreaths.length - 1; i >= 0; i--) {
-        const v = wreaths[i];
-        v.age += dt;
-        if (v.age < 0) continue;
-        if (v.age > LASTS) {
-          wreaths.splice(i, 1);
-          continue;
-        }
-        const around = 2 * (v.w + v.h);
-        g.globalAlpha = clamp(LASTS - v.age) * kit.dim;
-        // From the lower left corner, up and all the way around
-        const place = d => {
-          if (d < v.h) return [v.x, v.y + v.h - d, 1, 0];
-          d -= v.h;
-          if (d < v.w) return [v.x + d, v.y, 0, 1];
-          d -= v.w;
-          if (d < v.h) return [v.x + v.w, v.y + d, -1, 0];
-          return [v.x + v.w - (d - v.h), v.y + v.h, 0, -1];
-        };
-        vine(g, place, 1.1, t, {
-          long: around,
-          reach: (around + 120) * (1 - (1 - clamp(v.age / 5)) ** 2),
-          pace: 90,
-          gap: 22,
-          seed: v.seed,
-        });
-      }
-      g.globalAlpha = kit.dim;
-    };
-
     const release = (x, y, count, spread) => {
       for (let i = 0; i < count && butterflies.length < 40; i++)
         butterflies.push({
@@ -831,7 +784,6 @@ export function startNatureEffects(settings) {
         g.globalAlpha = kit.dim;
 
         drawRows(g, dt, t);
-        drawWreaths(g, dt, t);
         g.globalAlpha = kit.dim;
 
         sow();
