@@ -3,8 +3,9 @@
 //! [`DaemonService::handle`] is independent of the transport: the server mounts it behind
 //! `/api/daemon-admin/api/*`, and the desktop app calls it directly from a Tauri command.
 
-use std::sync::Arc;
-use std::time::Duration;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::{Arc, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
 use tokio::sync::Mutex;
@@ -14,7 +15,7 @@ use crate::backend::{Backend, Method};
 use crate::config::ConfigManager;
 use crate::engine::Engine;
 use crate::logger::{DaemonLog, Level};
-use crate::{rule_check, stop_check};
+use crate::rule_check::{self, stop_check};
 
 /// The texts of the admin API are in English; each one has a code, that the app translates
 /// (see the daemon locales of the UI: `error_<code>`).
@@ -34,11 +35,77 @@ impl Running {
     }
 }
 
+/// Longest full check of the stop conditions.
+const FULL_CHECK_TIME: Duration = Duration::from_mins(30);
+
+/// A full check of the stop conditions, running or finished.
+struct FullCheck {
+    progress: Arc<stop_check::Progress>,
+    /// The rules, settings and torrents it looks at: its result is dropped when they change.
+    subject: u64,
+    started: Instant,
+    /// Result and duration.
+    result: Arc<OnceLock<(Value, u64)>>,
+    thread: std::thread::JoinHandle<()>,
+}
+
+impl FullCheck {
+    fn is_running(&self) -> bool {
+        !self.thread.is_finished()
+    }
+
+    fn status(&self) -> Value {
+        if let Some((result, seconds)) = self.result.get() {
+            return json!({
+                "state": "done",
+                "seconds": seconds,
+                "stop_conflicts": result["findings"],
+                "stop_complete": result["complete"],
+            });
+        }
+        if !self.is_running() {
+            return json!({ "state": "failed" });
+        }
+        let (done, total) = self.progress.steps();
+        let seconds = self.started.elapsed().as_secs();
+        json!({ "state": "running", "done": done, "total": total, "seconds": seconds })
+    }
+}
+
+/// What the rules are checked against.
+struct Subject {
+    rules: String,
+    watch_rules: String,
+    defaults: Value,
+    instances: Vec<Value>,
+    keep_last: bool,
+}
+
+impl Subject {
+    /// The same as long as the rules, the settings and the list of torrents do not change. What
+    /// torrents go through (ratio, peers...) changes all the time and is left out.
+    fn print(&self) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        let torrents: std::collections::BTreeSet<String> = self
+            .instances
+            .iter()
+            .map(|one| {
+                let config: Vec<&Value> =
+                    stop_check::stop_settings().map(|key| &one["config"][key]).collect();
+                json!([one["id"], one["torrent"]["announce"], config]).to_string()
+            })
+            .collect();
+        (&self.rules, self.defaults.to_string(), self.keep_last, torrents).hash(&mut hasher);
+        hasher.finish()
+    }
+}
+
 pub struct DaemonService {
     backend: Arc<dyn Backend>,
     config: Arc<ConfigManager>,
     log: Arc<DaemonLog>,
     running: Mutex<Running>,
+    full_check: std::sync::Mutex<Option<FullCheck>>,
 }
 
 /// HTTP status and JSON body of an admin call.
@@ -63,8 +130,13 @@ impl DaemonService {
         config: Arc<ConfigManager>,
         log: Arc<DaemonLog>,
     ) -> Arc<Self> {
-        let service =
-            Arc::new(Self { backend, config, log, running: Mutex::new(Running::default()) });
+        let service = Arc::new(Self {
+            backend,
+            config,
+            log,
+            running: Mutex::new(Running::default()),
+            full_check: std::sync::Mutex::new(None),
+        });
         service.apply_logging();
         service
     }
@@ -145,6 +217,12 @@ impl DaemonService {
             "rules" if get => self.read_rules(),
             "rules" if post => self.write_rules(body).await,
             "rules/check" if get => self.check_rules().await,
+            "rules/check/full" if get => (200, self.full_check_status(None)),
+            "rules/check/full" if post => self.start_full_check().await,
+            "rules/check/full/stop" if post => {
+                self.stop_full_check();
+                ok()
+            }
             "logs" if get => self.read_logs(query),
             "logs/clear" if post => self.clear_logs(),
             "logs/archive" if post => self.archive_logs(),
@@ -256,12 +334,10 @@ impl DaemonService {
         (200, json!({ "content": content }))
     }
 
-    /// Conflicts and inconsistencies of the saved rules (see [`crate::rule_check`]), and what
-    /// they would do to the torrents now. Nothing is changed.
-    async fn check_rules(&self) -> Reply {
+    /// The saved rules, and the torrents they act on.
+    async fn subject(&self) -> Subject {
         let settings = self.config.settings();
-        let read = |path: &std::path::Path| std::fs::read_to_string(path).unwrap_or_default();
-        let rules = read(&settings.rules_file);
+        let rules = std::fs::read_to_string(&settings.rules_file).unwrap_or_default();
         let watch_rules = std::fs::read_to_string(&settings.watcher_rules_file)
             .unwrap_or_else(|_| crate::watch_rules::DEFAULT_WATCH_RULES.to_string());
         let defaults =
@@ -272,6 +348,72 @@ impl DaemonService {
             .await
             .and_then(|answer| answer.get("data").and_then(Value::as_array).cloned())
             .unwrap_or_default();
+        Subject { rules, watch_rules, defaults, instances, keep_last: settings.tor_keep_last }
+    }
+
+    fn full_check(&self) -> std::sync::MutexGuard<'_, Option<FullCheck>> {
+        self.full_check.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// `subject`: a check made on something else is not told.
+    fn full_check_status(&self, subject: Option<u64>) -> Value {
+        self.full_check()
+            .as_ref()
+            .filter(|check| subject.is_none_or(|subject| subject == check.subject))
+            .map_or_else(|| json!({ "state": "none" }), FullCheck::status)
+    }
+
+    fn stop_full_check(&self) {
+        let check = self.full_check().take();
+        if let Some(check) = check {
+            check.progress.stop();
+        }
+    }
+
+    /// Starts the full check of the stop conditions, unless the same one already runs.
+    async fn start_full_check(&self) -> Reply {
+        let subject = self.subject().await;
+        let print = subject.print();
+        {
+            let mut current = self.full_check();
+            let same = |check: &FullCheck| check.subject == print && check.is_running();
+            if !current.as_ref().is_some_and(same) {
+                if let Some(old) = current.take() {
+                    old.progress.stop();
+                }
+                let progress = Arc::new(stop_check::Progress::new(FULL_CHECK_TIME));
+                let result = Arc::new(OnceLock::new());
+                let started = Instant::now();
+                let (to_follow, to_fill) = (Arc::clone(&progress), Arc::clone(&result));
+                // Not a task: the app would wait for its end before closing
+                let thread =
+                    std::thread::Builder::new().name("rules-full-check".into()).spawn(move || {
+                        let checked = stop_check::check_fully(
+                            &subject.rules,
+                            &subject.defaults,
+                            &subject.instances,
+                            subject.keep_last,
+                            &to_follow,
+                        );
+                        let found =
+                            json!({ "findings": checked.findings, "complete": checked.complete });
+                        let _ = to_fill.set((found, started.elapsed().as_secs()));
+                    });
+                let Ok(thread) = thread else {
+                    return failure(500, "The check of the rules failed");
+                };
+                *current = Some(FullCheck { progress, subject: print, started, result, thread });
+            }
+        }
+        (200, self.full_check_status(None))
+    }
+
+    /// Conflicts and inconsistencies of the saved rules (see [`crate::rule_check`]), and what
+    /// they would do to the torrents now. Nothing is changed.
+    async fn check_rules(&self) -> Reply {
+        let subject = self.subject().await;
+        let full_check = self.full_check_status(Some(subject.print()));
+        let Subject { rules, watch_rules, defaults, instances, keep_last } = subject;
 
         let mut drawn = Vec::new();
         let running = self.is_running().await;
@@ -282,7 +424,7 @@ impl DaemonService {
         let thresholds = rule_check::thresholds(&rules, &drawn);
         let sample = crate::engine::fields_of(&instances);
         let settings_used = defaults.clone();
-        let dry_run = settings.dry_run;
+        let dry_run = self.config.settings().dry_run;
         let torrents = instances.clone();
         let study = tokio::task::spawn_blocking(move || {
             let report = rule_check::check(&rule_check::Input {
@@ -291,9 +433,9 @@ impl DaemonService {
                 defaults: &defaults,
                 sample: sample.as_ref(),
             });
-            (report, stop_check::check(&rules, &defaults, &torrents, settings.tor_keep_last))
+            (report, stop_check::check(&rules, &defaults, &torrents, keep_last))
         });
-        let Ok((report, stop_conflicts)) = study.await else {
+        let Ok((report, stops)) = study.await else {
             return failure(500, "The check of the rules failed");
         };
         let preview =
@@ -303,7 +445,10 @@ impl DaemonService {
             json!({
                 "report": report,
                 // Rules that replace the stop conditions of the torrents
-                "stop_conflicts": stop_conflicts,
+                "stop_conflicts": stops.findings,
+                "stop_complete": stops.complete,
+                // The longer one asked by the user, when it is still about the same things
+                "full_check": full_check,
                 "preview": preview,
                 "thresholds": thresholds,
                 "running": running,

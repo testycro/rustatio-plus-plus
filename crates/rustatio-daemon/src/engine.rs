@@ -108,7 +108,7 @@ fn name_str(instance: &Value) -> &str {
     get_path(instance, "torrent.name").and_then(Value::as_str).unwrap_or_default()
 }
 
-fn id_of(instance: &Value) -> Value {
+pub(crate) fn id_of(instance: &Value) -> Value {
     instance.get("id").cloned().unwrap_or(Value::Null)
 }
 
@@ -132,7 +132,7 @@ pub(crate) fn tags_of(instance: &Value) -> Vec<String> {
     }
 }
 
-fn info_hash_hex(instance: &Value) -> String {
+pub(crate) fn info_hash_hex(instance: &Value) -> String {
     get_path(instance, "torrent.info_hash").and_then(Value::as_array).map_or_default(|bytes| {
         bytes.iter().filter_map(Value::as_u64).fold(String::new(), |mut hex, byte| {
             let _ = write!(hex, "{:02x}", byte & 0xff);

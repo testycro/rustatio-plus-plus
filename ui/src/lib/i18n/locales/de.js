@@ -1764,12 +1764,31 @@ export default {
     'Regel {rules} kann {count} Torrent(s) erneut starten, obwohl ihr Limit erreicht ist.',
   'The app stops them again at once, and so on at every cycle. Add to its condition: AND stats.stop_condition_met = false.':
     'Die App stoppt sie sofort wieder, und das in jedem Zyklus. Ergänzen Sie die Bedingung: AND stats.stop_condition_met = false.',
-  'Torrents concerned:': 'Betroffene Torrents:',
   'Daemon rules and stop conditions': 'Daemon-Regeln und Stoppbedingungen',
   'No rule replaces the stop conditions of your torrents.':
     'Keine Regel ersetzt die Stoppbedingungen Ihrer Torrents.',
   'The rules can replace the stop conditions of your torrents in {count} way(s).':
     'Die Regeln können die Stoppbedingungen Ihrer Torrents auf {count} Art(en) ersetzen.',
-  'The rules were tried on each torrent just before its limits, then once they are reached, with random thresholds at their lowest. Nothing is changed.':
-    'Die Regeln wurden an jedem Torrent kurz vor seinen Limits und nach deren Erreichen geprüft, mit den Zufallsschwellen am unteren Ende. Nichts wird geändert.',
+  'Torrents concerned ({count}):': 'Betroffene Torrents ({count}):',
+  'Only the first {count} are listed.': 'Nur die ersten {count} werden aufgelistet.',
+  '{name} does not exist any more.': '{name} existiert nicht mehr.',
+  'Open this torrent': 'Diesen Torrent öffnen',
+  'Your rules were tried on each torrent with its own limits, in every situation they look at (peers, rates, times, tags), before its limits then once they are reached. Nothing is changed.':
+    'Ihre Regeln wurden an jedem Torrent mit seinen eigenen Grenzen ausprobiert, in allen Situationen, die sie betrachten (Peers, Raten, Zeiten, Tags), vor seinen Grenzen und nach deren Erreichen. Es wird nichts geändert.',
+  'Too many situations to try them all: some conflicts may be missing. Nothing is changed.':
+    'Zu viele Situationen, um alle auszuprobieren: Einige Konflikte können fehlen. Es wird nichts geändert.',
+  'Result of the full check, which took {time}.':
+    'Ergebnis der vollständigen Prüfung, Dauer: {time}.',
+  'It reached its longest duration before the end.':
+    'Sie hat ihre Höchstdauer vor dem Ende erreicht.',
+  'Full check running: {done} of {total} group(s) of torrents, for {time}.':
+    'Vollständige Prüfung läuft: {done} von {total} Torrent-Gruppe(n), seit {time}.',
+  'You can leave this page.': 'Sie können diese Seite verlassen.',
+  'Stop the check': 'Prüfung stoppen',
+  'A full check can take from a few seconds to 30 minutes, and keeps one processor core busy. The torrents and the daemon go on as usual.':
+    'Eine vollständige Prüfung kann einige Sekunden bis 30 Minuten dauern und lastet einen Prozessorkern aus. Torrents und Daemon laufen normal weiter.',
+  'Run a full check': 'Vollständige Prüfung starten',
+  'The full check was interrupted.': 'Die vollständige Prüfung wurde unterbrochen.',
+  'No conflict found so far.': 'Bisher kein Konflikt gefunden.',
+  '{seconds} s': '{seconds} s',
 };

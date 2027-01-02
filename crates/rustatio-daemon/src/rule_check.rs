@@ -25,6 +25,9 @@ use crate::rules::{
 };
 use crate::watch_rules::{parse_watch_rules, WatchAction};
 
+#[path = "stop_check.rs"]
+pub mod stop_check;
+
 /// Above this number of combinations, a sample is studied.
 const MAX_NODES: usize = 1_500_000;
 /// Combinations tried to know whether the condition of one rule can be true.
@@ -82,7 +85,7 @@ pub struct Fix {
 }
 
 impl Finding {
-    pub(crate) fn new(code: &'static str, severity: Severity, rules: Vec<usize>) -> Self {
+    fn new(code: &'static str, severity: Severity, rules: Vec<usize>) -> Self {
         Self {
             code,
             severity,
@@ -95,16 +98,16 @@ impl Finding {
         }
     }
 
-    pub(crate) fn with(mut self, key: &str, value: impl Into<Value>) -> Self {
+    fn with(mut self, key: &str, value: impl Into<Value>) -> Self {
         self.values.insert(key.to_string(), value.into());
         self
     }
 
-    /// The torrents concerned: their number, and the first names.
-    pub(crate) fn with_torrents(self, mut names: Vec<String>) -> Self {
-        let count = names.len();
-        names.truncate(crate::preview::MAX_NAMES);
-        self.with("count", count).with("names", names)
+    /// The torrents concerned: their number, and the first ones (id and name).
+    fn with_torrents(self, mut torrents: Vec<Value>) -> Self {
+        let count = torrents.len();
+        torrents.truncate(crate::preview::MAX_NAMES);
+        self.with("count", count).with("torrents", torrents)
     }
 }
 
@@ -513,7 +516,7 @@ struct FastRule {
 }
 
 /// The torrent while the rules of a cycle are applied to it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct Torrent {
     vars: Vec<usize>,
     tags: Vec<bool>,
@@ -803,6 +806,15 @@ impl Builder<'_> {
 }
 
 fn build(input: &Input<'_>, rules: &[(usize, &Rule)]) -> Model {
+    build_with(input, rules, &BTreeMap::new())
+}
+
+/// `seen_values`: those of real torrents, which must be told apart too.
+fn build_with(
+    input: &Input<'_>,
+    rules: &[(usize, &Rule)],
+    seen_values: &BTreeMap<String, Vec<Value>>,
+) -> Model {
     let mut builder =
         Builder { input, vars: Vec::new(), tags: Vec::new(), hashes: BTreeMap::new() };
 
@@ -851,6 +863,7 @@ fn build(input: &Input<'_>, rules: &[(usize, &Rule)]) -> Model {
         let mut seen = HashSet::new();
         let values = candidates(path, terms, &assigned, input.defaults, input.sample)
             .into_iter()
+            .chain(seen_values.get(*path).into_iter().flatten().cloned())
             .filter(|value| {
                 let answers: Vec<bool> = terms
                     .iter()

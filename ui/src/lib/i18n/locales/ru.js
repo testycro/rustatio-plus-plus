@@ -1736,12 +1736,31 @@ export default {
     'Правило {rules} может снова запустить {count} torrent, хотя их лимит достигнут.',
   'The app stops them again at once, and so on at every cycle. Add to its condition: AND stats.stop_condition_met = false.':
     'Приложение сразу снова их останавливает, и так в каждом цикле. Добавьте к условию: AND stats.stop_condition_met = false.',
-  'Torrents concerned:': 'Затронутые torrent:',
   'Daemon rules and stop conditions': 'Правила daemon и условия остановки',
   'No rule replaces the stop conditions of your torrents.':
     'Ни одно правило не заменяет условия остановки ваших torrent.',
   'The rules can replace the stop conditions of your torrents in {count} way(s).':
     'Найдено случаев, когда правила могут заменить условия остановки ваших torrent: {count}.',
-  'The rules were tried on each torrent just before its limits, then once they are reached, with random thresholds at their lowest. Nothing is changed.':
-    'Правила проверены на каждом torrent прямо перед его лимитами и после их достижения, со случайными порогами на минимуме. Ничего не изменено.',
+  'Torrents concerned ({count}):': 'Затронутые torrent ({count}):',
+  'Only the first {count} are listed.': 'Показаны только первые {count}.',
+  '{name} does not exist any more.': '{name} больше не существует.',
+  'Open this torrent': 'Открыть этот torrent',
+  'Your rules were tried on each torrent with its own limits, in every situation they look at (peers, rates, times, tags), before its limits then once they are reached. Nothing is changed.':
+    'Ваши правила проверены на каждом torrent с его собственными лимитами во всех ситуациях, которые они учитывают (пиры, скорости, время, теги), до достижения лимитов и после. Ничего не изменяется.',
+  'Too many situations to try them all: some conflicts may be missing. Nothing is changed.':
+    'Слишком много ситуаций, чтобы проверить все: некоторые конфликты могут быть не найдены. Ничего не изменяется.',
+  'Result of the full check, which took {time}.':
+    'Результат полной проверки, которая заняла {time}.',
+  'It reached its longest duration before the end.':
+    'Она достигла максимальной длительности до завершения.',
+  'Full check running: {done} of {total} group(s) of torrents, for {time}.':
+    'Идёт полная проверка: {done} из {total} групп torrent, уже {time}.',
+  'You can leave this page.': 'Эту страницу можно закрыть.',
+  'Stop the check': 'Остановить проверку',
+  'A full check can take from a few seconds to 30 minutes, and keeps one processor core busy. The torrents and the daemon go on as usual.':
+    'Полная проверка может занять от нескольких секунд до 30 минут и загружает одно ядро процессора. Torrent и daemon продолжают работать как обычно.',
+  'Run a full check': 'Запустить полную проверку',
+  'The full check was interrupted.': 'Полная проверка была прервана.',
+  'No conflict found so far.': 'Пока конфликтов не найдено.',
+  '{seconds} s': '{seconds} с',
 };

@@ -401,10 +401,39 @@ async fn the_rules_are_checked_without_touching_the_torrents() {
     assert_eq!(body["report"]["rules"].as_array().unwrap().len(), 2);
     assert_eq!(body["report"]["findings"][0]["code"], "deletion");
     assert_eq!(body["stop_conflicts"][0]["code"], "stop_early");
-    assert_eq!(body["stop_conflicts"][0]["values"]["names"], json!(["B"]));
+    assert_eq!(
+        body["stop_conflicts"][0]["values"]["torrents"],
+        json!([{ "id": "b", "name": "B" }])
+    );
+    assert_eq!(body["full_check"]["state"], "none");
+
     // Even in dry run, the preview tells what the rules would do
     assert_eq!(body["preview"]["sure"]["delete"], json!({ "count": 1, "names": ["A"] }));
     assert_eq!(body["preview"]["sure"]["update"]["count"], json!(1));
+
+    // The full check runs on its own, then its result is kept for the same rules
+    let (status, body) = service.handle("POST", "/rules/check/full", "", None).await;
+    assert_eq!(status, 200);
+    assert_ne!(body["state"], "none");
+    let mut body = body;
+    for _ in 0..200 {
+        if body["state"] != "running" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        body = service.handle("GET", "/rules/check/full", "", None).await.1;
+    }
+    assert_eq!((&body["state"], &body["stop_complete"]), (&json!("done"), &json!(true)));
+    assert_eq!(body["stop_conflicts"][0]["code"], "stop_early");
+    let (_, body) = service.handle("GET", "/rules/check", "", None).await;
+    assert_eq!(body["full_check"]["state"], "done");
+    std::fs::write(&paths.rules, format!("{rules}\n")).unwrap();
+    let (_, body) = service.handle("GET", "/rules/check", "", None).await;
+    assert_eq!(body["full_check"]["state"], "none");
+    service.handle("POST", "/rules/check/full/stop", "", None).await;
+    let (_, body) = service.handle("GET", "/rules/check/full", "", None).await;
+    assert_eq!(body["state"], "none");
+
     assert_eq!(writes(&fake), Vec::<Call>::new());
 }
 

@@ -1769,12 +1769,31 @@ export default {
     'La règle {rules} peut relancer {count} torrent(s) alors que leur limite est atteinte.',
   'The app stops them again at once, and so on at every cycle. Add to its condition: AND stats.stop_condition_met = false.':
     "L'application les arrête aussitôt, et ainsi de suite à chaque cycle. Ajoutez à sa condition : AND stats.stop_condition_met = false.",
-  'Torrents concerned:': 'Torrents concernés :',
   'Daemon rules and stop conditions': "Règles du daemon et conditions d'arrêt",
   'No rule replaces the stop conditions of your torrents.':
     "Aucune règle ne remplace les conditions d'arrêt de vos torrents.",
   'The rules can replace the stop conditions of your torrents in {count} way(s).':
     "Les règles peuvent remplacer les conditions d'arrêt de vos torrents de {count} façon(s).",
-  'The rules were tried on each torrent just before its limits, then once they are reached, with random thresholds at their lowest. Nothing is changed.':
-    "Les règles ont été essayées sur chaque torrent juste avant ses limites, puis une fois celles-ci atteintes, avec les seuils aléatoires au plus bas. Rien n'est modifié.",
+  'Torrents concerned ({count}):': 'Torrents concernés ({count}) :',
+  'Only the first {count} are listed.': 'Seuls les {count} premiers sont listés.',
+  '{name} does not exist any more.': "{name} n'existe plus.",
+  'Open this torrent': 'Ouvrir ce torrent',
+  'Your rules were tried on each torrent with its own limits, in every situation they look at (peers, rates, times, tags), before its limits then once they are reached. Nothing is changed.':
+    "Vos règles ont été essayées sur chaque torrent avec ses propres limites, dans toutes les situations qu'elles regardent (pairs, débits, durées, tags), avant ses limites puis une fois celles-ci atteintes. Rien n'est modifié.",
+  'Too many situations to try them all: some conflicts may be missing. Nothing is changed.':
+    "Trop de situations pour toutes les essayer : des conflits peuvent manquer. Rien n'est modifié.",
+  'Result of the full check, which took {time}.':
+    'Résultat de la vérification complète, qui a duré {time}.',
+  'It reached its longest duration before the end.':
+    'Elle a atteint sa durée maximale avant la fin.',
+  'Full check running: {done} of {total} group(s) of torrents, for {time}.':
+    'Vérification complète en cours : {done} groupe(s) de torrents sur {total}, depuis {time}.',
+  'You can leave this page.': 'Vous pouvez quitter cette page.',
+  'Stop the check': 'Arrêter la vérification',
+  'A full check can take from a few seconds to 30 minutes, and keeps one processor core busy. The torrents and the daemon go on as usual.':
+    'Une vérification complète peut durer de quelques secondes à 30 minutes et occupe un cœur du processeur. Les torrents et le daemon continuent normalement.',
+  'Run a full check': 'Lancer une vérification complète',
+  'The full check was interrupted.': 'La vérification complète a été interrompue.',
+  'No conflict found so far.': "Aucun conflit trouvé pour l'instant.",
+  '{seconds} s': '{seconds} s',
 };

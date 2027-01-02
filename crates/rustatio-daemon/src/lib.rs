@@ -12,7 +12,6 @@ pub mod preview;
 pub mod rule_check;
 pub mod rules;
 pub mod service;
-pub mod stop_check;
 pub mod watch_rules;
 pub mod watcher;
 

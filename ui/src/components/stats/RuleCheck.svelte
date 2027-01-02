@@ -1,7 +1,11 @@
 <script>
   import { t } from '$lib/i18n/index.js';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import Button from '$lib/components/ui/button.svelte';
+  import { api } from '$lib/api.js';
+  import { instanceActions } from '$lib/core/instanceStore.js';
+  import { viewMode } from '$lib/grid/gridStore.js';
+  import { formatLongDuration } from '$lib/core/format.js';
   import { cn } from '$lib/core/utils.js';
   import { daemonRequest } from '$lib/daemon/daemonApi.js';
   import {
@@ -29,6 +33,7 @@
       if (ok && data?.report) {
         result = data;
         error = '';
+        follow(data.full_check);
       } else {
         error = data?.error || `HTTP ${status}`;
       }
@@ -41,9 +46,88 @@
 
   onMount(load);
 
+  // The full check runs in the daemon: it goes on when this page is closed
+  let full = $state.raw(null);
+  let fullError = $state('');
+  let starting = $state(false);
+  let timer;
+  let closed = false;
+
+  function follow(status) {
+    clearTimeout(timer);
+    full = status ?? null;
+    if (full?.state === 'running' && !closed) timer = setTimeout(() => askFull(), 1000);
+  }
+
+  async function askFull(action = '') {
+    try {
+      const { ok, status, data } = await daemonRequest(
+        `/rules/check/full${action === 'stop' ? '/stop' : ''}`,
+        { method: action ? 'POST' : 'GET' }
+      );
+      if (!ok) throw new Error(data?.error || `HTTP ${status}`);
+      fullError = '';
+      if (action === 'stop') {
+        follow(null);
+      } else {
+        // Started again since, the daemon has forgotten it
+        const lost = full?.state === 'running' && data.state === 'none';
+        follow(lost ? { state: 'failed' } : data);
+      }
+    } catch (failure) {
+      fullError = failure?.message || String(failure);
+      // It may still be running: asked again
+      if (!action && !closed) timer = setTimeout(() => askFull(), 5000);
+    }
+  }
+
+  const duration = seconds =>
+    seconds < 60
+      ? t('{seconds} s', { seconds: Math.max(1, seconds) })
+      : formatLongDuration(seconds);
+
+  async function startFull() {
+    starting = true;
+    clearTimeout(timer);
+    await askFull('start');
+    starting = false;
+  }
+
+  function stopFull() {
+    clearTimeout(timer);
+    return askFull('stop');
+  }
+
+  onDestroy(() => {
+    closed = true;
+    clearTimeout(timer);
+  });
+
+  let openError = $state('');
+
+  async function openTorrent({ id, name }) {
+    openError = '';
+    try {
+      // Read again: the daemon may have deleted it since the check
+      const list = await api.listInstances();
+      const found = list?.find(instance => String(instance.id) === String(id));
+      if (!found) {
+        openError = t('{name} does not exist any more.', { name });
+        return;
+      }
+      const opened = await instanceActions.ensureInstance(id, null, found);
+      instanceActions.selectInstance(opened ?? id);
+      viewMode.set('standard');
+    } catch (failure) {
+      openError = failure?.message || String(failure);
+    }
+  }
+
   let ruleText = $derived(new Map(result?.report.rules.map(rule => [rule.number, rule.text])));
   let findings = $derived(result?.report.findings ?? []);
-  let stopConflicts = $derived(result?.stop_conflicts ?? []);
+  // What the full check found replaces the quick one
+  let stopCheck = $derived(full?.state === 'done' ? full : result);
+  let stopConflicts = $derived(stopCheck?.stop_conflicts ?? []);
   let problems = $derived(findings.filter(({ severity }) => severity !== 'info').length);
   let preview = $derived(describePreview(result?.preview?.sure));
   let possible = $derived(describePreview(result?.preview?.possible));
@@ -123,14 +207,6 @@
           </ol>
         </div>
       {/if}
-      {#if finding.values.names?.length > 0}
-        <p>
-          <span class="text-muted-foreground">{t('Torrents concerned:')}</span>
-          {finding.values.names.join(', ')}{finding.values.count > finding.values.names.length
-            ? '…'
-            : ''}
-        </p>
-      {/if}
       {#if finding.example.length > 0}
         <p>
           <span class="text-muted-foreground">{t('Example of torrent:')}</span>
@@ -162,6 +238,37 @@
               </li>
             {/each}
           </ul>
+        </div>
+      {/if}
+      {#if finding.values.torrents?.length > 0}
+        <div class="border-t border-border pt-1.5">
+          <p class="mb-1 text-muted-foreground">
+            {t('Torrents concerned ({count}):', { count: finding.values.count })}
+          </p>
+          <ul class="max-h-60 divide-y divide-border overflow-y-auto border border-border">
+            {#each finding.values.torrents as torrent (torrent.id)}
+              <li>
+                <button
+                  type="button"
+                  class="group/link flex w-full cursor-pointer items-center gap-2 px-2 py-1 text-left text-foreground hover:bg-muted"
+                  title={t('Open this torrent')}
+                  onclick={() => openTorrent(torrent)}
+                >
+                  <span
+                    class="min-w-0 flex-1 break-all underline underline-offset-2 group-hover/link:text-primary"
+                  >
+                    {torrent.name || torrent.id}
+                  </span>
+                  <ChevronRight size={12} class="flex-shrink-0 text-muted-foreground" />
+                </button>
+              </li>
+            {/each}
+          </ul>
+          {#if finding.values.count > finding.values.torrents.length}
+            <p class="mt-1 text-[0.6875rem] text-muted-foreground">
+              {t('Only the first {count} are listed.', { count: finding.values.torrents.length })}
+            </p>
+          {/if}
         </div>
       {/if}
     </div>
@@ -272,39 +379,105 @@
           {@render details(finding)}
         {/each}
       </div>
+    {/if}
+  </section>
 
-      <!-- Not sent by an older server -->
-      {#if result.stop_conflicts}
-        <div class="space-y-1 border-y border-border px-3 py-2 text-xs">
-          <h3 class="font-semibold text-foreground">{t('Daemon rules and stop conditions')}</h3>
-          <p
-            class={cn(
-              'flex items-center gap-1.5',
-              stopConflicts.length === 0 && 'text-stat-upload'
-            )}
-          >
-            {#if stopConflicts.length === 0}
-              <CircleCheck size={14} class="flex-shrink-0" />
-              {t('No rule replaces the stop conditions of your torrents.')}
-            {:else}
-              <TriangleAlert size={14} class="flex-shrink-0 text-stat-ratio" />
-              {t('The rules can replace the stop conditions of your torrents in {count} way(s).', {
-                count: stopConflicts.length,
-              })}
+  <!-- Its own card. Not sent by an older server -->
+  {#if result?.stop_conflicts}
+    <section class="border border-border bg-card">
+      <div
+        class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2 text-xs"
+      >
+        <h2
+          class="text-[0.6875rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground"
+        >
+          {t('Daemon rules and stop conditions')}
+        </h2>
+        <Button variant="outline" size="sm" onclick={load} disabled={loading}>
+          <RefreshCw size={12} class={cn(loading && 'animate-spin')} />
+          {t('Check again')}
+        </Button>
+      </div>
+      <div class="space-y-1 px-3 py-2 text-xs">
+        <p
+          class={cn(
+            'flex items-center gap-1.5',
+            stopConflicts.length === 0 && stopCheck.stop_complete !== false && 'text-stat-upload'
+          )}
+        >
+          {#if stopConflicts.length === 0 && stopCheck.stop_complete === false}
+            <Info size={14} class="flex-shrink-0 text-muted-foreground" />
+            {t('No conflict found so far.')}
+          {:else if stopConflicts.length === 0}
+            <CircleCheck size={14} class="flex-shrink-0" />
+            {t('No rule replaces the stop conditions of your torrents.')}
+          {:else}
+            <TriangleAlert size={14} class="flex-shrink-0 text-stat-ratio" />
+            {t('The rules can replace the stop conditions of your torrents in {count} way(s).', {
+              count: stopConflicts.length,
+            })}
+          {/if}
+        </p>
+        <p class="text-[0.6875rem] text-muted-foreground">
+          {stopCheck.stop_complete === false
+            ? t(
+                'Too many situations to try them all: some conflicts may be missing. Nothing is changed.'
+              )
+            : t(
+                'Your rules were tried on each torrent with its own limits, in every situation they look at (peers, rates, times, tags), before its limits then once they are reached. Nothing is changed.'
+              )}
+        </p>
+        {#if full?.state === 'done'}
+          <p class="text-[0.6875rem] text-muted-foreground">
+            {t('Result of the full check, which took {time}.', {
+              time: duration(full.seconds),
+            })}
+            {#if !full.stop_complete}
+              {t('It reached its longest duration before the end.')}
             {/if}
           </p>
-          <p class="text-[0.6875rem] text-muted-foreground">
-            {t(
-              'The rules were tried on each torrent just before its limits, then once they are reached, with random thresholds at their lowest. Nothing is changed.'
-            )}
-          </p>
-        </div>
-        <div class="divide-y divide-border">
+        {:else if full?.state === 'running'}
+          <div class="flex flex-wrap items-center gap-2 pt-1" role="status">
+            <RefreshCw size={12} class="flex-shrink-0 animate-spin" />
+            <span class="flex-1">
+              {t('Full check running: {done} of {total} group(s) of torrents, for {time}.', {
+                done: full.done,
+                total: full.total,
+                time: duration(full.seconds),
+              })}
+              <span class="text-muted-foreground">{t('You can leave this page.')}</span>
+            </span>
+            <Button variant="outline" size="sm" onclick={stopFull}>{t('Stop the check')}</Button>
+          </div>
+        {:else if result.stop_complete === false && result.full_check}
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <span class="min-w-48 flex-1 text-stat-ratio">
+              {t(
+                'A full check can take from a few seconds to 30 minutes, and keeps one processor core busy. The torrents and the daemon go on as usual.'
+              )}
+            </span>
+            <Button variant="outline" size="sm" onclick={startFull} disabled={starting}>
+              {t('Run a full check')}
+            </Button>
+          </div>
+        {/if}
+        {#if full?.state === 'failed'}
+          <p class="text-stat-danger" role="alert">{t('The full check was interrupted.')}</p>
+        {/if}
+        {#if fullError}
+          <p class="text-stat-danger" role="alert">{fullError}</p>
+        {/if}
+        {#if openError}
+          <p class="text-stat-danger" role="alert">{openError}</p>
+        {/if}
+      </div>
+      {#if stopConflicts.length > 0}
+        <div class="divide-y divide-border border-t border-border">
           {#each stopConflicts as finding, index (index)}
             {@render details(finding)}
           {/each}
         </div>
       {/if}
-    {/if}
-  </section>
+    </section>
+  {/if}
 {/if}
