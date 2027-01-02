@@ -1,3 +1,5 @@
+import { uncoverBars } from './crazyBars.js';
+
 /**
  * Effects of the Crazy Plus theme: animated background, particles and fireworks.
  * The styles are in crazy.css. Loaded by themeStore only while the theme is selected.
@@ -289,6 +291,7 @@ export function startCrazyEffects(settings) {
       }
     }
     f.globalAlpha = 1;
+    uncoverBars(f);
   };
   raf = requestAnimationFrame(frame);
 

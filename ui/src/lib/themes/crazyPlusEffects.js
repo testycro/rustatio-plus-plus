@@ -1,3 +1,5 @@
+import { uncoverBars } from './crazyBars.js';
+
 /**
  * The 3D layer of the Crazy Plus theme: extruded "++" flying towards the viewer, and rows and
  * panels tilting under the pointer. Runs together with crazyEffects.js; the styles are in crazy.css.
@@ -189,6 +191,7 @@ export function startCrazyPlusEffects(settings) {
       g.fill();
       g.stroke();
     }
+    uncoverBars(g);
   };
   frameId = requestAnimationFrame(draw);
 

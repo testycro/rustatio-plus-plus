@@ -1,0 +1,6 @@
+/* The bar that scrolls the instances sideways stands out from the pictures of the Crazy themes.
+   See crazyBars.js */
+html[class*='crazy-'] #app [data-scroll-x] {
+  scrollbar-color: color-mix(in srgb, var(--color-primary) 70%, var(--color-card))
+    color-mix(in srgb, var(--color-card) 75%, transparent);
+}

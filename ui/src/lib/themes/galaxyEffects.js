@@ -2,6 +2,7 @@
  * Effects of the Crazy Galaxy theme: a WebGL galaxy behind the interface, and particles above it.
  * The styles are in galaxy.css. Loaded by themeStore only while the theme is selected.
  */
+import { uncoverBars } from './crazyBars.js';
 import { placeRow } from './crazyRows.js';
 
 const VERTEX = `
@@ -844,6 +845,7 @@ export function startGalaxyEffects(settings) {
     }
     drawParts(dt);
     drawMoons(t, dt);
+    uncoverBars(f);
   };
   raf = requestAnimationFrame(frame);
 

@@ -3,6 +3,7 @@
  * a picture painted by a shader behind the interface, a canvas in the hovered button, shock waves.
  * The styles they share are in crazyElements.css.
  */
+import { groundLevel } from './crazyBars.js';
 import { glProgram, hsl, startKit } from './crazyKit.js';
 import { createScene } from './crazyScene.js';
 
@@ -118,7 +119,7 @@ export function startElement(settings, make) {
         ...element.styles?.(),
       });
       const still = k.still();
-      k.floor = document.querySelector('#app footer')?.getBoundingClientRect().top ?? k.h;
+      k.floor = groundLevel() ?? k.h;
       if (!(k.floor > k.h * 0.6)) k.floor = k.h - 30;
       k.dim = k.dialog() ? 0.3 : 1;
       k.boost = Math.max(0, k.boost - dt * 0.7);

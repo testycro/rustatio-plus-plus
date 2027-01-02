@@ -2,6 +2,7 @@
  * What the elemental Crazy themes have in common: pointer, tilting panels, lit buttons, live figures,
  * frame loop and cleaning. Each theme only brings its own drawings.
  */
+import { uncoverBars } from './crazyBars.js';
 import { placeRow } from './crazyRows.js';
 
 /** Text of a transfer rate cell, in KB/s. */
@@ -60,6 +61,8 @@ export function startKit(theme) {
     lit: null,
     rate: 0,
     view: 0,
+    /** Where the drawings stand, when the theme has some: see groundLevel(). */
+    floor: 0,
     still: () => calm.matches,
     dialog: () => document.querySelector('[role="dialog"]'),
     /** The hovered row of the grid or of a side list, see placeRow(), or null. */
@@ -251,6 +254,7 @@ export function startKit(theme) {
     placeMenus();
     kit.g.clearRect(0, 0, kit.w, kit.h);
     theme.draw(kit, dt, kit.still() ? 0 : now / 1000);
+    uncoverBars(kit.g, kit.floor);
   };
 
   kit.start = () => {

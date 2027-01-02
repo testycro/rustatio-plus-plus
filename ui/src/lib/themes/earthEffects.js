@@ -3,6 +3,7 @@
  * behind it, lit by the pointer, and each view is dug at its own depth. Clicks are earthquakes.
  * The styles are in earth.css. Loaded by themeStore only while the theme is selected.
  */
+import { groundLevel } from './crazyBars.js';
 import { glProgram, hsl, startKit } from './crazyKit.js';
 
 const DEPTH = 3.2; // Height of the ground, in screens
@@ -921,7 +922,7 @@ export function startEarthEffects(settings) {
         grow: settings.grow,
       });
       const still = k.still();
-      floor = document.querySelector('#app footer')?.getBoundingClientRect().top ?? h;
+      floor = k.floor = groundLevel() ?? h;
       if (falling || shake > 0.2) floor = Math.min(h - 28, Math.max(h - 60, floor));
       const dim = k.dialog() ? 0.25 : 1;
 
