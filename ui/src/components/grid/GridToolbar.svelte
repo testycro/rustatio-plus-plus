@@ -164,6 +164,12 @@
     selectMenuOpen = false;
   }
 
+  function handleEscape(e) {
+    if (e.key !== 'Escape') return;
+    selectMenuOpen = false;
+    overflowOpen = false;
+  }
+
   function handleOutside(e) {
     if (selectMenuOpen && selectMenuEl && !selectMenuEl.contains(e.target)) {
       selectMenuOpen = false;
@@ -224,7 +230,7 @@
     'flex w-full items-center gap-2 px-2.5 py-1 text-left text-[0.6875rem] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer disabled:pointer-events-none disabled:opacity-40';
 </script>
 
-<svelte:window onclick={handleOutside} />
+<svelte:window onclick={handleOutside} onkeydown={handleEscape} />
 
 <div class="flex min-h-9 shrink-0 items-center gap-2 border-b border-border bg-card px-2 py-1">
   <!-- Search -->

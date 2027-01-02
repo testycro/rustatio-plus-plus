@@ -13,6 +13,7 @@
   let downloadType = $state('');
   let downloadUrl = $state('');
   let showDropdown = $state(false);
+  let container = $state(null);
   let latestVersion = $state(null);
   let downloadOptions = $state([]);
 
@@ -109,6 +110,22 @@
     showDropdown = !showDropdown;
   }
 
+  $effect(() => {
+    if (!showDropdown) return;
+    const outside = event => {
+      if (!container?.contains(event.target)) showDropdown = false;
+    };
+    const escape = event => {
+      if (event.key === 'Escape') showDropdown = false;
+    };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('keydown', escape);
+    };
+  });
+
   function handleDownload() {
     window.location.href = downloadUrl;
   }
@@ -165,7 +182,7 @@
   }
 </script>
 
-<div class="relative">
+<div class="relative" bind:this={container}>
   <Button onclick={handleDownload} variant="default" size="sm">
     {#snippet children()}
       <!-- OS Icon -->
