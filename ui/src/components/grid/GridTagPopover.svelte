@@ -58,7 +58,7 @@
   }
 </script>
 
-<svelte:window onclick={handleClickOutside} />
+<svelte:window onclick={handleClickOutside} onkeydown={e => e.key === 'Escape' && (open = false)} />
 
 <div class="relative" bind:this={popoverEl}>
   <Button

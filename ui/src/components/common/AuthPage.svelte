@@ -85,6 +85,10 @@
   }
 </script>
 
+<svelte:window
+  onkeydown={event => event.key === 'Escape' && getShowThemeDropdown() && toggleThemeDropdown()}
+/>
+
 <div class="flex min-h-screen flex-col items-center justify-center bg-background p-4">
   <!-- Theme Toggle (Fixed Top-Right) -->
   <div class="fixed right-3 top-3 z-30">

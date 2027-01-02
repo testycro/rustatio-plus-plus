@@ -28,9 +28,18 @@
     onchange?.();
   }
 
+  // Only the list closes, not the dialog around it
+  function handleEscape(event) {
+    if (event.key !== 'Escape' || !isOpen) return;
+    event.preventDefault();
+    event.stopPropagation();
+    isOpen = false;
+    containerRef?.querySelector('button')?.focus();
+  }
+
   function handleKeydown(event) {
     if (event.key === 'Escape') {
-      isOpen = false;
+      handleEscape(event);
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       toggle();
@@ -38,7 +47,9 @@
   }
 
   function handleOptionKeydown(event, clientId) {
-    if (event.key === 'Enter' || event.key === ' ') {
+    if (event.key === 'Escape') {
+      handleEscape(event);
+    } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       select(clientId);
     }
@@ -53,8 +64,9 @@
 
   $effect(() => {
     if (isOpen) {
-      document.addEventListener('click', handleClickOutside);
-      return () => document.removeEventListener('click', handleClickOutside);
+      // Before the dialogs, which keep the clicks for themselves
+      document.addEventListener('pointerdown', handleClickOutside, true);
+      return () => document.removeEventListener('pointerdown', handleClickOutside, true);
     }
   });
 </script>

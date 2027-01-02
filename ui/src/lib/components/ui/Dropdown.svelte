@@ -229,6 +229,8 @@
   {@render children?.()}
 </select>
 {#if open}
+  <!-- Inside a <label>, a click in the list would also click the button, and open it again -->
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
   <div
     bind:this={list}
     id="{uid}-list"
@@ -236,6 +238,7 @@
     aria-label={ariaLabel}
     aria-labelledby={ariaLabel ? undefined : ariaLabelledby || id}
     popover={hasPopover ? 'manual' : undefined}
+    onclick={event => event.preventDefault()}
     class="fixed inset-auto z-[200] m-0 max-h-64 overflow-y-auto border border-border bg-popover py-1 text-xs text-popover-foreground shadow-lg"
   >
     {#each options as option, index (index)}

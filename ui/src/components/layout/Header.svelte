@@ -29,6 +29,10 @@
   const remote = getRemoteServer();
 </script>
 
+<svelte:window
+  onkeydown={event => event.key === 'Escape' && getShowThemeDropdown() && toggleThemeDropdown()}
+/>
+
 <header class="flex h-9 shrink-0 items-center gap-2 border-b border-border bg-card px-2">
   <!-- Mobile menu -->
   <button
