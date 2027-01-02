@@ -29,11 +29,12 @@ export default {
       [
         ['breeze', t('Strength of the breeze'), 1, 0, 4, 0.1, '×'],
         ['season', t('Season, from summer to autumn'), 0, 0, 1, 0.01, 'ratio'],
+        ['seasonSpeed', t('Speed of the season change'), 1, 0.1, 10, 0.1, '×'],
         ['night', t('Nightfall'), 0, 0, 1, 0.01, 'ratio'],
         ['falls', t('Waterfalls'), 1, 0, 2, 0.1, '×'],
         ['moon', t('Size of the moon'), 1, 0, 2.5, 0.1, '×'],
         ['rays', t('Rays of light'), 0.6, 0, 1, 0.05, 'ratio'],
-        ['mist', t('Mist'), 0.55, 0, 1, 0.05, 'ratio'],
+        ['mist', t('Mist'), 0.555, 0, 1.5, 0.015, 'share'],
         ['fireflies', t('Fireflies'), 26, 0, 120, 2, ''],
         ['petals', t('Falling leaves'), 14, 0, 80, 1, ''],
       ],

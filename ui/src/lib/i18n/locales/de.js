@@ -1572,6 +1572,7 @@ export default {
   'Wake the hedgehog': 'Den Igel wecken',
   'Let the forest grow': 'Den Wald wachsen lassen',
   'Season, from summer to autumn': 'Jahreszeit, vom Sommer zum Herbst',
+  'Speed of the season change': 'Geschwindigkeit des Jahreszeitenwechsels',
   Nightfall: 'Einbruch der Nacht',
   Waterfalls: 'Wasserfälle',
   'Rays of light': 'Lichtstrahlen',

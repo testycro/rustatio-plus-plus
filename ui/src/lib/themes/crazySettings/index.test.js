@@ -58,6 +58,7 @@ test('stored settings are cleaned, and only the changes are stored', () => {
 
 test('settings are shown with their unit', () => {
   assert.equal(formatSetting(0.555, 'ratio'), '56 %');
+  assert.equal(formatSetting(0.75, 'share', 1.5), '50 %');
   assert.equal(formatSetting(2.4000001, ' s'), '2.4 s');
   assert.equal(formatSetting(3, ''), '3');
 });

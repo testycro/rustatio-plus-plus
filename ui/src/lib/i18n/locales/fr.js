@@ -1573,6 +1573,7 @@ export default {
   'Wake the hedgehog': 'Réveiller le hérisson',
   'Let the forest grow': 'Laisser pousser la forêt',
   'Season, from summer to autumn': 'Saison, de l’été à l’automne',
+  'Speed of the season change': 'Vitesse du changement de saison',
   Nightfall: 'Tombée de la nuit',
   Waterfalls: 'Cascades',
   'Rays of light': 'Rayons de lumière',

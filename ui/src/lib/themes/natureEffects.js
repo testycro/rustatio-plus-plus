@@ -6,7 +6,9 @@
  */
 import { between, clamp, startElement } from './crazyElement.js';
 import { maple } from './crazyPlants.js';
+import { placeRow } from './crazyRows.js';
 import { CLEARING, clearing, crowns } from './natureScene.js';
+import { drawFlower, drawLeaf, drawVine, spring } from './natureVines.js';
 
 const TAU = Math.PI * 2;
 /** Slows down towards the end. */
@@ -546,67 +548,56 @@ export function startNatureEffects(settings) {
       g.restore();
     };
 
-    // ----- Ivy: along the hovered row, or around the whole interface -----
-    /**
-     * @param {(d: number) => number[]} place point at a distance along the stem, then its normal
-     * @param {number} long distance reached by the ivy
-     */
-    const ivy = (g, place, long, size, t, gap = 24) => {
-      const wave = d => Math.sin(d * 0.045) * 2.2 * size;
-      g.strokeStyle = `hsl(${forestHue() - 20} 42% 38%)`;
-      g.lineWidth = 1.5 * size;
-      g.beginPath();
-      for (let d = 0; d <= long; d += 9) {
-        const [x, y, nx, ny] = place(d);
-        g.lineTo(x + nx * wave(d), y + ny * wave(d));
-      }
-      g.stroke();
-      for (let i = 1; i * gap < long; i++) {
-        const d = i * gap,
-          k = ease((long - d) / 90),
-          [x, y, nx, ny] = place(d),
-          px = x + nx * wave(d),
-          py = y + ny * wave(d);
-        if (i % 5 === 3) {
-          flower(g, px, py, 5.6 * size * k, settings.hue2 + TINTS[(i * 7) % 4], k, i, 5);
+    // ----- Vines: along the hovered row, or around the whole interface -----
+    const vine = (g, place, size, t, more) =>
+      drawVine(
+        g,
+        place,
+        {
+          size,
+          hue: forestHue() - 24,
+          heart: settings.hue2,
+          petals: i => settings.hue2 + TINTS[i % 4],
+          ...more,
+        },
+        t
+      );
+    /** They start under the pointer, run to both ends, and fade when it leaves the row. */
+    const climbers = [];
+    const drawRows = (g, dt, t) => {
+      const row = settings.row && !kit.dialog() ? kit.row : null;
+      if (row && !climbers.some(c => c.row === row && !c.left))
+        climbers.push({ row, from: null, age: 0, left: 0, seed: Math.random() * 3 });
+      for (let i = climbers.length - 1; i >= 0; i--) {
+        const c = climbers[i];
+        if (c.row !== row) c.left += dt;
+        const box = c.left < 0.22 && c.row.isConnected && placeRow(c.row, 'crazy-lean');
+        if (!box || kit.dialog()) {
+          if (c.row !== row || kit.dialog()) climbers.splice(i, 1);
           continue;
         }
-        const side = i % 2 ? 1 : -1;
-        const a = Math.atan2(ny * side, nx * side) + 0.5 * side + Math.sin(t * 1.1 + i) * 0.12;
-        leaf(
-          g,
-          px,
-          py,
-          a,
-          9.5 * size * k,
-          `hsl(${forestHue() - 24 + (i % 3) * 9} 48% ${34 + (i % 4) * 5}%)`
-        );
+        c.age += dt;
+        c.from ??= clamp(((kit.pointer?.x ?? box.x) - box.x) / box.w);
+        const size = 0.8 * Math.min(1.7, settings.row ** 0.5),
+          start = box.x + c.from * box.w,
+          y = box.y + box.h - 2,
+          // The whole row in a third of a second, whatever its width
+          speed = (Math.max(c.from, 1 - c.from) * box.w) / 0.34;
+        g.save();
+        g.transform(...box.matrix);
+        g.globalAlpha = 0.95 * (1 - clamp(c.left / 0.22));
+        for (const side of [-1, 1])
+          vine(g, d => [start + side * d, y, 0, -1], size, t, {
+            long: side < 0 ? start - box.x : box.x + box.w - start,
+            reach: c.age * speed,
+            pace: speed * 0.3,
+            gap: 15 / Math.max(0.5, settings.row ** 0.5),
+            seed: c.seed + side,
+          });
+        g.restore();
       }
     };
-    let climbed = null,
-      climb = 0;
-    const drawRow = (g, dt, t) => {
-      const row = kit.rowBox();
-      if (kit.row !== climbed) {
-        climbed = kit.row;
-        climb = 0;
-      }
-      if (!row || !settings.row) return;
-      climb = Math.min(row.w, climb + dt * Math.max(500, row.w * 0.9));
-      g.save();
-      g.transform(...row.matrix);
-      g.globalAlpha = 0.85;
-      const y = row.y + row.h - 2;
-      ivy(
-        g,
-        d => [row.x + d, y, 0, -1],
-        climb,
-        0.75 * Math.min(1.7, settings.row ** 0.5),
-        t,
-        24 / Math.max(0.5, settings.row ** 0.5)
-      );
-      g.restore();
-    };
+    const sprout = { g: null, x: 0 };
     let growing = false;
     const LASTS = 9;
     const bloom = () => {
@@ -626,7 +617,7 @@ export function startNatureEffects(settings) {
           y = Math.max(4, b.top),
           w = Math.min(kit.w - 4, b.right) - x,
           h = Math.min(kit.floor, b.bottom) - y;
-        wreaths.push({ x, y, w, h, age: -Math.random() * 0.8 });
+        wreaths.push({ x, y, w, h, age: -Math.random() * 0.8, seed: Math.random() * 3 });
       }
       for (let i = 0; i < 24; i++)
         open(
@@ -670,7 +661,13 @@ export function startNatureEffects(settings) {
           if (d < v.h) return [v.x + v.w, v.y + d, -1, 0];
           return [v.x + v.w - (d - v.h), v.y + v.h, 0, -1];
         };
-        ivy(g, place, around * (1 - (1 - clamp(v.age / 5)) ** 2), 1.15, t, 27);
+        vine(g, place, 1.1, t, {
+          long: around,
+          reach: (around + 120) * (1 - (1 - clamp(v.age / 5)) ** 2),
+          pace: 90,
+          gap: 22,
+          seed: v.seed,
+        });
       }
       g.globalAlpha = kit.dim;
     };
@@ -738,57 +735,102 @@ export function startNatureEffects(settings) {
       onLogo: bloom,
       button(g, w, h, t, age) {
         const fill = g.createLinearGradient(0, 0, 0, h);
-        fill.addColorStop(0, `hsl(${forestHue()} 45% 24%)`);
-        fill.addColorStop(1, `hsl(${forestHue() - 24} 52% 34%)`);
+        fill.addColorStop(0, `hsl(${forestHue()} 48% 17%)`);
+        fill.addColorStop(0.6, `hsl(${forestHue() - 14} 50% 26%)`);
+        fill.addColorStop(1, `hsl(${forestHue() - 30} 56% 38%)`);
         g.fillStyle = fill;
         g.fillRect(0, 0, w, h);
-        // Flowers come up one after the other
-        const count = Math.max(2, Math.round((w / 20) * Math.min(1.6, settings.fill ** 0.5)));
-        for (let i = 0; settings.fill && i < count; i++) {
-          const k = ease(age * settings.fill * 0.9 - ((i * 0.618) % 1) * 0.7),
-            x = ((i + 0.5) / count) * w,
-            tall = h * (0.3 + ((i * 0.37) % 0.42)) * k,
-            sway = Math.sin(t * 1.3 + i * 1.7) * 2.4;
-          if (k <= 0) continue;
-          g.strokeStyle = `hsl(${forestHue() - 26} 50% 52%)`;
-          g.lineWidth = 1.2;
+        // Everything comes up from where the pointer entered
+        const box = kit.lit.getBoundingClientRect(),
+          at = kit.pointer ? ((kit.pointer.x - box.left) / box.width) * w : w / 2;
+        if (sprout.g !== g) Object.assign(sprout, { g, x: at });
+        const lit = g.createRadialGradient(at, h, 0, at, h, Math.max(40, h * 1.6));
+        lit.addColorStop(0, `hsl(${settings.hue2} 95% 72% / 0.4)`);
+        lit.addColorStop(1, `hsl(${settings.hue2} 95% 72% / 0)`);
+        g.fillStyle = lit;
+        g.fillRect(0, 0, w, h);
+        if (!settings.fill) return;
+
+        g.lineCap = 'round';
+        const rise = (x, late, long) => spring(age - (Math.abs(x - sprout.x) / 900 + late), long),
+          bend = (x, i) => Math.sin(t * 1.6 + i * 1.7) * 1.6 + clamp((x - at) / 26, -1, 1) * 2.5;
+        for (const tone of [0, 1]) {
+          g.fillStyle = `hsl(${forestHue() - 26 - tone * 10} 50% ${27 + tone * 12}%)`;
           g.beginPath();
-          g.moveTo(x, h);
-          g.quadraticCurveTo(x, h - tall * 0.6, x + sway, h - tall);
-          g.stroke();
-          g.globalAlpha = 0.85;
-          flower(
-            g,
-            x + sway,
-            h - tall,
-            clamp(h * 0.17, 3, 7) * k,
-            settings.hue2 + TINTS[i % 4],
-            k,
-            i + t * 0.15,
-            5
-          );
-          g.globalAlpha = 1;
-        }
-        g.fillStyle = `hsl(${settings.hue2} 100% 85%)`;
-        for (let i = 0; i < 6; i++) {
-          const k = (t * 0.22 + i * 0.29) % 1;
-          g.globalAlpha = Math.sin(k * Math.PI) * 0.8;
-          g.beginPath();
-          g.arc(((i * 0.618 + 0.2) % 1) * w + Math.sin(t + i) * 4, h * (1 - k), 0.9, 0, TAU);
+          for (let x = tone * 2, i = tone * 40; x < w + 3; x += 4.5, i++) {
+            const k = rise(x, 0, 0.22),
+              tall = h * (0.16 + 0.24 * ((i * 0.618) % 1)) * k,
+              tip = x + bend(x, i) * 0.8 + ((i * 0.37) % 1) * 4 - 2;
+            g.moveTo(x - 1.3, h + 1);
+            g.quadraticCurveTo(x - 0.6, h - tall * 0.6, tip, h - tall);
+            g.quadraticCurveTo(x + 0.9, h - tall * 0.5, x + 1.3, h + 1);
+          }
           g.fill();
         }
-        g.globalAlpha = 1;
+        const count = Math.max(2, Math.round((w / 17) * Math.min(1.8, settings.fill ** 0.5)));
+        for (let i = 0; i < count; i++) {
+          const x = ((i + 0.3 + ((i * 0.618) % 0.4)) / count) * w,
+            late = ((i * 0.618) % 1) * 0.07,
+            k = rise(x, late, 0.28);
+          if (k <= 0.02) continue;
+          const tall = h * (0.3 + ((i * 0.37) % 0.44)) * k,
+            top = x + bend(x, i) + ((i * 0.77) % 1) * 6 - 3,
+            green = forestHue() - 30;
+          g.strokeStyle = `hsl(${green} 46% 44%)`;
+          g.lineWidth = 1.3;
+          g.beginPath();
+          g.moveTo(x, h + 1);
+          g.quadraticCurveTo(x, h - tall * 0.6, top, h - tall);
+          g.stroke();
+          for (const side of [-1, 1])
+            drawLeaf(
+              g,
+              x + (top - x) * 0.16,
+              h - tall * (0.36 + side * 0.09),
+              side < 0 ? -2.5 : -0.64,
+              clamp(h * 0.24, 4, 9) * k,
+              green,
+              34
+            );
+          // The flower opens once its stem is up
+          const open = rise(x, late + 0.1, 0.3);
+          drawFlower(g, top, h - tall, clamp(h * (0.17 + ((i * 0.29) % 0.08)), 4, 9), {
+            hue: settings.hue2 + TINTS[i % 4],
+            heart: settings.hue2,
+            kind: i % 3,
+            turn: i + Math.sin(t * 1.1 + i) * 0.16,
+            open,
+          });
+        }
+        // Pollen set free by the movement
+        for (let i = 0; i < 8; i++) {
+          const k = (t * 0.45 + i * 0.29) % 1,
+            x = ((i * 0.618 + 0.2) % 1) * w + Math.sin(t * 1.7 + i * 2) * 5,
+            r = 2.6 + (i % 3);
+          kit.glow(
+            g,
+            x,
+            h * (1 - k * 1.05),
+            r,
+            settings.hue2,
+            Math.sin(k * Math.PI) * clamp(age * 4)
+          );
+        }
       },
       paint(g, dt, t) {
         rested += dt;
-        season += clamp(seasonOf() - season, -dt * 0.22, dt * 0.22);
+        season += clamp(
+          seasonOf() - season,
+          -dt * 0.22 * settings.seasonSpeed,
+          dt * 0.22 * settings.seasonSpeed
+        );
         gustAt += dt * 620;
         if (gustAt > kit.w + 700) gust = 0;
         const goal = kit.pointer ? kit.pointer.x / kit.w - 0.5 : 0;
         drift += (goal - drift) * Math.min(1, dt * 1.1);
         g.globalAlpha = kit.dim;
 
-        drawRow(g, dt, t);
+        drawRows(g, dt, t);
         drawWreaths(g, dt, t);
         g.globalAlpha = kit.dim;
 

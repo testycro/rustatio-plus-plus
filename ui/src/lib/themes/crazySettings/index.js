@@ -2,7 +2,7 @@
  * The settings of the Crazy themes: pure data, shown by CrazySettings.svelte and read live by the
  * effects. Each theme has its own file, with:
  * - groups: [title, rows], a row being [key, label, default, min, max, step, unit].
- *   The unit 'ratio' shows a number as a percentage of 1.
+ *   The unit 'ratio' shows a number as a percentage of 1, and 'share' as a percentage of the max.
  * - presets: [name, values that differ from the defaults]
  * - actions: [method of the running effects, label]
  */
@@ -70,7 +70,8 @@ export function randomSettings(schema, random = Math.random) {
   return completeSettings(schema, { ...values, panel: defaultsOf(schema).panel });
 }
 
-export function formatSetting(value, unit) {
+export function formatSetting(value, unit, max = 1) {
+  if (unit === 'share') return `${Math.round((value / max) * 100)} %`;
   if (unit === 'ratio') return `${Math.round(value * 100)} %`;
   return `${+value.toFixed(2)}${unit}`;
 }

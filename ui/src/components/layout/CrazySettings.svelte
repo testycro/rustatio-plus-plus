@@ -112,7 +112,7 @@
                     <span class="flex justify-between gap-2">
                       {label}
                       <span class="whitespace-nowrap tabular-nums text-muted-foreground">
-                        {formatSetting(values[key], unit)}
+                        {formatSetting(values[key], unit, max)}
                       </span>
                     </span>
                     <input

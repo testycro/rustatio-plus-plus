@@ -1547,6 +1547,7 @@ export default {
   'Wake the hedgehog': 'Разбудить ёжика',
   'Let the forest grow': 'Дать лесу вырасти',
   'Season, from summer to autumn': 'Время года, от лета к осени',
+  'Speed of the season change': 'Скорость смены времени года',
   Nightfall: 'Наступление ночи',
   Waterfalls: 'Водопады',
   'Rays of light': 'Лучи света',
