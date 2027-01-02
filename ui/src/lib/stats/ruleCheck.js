@@ -4,6 +4,24 @@ import { t } from '../i18n/index.js';
 
 const numbers = rules => rules.join(', ');
 
+// The settings of the "Stop conditions" panel that a rule can change
+const STOP_SETTINGS = {
+  stop_at_ratio: t('Target ratio'),
+  stop_at_uploaded: t('Max Upload'),
+  stop_at_downloaded: t('Max Download'),
+  stop_at_seed_time: t('Seed Time'),
+  randomize_ratio: t('Randomize the ratio'),
+  random_ratio_range_percent: t('Ratio range'),
+  idle_when_no_leechers: t('Idle when no leechers'),
+  idle_when_no_seeders: t('Idle when no seeders'),
+  post_stop_action: t('When conditions are met'),
+  archive_on_delete: t('Also archive the torrent file (if it exists)'),
+  delete_torrent_file: t('Also delete the .torrent file from the watch folder'),
+  tracker_error_action: t('On tracker error'),
+};
+
+const stopSetting = ({ setting }) => STOP_SETTINGS[setting] ?? setting;
+
 const TEXTS = {
   conflict: ({ rules, values }) => [
     t('Rules {rules} contradict each other on {targets}.', {
@@ -163,6 +181,57 @@ const TEXTS = {
     }),
     t(
       'On a running torrent, the tracker sees the old client stop, then the new one start. Make sure no other rule changes it back.'
+    ),
+  ],
+  // Found on the torrents (crates/rustatio-daemon/src/stop_check.rs)
+  stop_setting: ({ rules, values }) => [
+    values.count > 0
+      ? t('Rule {rules} replaces the setting "{setting}": {count} torrent(s) have another value.', {
+          rules: numbers(rules),
+          setting: stopSetting(values),
+          count: values.count,
+        })
+      : t('Rule {rules} replaces the setting "{setting}".', {
+          rules: numbers(rules),
+          setting: stopSetting(values),
+        }),
+    t('The value chosen in the torrent is lost as soon as the condition of the rule is true.'),
+  ],
+  stop_early: ({ rules, values }) => [
+    t(
+      'Rule {rules} can apply "{action}" to {count} torrent(s) before their limit "{setting}" is reached.',
+      {
+        rules: numbers(rules),
+        action: values.action,
+        count: values.count,
+        setting: stopSetting(values),
+      }
+    ),
+    t(
+      'The limit of the torrent is then useless. Raise the threshold of the rule, or lower the limit of the torrents.'
+    ),
+  ],
+  stop_replaced: ({ rules, values }) => [
+    values.setting === 'stop_seeding'
+      ? t(
+          'Once their limit is reached, {count} torrent(s) should stay stopped, but rule {rules} can apply "{action}" to them.',
+          { rules: numbers(rules), action: values.action, count: values.count }
+        )
+      : t(
+          'Once their limit is reached, {count} torrent(s) should stay idle, but rule {rules} can apply "{action}" to them.',
+          { rules: numbers(rules), action: values.action, count: values.count }
+        ),
+    t(
+      'The rules replace the action chosen in "When conditions are met". Check that this is what you want.'
+    ),
+  ],
+  stop_restarted: ({ rules, values }) => [
+    t('Rule {rules} can start {count} torrent(s) again although their limit is reached.', {
+      rules: numbers(rules),
+      count: values.count,
+    }),
+    t(
+      'The app stops them again at once, and so on at every cycle. Add to its condition: AND stats.stop_condition_met = false.'
     ),
   ],
 };

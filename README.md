@@ -460,6 +460,8 @@ The **Statistics** entry of the left menu gives a global view of all your torren
 
 **Daemon rules (prototype).** The page also checks the rules of the admin daemon, without running them: rules that contradict each other or repeat themselves at every cycle, rules that can never apply, unknown fields and settings, rules that undo the log watcher. Tags added or removed by hand are taken into account. It shows how a torrent gets into each conflict and which change of a rule solves it (each one is checked), how a torrent ends up deleted, and what the rules would do to your torrents at the next cycle. Nothing is changed.
 
+It also tries the rules on your torrents with their own **stop conditions**: rules that change one of these settings, that stop, pause or delete a torrent before its limit, that do something else than the action chosen for when the limit is reached, or that start it again afterwards. While the daemon runs, a notice above the stop conditions (import, edit, presets, torrent details) recalls that its rules can replace them.
+
 **Undo.** Every fix can be undone for 24 hours from *Recent fixes* (kept in the browser that applied it). Settings changed again since the fix keep their newer value, and a deleted torrent cannot be brought back.
 
 **Fix all** applies every fix in one pass, each one on top of the previous ones (so the rates are reduced last, once they are progressive and non-round). Torrents with a problem are also marked in the *Top uploaded torrents* table. The consistency check and the bandwidth table below keep their detailed view, with the same level badge.

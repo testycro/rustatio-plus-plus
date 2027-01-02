@@ -5,6 +5,7 @@
   import { X } from '@lucide/svelte';
   import ArchiveFields from '../common/ArchiveFields.svelte';
   import BaseModal from '../common/BaseModal.svelte';
+  import DaemonStopNotice from '../common/DaemonStopNotice.svelte';
   import { latestVersion } from '$lib/clients/clientCatalog.js';
   import {
     PORT_FIELD,
@@ -233,6 +234,9 @@
         <h4 class="text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
           {group.title}
         </h4>
+        {#if group.id === 'stop'}
+          <DaemonStopNotice />
+        {/if}
         <div class="grid grid-cols-2 gap-x-3 gap-y-2">
           {#each group.fields as field (field.key)}
             {#if isFieldVisible(field, draft.settings)}

@@ -25,6 +25,26 @@ test('every problem the daemon can report has a text', () => {
   assert.equal(describeFinding({ code: 'newer', rules: [], values: {} }).title, 'newer');
 });
 
+test('every conflict with the stop conditions has a text', () => {
+  const file = new URL('../../../../crates/rustatio-daemon/src/stop_check.rs', import.meta.url);
+  const source = fs.readFileSync(file, 'utf8');
+  const codes = new Set(
+    [...source.matchAll(/"(stop_(?:setting|early|replaced|restarted))"/g)].map(m => m[1])
+  );
+  assert.equal(codes.size, 4);
+  for (const code of codes) {
+    const values = { setting: 'stop_at_ratio', action: 'delete', count: 2 };
+    const { title, help } = describeFinding({ code, rules: [3], values });
+    assert.ok(title.includes('3') && title.includes('2') && help, code);
+  }
+  const { title } = describeFinding({
+    code: 'stop_setting',
+    rules: [3],
+    values: { setting: 'stop_at_ratio', count: 0 },
+  });
+  assert.equal(title, 'Rule 3 replaces the setting "Target ratio".');
+});
+
 test('the example is written like the rules', () => {
   assert.deepEqual(
     describeExample([

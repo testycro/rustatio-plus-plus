@@ -55,6 +55,26 @@ export async function daemonJson(path, options) {
   return data;
 }
 
+const isLocalDesktop = () =>
+  !getRemoteServer() && typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+/** Does a real daemon act on the torrents now? `false` without one, or when it does not answer. */
+export async function isDaemonRunning() {
+  // The daemon of the browser build is a demo: it changes no torrent
+  if (getRunMode() === 'wasm') return false;
+  try {
+    if (isLocalDesktop()) {
+      // A request would create the files and the bridge of a daemon that may never be used
+      const { invoke } = await import('@tauri-apps/api/core');
+      return (await invoke('daemon_status')).ready === true;
+    }
+    const { ok, data } = await daemonRequest('/status');
+    return ok && data?.running === true;
+  } catch {
+    return false;
+  }
+}
+
 // Desktop app: there is no HTTP server, the app forwards the request to the embedded daemon
 // (Tauri command daemon_request). Anywhere else: the server's authenticated proxy, also the one
 // of the remote server the desktop app controls.
@@ -63,7 +83,7 @@ async function daemonFetch(path, init) {
   if (remote) {
     return request(`${remote.url}${BASE.slice(1)}${path}`, init);
   }
-  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) {
+  if (!isLocalDesktop()) {
     return fetch(`${BASE}${path}`, init);
   }
 

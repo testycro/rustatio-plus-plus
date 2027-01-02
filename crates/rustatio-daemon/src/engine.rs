@@ -95,11 +95,11 @@ fn same_file(folder: &Path, file: &OsStr, source: &Path) -> Option<PathBuf> {
     copies.find(|path| std::fs::read(path).is_ok_and(|copy| copy == content))
 }
 
-fn state_of(instance: &Value) -> String {
+pub(crate) fn state_of(instance: &Value) -> String {
     get_path(instance, "stats.state").and_then(Value::as_str).unwrap_or_default().to_string()
 }
 
-fn name_of(instance: &Value) -> String {
+pub(crate) fn name_of(instance: &Value) -> String {
     name_str(instance).to_string()
 }
 
@@ -112,7 +112,7 @@ fn id_of(instance: &Value) -> Value {
     instance.get("id").cloned().unwrap_or(Value::Null)
 }
 
-fn announce_of(instance: &Value) -> String {
+pub(crate) fn announce_of(instance: &Value) -> String {
     get_path(instance, "torrent.announce")
         .and_then(Value::as_str)
         .unwrap_or_default()
@@ -120,7 +120,7 @@ fn announce_of(instance: &Value) -> String {
 }
 
 /// Tags of an instance (a list, or a `a, b` string).
-fn tags_of(instance: &Value) -> Vec<String> {
+pub(crate) fn tags_of(instance: &Value) -> Vec<String> {
     match instance.get("tags") {
         Some(Value::Array(items)) => {
             items.iter().filter_map(Value::as_str).map(str::to_string).collect()
@@ -176,7 +176,7 @@ async fn app_defaults(backend: &dyn Backend) -> Option<Value> {
 }
 
 /// The default setting an `update` rule copies (`config.KEY = default_config.<key>`).
-fn assigned_default(rule: &Rule) -> Option<&str> {
+pub(crate) fn assigned_default(rule: &Rule) -> Option<&str> {
     if rule.action != "update" {
         return None;
     }

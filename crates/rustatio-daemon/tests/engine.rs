@@ -389,8 +389,9 @@ async fn the_rules_are_checked_without_touching_the_torrents() {
     let config = Arc::new(ConfigManager::new(&paths, &overrides));
     let mut torrent = instance("a", "A", "Running", "http://x/1", 3.0);
     torrent["config"]["upload_rate"] = json!(1.0);
-    let instances = json!([torrent, instance("b", "B", "Running", "http://x/1", 1.0)]);
-    let fake = Fake::new(instances);
+    let mut other = instance("b", "B", "Running", "http://x/1", 1.0);
+    other["config"]["stop_at_ratio"] = json!(5.0);
+    let fake = Fake::new(json!([torrent, other]));
     let backend: Arc<dyn Backend> = Arc::<Fake>::clone(&fake);
     let service = DaemonService::new(backend, config, Arc::new(DaemonLog::new(Level::Error)));
 
@@ -399,6 +400,8 @@ async fn the_rules_are_checked_without_touching_the_torrents() {
     assert_eq!((&body["running"], &body["dry_run"]), (&json!(false), &json!(true)));
     assert_eq!(body["report"]["rules"].as_array().unwrap().len(), 2);
     assert_eq!(body["report"]["findings"][0]["code"], "deletion");
+    assert_eq!(body["stop_conflicts"][0]["code"], "stop_early");
+    assert_eq!(body["stop_conflicts"][0]["values"]["names"], json!(["B"]));
     // Even in dry run, the preview tells what the rules would do
     assert_eq!(body["preview"]["sure"]["delete"], json!({ "count": 1, "names": ["A"] }));
     assert_eq!(body["preview"]["sure"]["update"]["count"], json!(1));

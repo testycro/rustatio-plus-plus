@@ -1711,4 +1711,37 @@ export default {
   'Warning: {message}': 'Предупреждение: {message}',
   'Close instance {name}': 'Закрыть экземпляр {name}',
   'Force delete instance {name}': 'Принудительно удалить экземпляр {name}',
+  'The daemon is running: its rules can replace some or all of these stop conditions. Watch out for conflicts.':
+    'Daemon работает: его правила могут заменить часть или все эти условия остановки. Следите за конфликтами.',
+  'Check the conflicts in Statistics': 'Проверить конфликты в статистике',
+  'The Statistics page lists the conflicts with your torrents.':
+    'На странице статистики перечислены конфликты с вашими torrent.',
+  'Rule {rules} replaces the setting "{setting}": {count} torrent(s) have another value.':
+    'Правило {rules} заменяет настройку «{setting}»: другое значение у {count} torrent.',
+  'Rule {rules} replaces the setting "{setting}".':
+    'Правило {rules} заменяет настройку «{setting}».',
+  'The value chosen in the torrent is lost as soon as the condition of the rule is true.':
+    'Значение, выбранное в torrent, теряется, как только условие правила выполнено.',
+  'Rule {rules} can apply "{action}" to {count} torrent(s) before their limit "{setting}" is reached.':
+    'Правило {rules} может применить «{action}» к {count} torrent до достижения их лимита «{setting}».',
+  'The limit of the torrent is then useless. Raise the threshold of the rule, or lower the limit of the torrents.':
+    'Тогда лимит torrent бесполезен. Повысьте порог правила или понизьте лимит torrent.',
+  'Once their limit is reached, {count} torrent(s) should stay stopped, but rule {rules} can apply "{action}" to them.':
+    'После достижения лимита {count} torrent должны оставаться остановленными, но правило {rules} может применить к ним «{action}».',
+  'Once their limit is reached, {count} torrent(s) should stay idle, but rule {rules} can apply "{action}" to them.':
+    'После достижения лимита {count} torrent должны оставаться в простое, но правило {rules} может применить к ним «{action}».',
+  'The rules replace the action chosen in "When conditions are met". Check that this is what you want.':
+    'Правила заменяют действие, выбранное в «При выполнении условий». Убедитесь, что это то, что нужно.',
+  'Rule {rules} can start {count} torrent(s) again although their limit is reached.':
+    'Правило {rules} может снова запустить {count} torrent, хотя их лимит достигнут.',
+  'The app stops them again at once, and so on at every cycle. Add to its condition: AND stats.stop_condition_met = false.':
+    'Приложение сразу снова их останавливает, и так в каждом цикле. Добавьте к условию: AND stats.stop_condition_met = false.',
+  'Torrents concerned:': 'Затронутые torrent:',
+  'Daemon rules and stop conditions': 'Правила daemon и условия остановки',
+  'No rule replaces the stop conditions of your torrents.':
+    'Ни одно правило не заменяет условия остановки ваших torrent.',
+  'The rules can replace the stop conditions of your torrents in {count} way(s).':
+    'Найдено случаев, когда правила могут заменить условия остановки ваших torrent: {count}.',
+  'The rules were tried on each torrent just before its limits, then once they are reached, with random thresholds at their lowest. Nothing is changed.':
+    'Правила проверены на каждом torrent прямо перед его лимитами и после их достижения, со случайными порогами на минимуме. Ничего не изменено.',
 };

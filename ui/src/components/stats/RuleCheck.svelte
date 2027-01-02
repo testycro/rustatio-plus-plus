@@ -43,6 +43,7 @@
 
   let ruleText = $derived(new Map(result?.report.rules.map(rule => [rule.number, rule.text])));
   let findings = $derived(result?.report.findings ?? []);
+  let stopConflicts = $derived(result?.stop_conflicts ?? []);
   let problems = $derived(findings.filter(({ severity }) => severity !== 'info').length);
   let preview = $derived(describePreview(result?.preview?.sure));
   let possible = $derived(describePreview(result?.preview?.possible));
@@ -68,6 +69,103 @@
       {item.text}{index < list.length - 1 ? ',' : '.'}
     </span>
   {/each}
+{/snippet}
+
+{#snippet details(finding)}
+  {@const text = describeFinding(finding)}
+  {@const path = describePath(finding)}
+  <details class="group px-3 py-2 text-xs">
+    <summary class="flex cursor-pointer list-none items-start gap-2">
+      <ChevronRight
+        size={12}
+        class="mt-0.5 flex-shrink-0 text-muted-foreground transition-transform group-open:rotate-90"
+      />
+      {#if finding.severity === 'info'}
+        <Info size={14} class="flex-shrink-0 text-muted-foreground" />
+      {:else}
+        <TriangleAlert size={14} class={cn('flex-shrink-0', tone[finding.severity])} />
+      {/if}
+      <span class="flex-1 text-foreground">{text.title}</span>
+      <span class={cn('whitespace-nowrap', tone[finding.severity])}>
+        {label[finding.severity]}
+      </span>
+    </summary>
+    <div class="mt-1.5 space-y-1.5 pl-5">
+      <p class="text-muted-foreground">{text.help}</p>
+      <ul class="space-y-0.5 overflow-x-auto rounded-md bg-muted/40 px-2 py-1.5 font-mono">
+        {#each linesOf(finding) as number (number)}
+          <li class="whitespace-nowrap">
+            <span class="text-muted-foreground">{number}.</span>
+            {ruleText.get(number)}
+          </li>
+        {/each}
+        {#if finding.values.line}
+          <li class="whitespace-nowrap">{finding.values.line}</li>
+        {/if}
+      </ul>
+      {#if path.length > 0}
+        <div>
+          <p class="text-muted-foreground">
+            {t('How it happens, starting from a torrent without any tag:')}
+          </p>
+          <ol class="ml-4 list-decimal space-y-0.5">
+            {#each path as moment, step (step)}
+              <li>
+                {#each moment.seen as part (part)}
+                  <code class="mr-1 inline-block rounded-sm bg-muted/40 px-1">{part}</code>
+                {/each}
+                {t('→ rules {rules} act, tags: {tags}', {
+                  rules: moment.rules,
+                  tags: moment.tags,
+                })}
+              </li>
+            {/each}
+          </ol>
+        </div>
+      {/if}
+      {#if finding.values.names?.length > 0}
+        <p>
+          <span class="text-muted-foreground">{t('Torrents concerned:')}</span>
+          {finding.values.names.join(', ')}{finding.values.count > finding.values.names.length
+            ? '…'
+            : ''}
+        </p>
+      {/if}
+      {#if finding.example.length > 0}
+        <p>
+          <span class="text-muted-foreground">{t('Example of torrent:')}</span>
+          {#each describeExample(finding.example) as part (part)}
+            <code class="mr-1 inline-block rounded-sm bg-muted/40 px-1">{part}</code>
+          {/each}
+        </p>
+      {/if}
+      {#if finding.steps.length > 1}
+        <p>
+          <span class="text-muted-foreground">{t('Rules applied, in order:')}</span>
+          {finding.steps.join(' → ')}
+        </p>
+      {/if}
+      {#if finding.fixes?.length > 0}
+        <div>
+          <p class="text-muted-foreground">
+            {t('To solve it, choose which rule gives way (each change was checked):')}
+          </p>
+          <ul class="space-y-1">
+            {#each finding.fixes as fix (fix.rule)}
+              <li>
+                {t('Rule {rule} gives way. Replace it with:', { rule: fix.rule })}
+                <code
+                  class="mt-0.5 block overflow-x-auto whitespace-nowrap rounded-md bg-muted/40 px-2 py-1 select-all"
+                >
+                  {fix.text}
+                </code>
+              </li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
+    </div>
+  </details>
 {/snippet}
 
 {#if !absent && (result || error)}
@@ -171,94 +269,42 @@
 
       <div class="divide-y divide-border">
         {#each findings as finding, index (index)}
-          {@const text = describeFinding(finding)}
-          {@const path = describePath(finding)}
-          <details class="group px-3 py-2 text-xs">
-            <summary class="flex cursor-pointer list-none items-start gap-2">
-              <ChevronRight
-                size={12}
-                class="mt-0.5 flex-shrink-0 text-muted-foreground transition-transform group-open:rotate-90"
-              />
-              {#if finding.severity === 'info'}
-                <Info size={14} class="flex-shrink-0 text-muted-foreground" />
-              {:else}
-                <TriangleAlert size={14} class={cn('flex-shrink-0', tone[finding.severity])} />
-              {/if}
-              <span class="flex-1 text-foreground">{text.title}</span>
-              <span class={cn('whitespace-nowrap', tone[finding.severity])}>
-                {label[finding.severity]}
-              </span>
-            </summary>
-            <div class="mt-1.5 space-y-1.5 pl-5">
-              <p class="text-muted-foreground">{text.help}</p>
-              <ul class="space-y-0.5 overflow-x-auto rounded-md bg-muted/40 px-2 py-1.5 font-mono">
-                {#each linesOf(finding) as number (number)}
-                  <li class="whitespace-nowrap">
-                    <span class="text-muted-foreground">{number}.</span>
-                    {ruleText.get(number)}
-                  </li>
-                {/each}
-                {#if finding.values.line}
-                  <li class="whitespace-nowrap">{finding.values.line}</li>
-                {/if}
-              </ul>
-              {#if path.length > 0}
-                <div>
-                  <p class="text-muted-foreground">
-                    {t('How it happens, starting from a torrent without any tag:')}
-                  </p>
-                  <ol class="ml-4 list-decimal space-y-0.5">
-                    {#each path as moment, step (step)}
-                      <li>
-                        {#each moment.seen as part (part)}
-                          <code class="mr-1 inline-block rounded-sm bg-muted/40 px-1">{part}</code>
-                        {/each}
-                        {t('→ rules {rules} act, tags: {tags}', {
-                          rules: moment.rules,
-                          tags: moment.tags,
-                        })}
-                      </li>
-                    {/each}
-                  </ol>
-                </div>
-              {/if}
-              {#if finding.example.length > 0}
-                <p>
-                  <span class="text-muted-foreground">{t('Example of torrent:')}</span>
-                  {#each describeExample(finding.example) as part (part)}
-                    <code class="mr-1 inline-block rounded-sm bg-muted/40 px-1">{part}</code>
-                  {/each}
-                </p>
-              {/if}
-              {#if finding.steps.length > 1}
-                <p>
-                  <span class="text-muted-foreground">{t('Rules applied, in order:')}</span>
-                  {finding.steps.join(' → ')}
-                </p>
-              {/if}
-              {#if finding.fixes?.length > 0}
-                <div>
-                  <p class="text-muted-foreground">
-                    {t('To solve it, choose which rule gives way (each change was checked):')}
-                  </p>
-                  <ul class="space-y-1">
-                    {#each finding.fixes as fix (fix.rule)}
-                      <li>
-                        {t('Rule {rule} gives way. Replace it with:', { rule: fix.rule })}
-                        <code
-                          class="mt-0.5 block overflow-x-auto whitespace-nowrap rounded-md bg-muted/40 px-2 py-1 select-all"
-                        >
-                          {fix.text}
-                        </code>
-                      </li>
-                    {/each}
-                  </ul>
-                </div>
-              {/if}
-            </div>
-          </details>
+          {@render details(finding)}
         {/each}
       </div>
+
+      <!-- Not sent by an older server -->
+      {#if result.stop_conflicts}
+        <div class="space-y-1 border-y border-border px-3 py-2 text-xs">
+          <h3 class="font-semibold text-foreground">{t('Daemon rules and stop conditions')}</h3>
+          <p
+            class={cn(
+              'flex items-center gap-1.5',
+              stopConflicts.length === 0 && 'text-stat-upload'
+            )}
+          >
+            {#if stopConflicts.length === 0}
+              <CircleCheck size={14} class="flex-shrink-0" />
+              {t('No rule replaces the stop conditions of your torrents.')}
+            {:else}
+              <TriangleAlert size={14} class="flex-shrink-0 text-stat-ratio" />
+              {t('The rules can replace the stop conditions of your torrents in {count} way(s).', {
+                count: stopConflicts.length,
+              })}
+            {/if}
+          </p>
+          <p class="text-[0.6875rem] text-muted-foreground">
+            {t(
+              'The rules were tried on each torrent just before its limits, then once they are reached, with random thresholds at their lowest. Nothing is changed.'
+            )}
+          </p>
+        </div>
+        <div class="divide-y divide-border">
+          {#each stopConflicts as finding, index (index)}
+            {@render details(finding)}
+          {/each}
+        </div>
+      {/if}
     {/if}
   </section>
 {/if}

@@ -82,7 +82,7 @@ pub struct Fix {
 }
 
 impl Finding {
-    fn new(code: &'static str, severity: Severity, rules: Vec<usize>) -> Self {
+    pub(crate) fn new(code: &'static str, severity: Severity, rules: Vec<usize>) -> Self {
         Self {
             code,
             severity,
@@ -95,9 +95,16 @@ impl Finding {
         }
     }
 
-    fn with(mut self, key: &str, value: impl Into<Value>) -> Self {
+    pub(crate) fn with(mut self, key: &str, value: impl Into<Value>) -> Self {
         self.values.insert(key.to_string(), value.into());
         self
+    }
+
+    /// The torrents concerned: their number, and the first names.
+    pub(crate) fn with_torrents(self, mut names: Vec<String>) -> Self {
+        let count = names.len();
+        names.truncate(crate::preview::MAX_NAMES);
+        self.with("count", count).with("names", names)
     }
 }
 

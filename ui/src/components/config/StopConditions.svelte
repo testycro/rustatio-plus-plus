@@ -139,6 +139,7 @@
       bind:trackerErrorAction={localTrackerErrorAction}
       {completionPercent}
       disabled={isRunning}
+      linkToCheck
       onchange={updates => {
         for (const [key, value] of Object.entries(updates)) updateValue(key, value);
       }}

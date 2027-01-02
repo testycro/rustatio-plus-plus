@@ -5,6 +5,7 @@
   import Checkbox from '$lib/components/ui/checkbox.svelte';
   import Input from '$lib/components/ui/input.svelte';
   import ArchiveFields from '../common/ArchiveFields.svelte';
+  import DaemonStopNotice from '../common/DaemonStopNotice.svelte';
   import Label from '$lib/components/ui/label.svelte';
   import {
     Percent,
@@ -39,6 +40,7 @@
     trackerErrorAction = $bindable('retry'),
     completionPercent = 100,
     disabled = false,
+    linkToCheck = false,
     onchange,
   } = $props();
 
@@ -47,6 +49,8 @@
     stopAtRatioEnabled || stopAtUploadedEnabled || stopAtDownloadedEnabled || stopAtSeedTimeEnabled
   );
 </script>
+
+<DaemonStopNotice linked={linkToCheck} class="mb-2" />
 
 <div class="overflow-hidden border border-border bg-background">
   <!-- Ratio -->

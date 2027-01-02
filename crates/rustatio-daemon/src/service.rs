@@ -14,7 +14,7 @@ use crate::backend::{Backend, Method};
 use crate::config::ConfigManager;
 use crate::engine::Engine;
 use crate::logger::{DaemonLog, Level};
-use crate::rule_check;
+use crate::{rule_check, stop_check};
 
 /// The texts of the admin API are in English; each one has a code, that the app translates
 /// (see the daemon locales of the UI: `error_<code>`).
@@ -282,15 +282,18 @@ impl DaemonService {
         let thresholds = rule_check::thresholds(&rules, &drawn);
         let sample = crate::engine::fields_of(&instances);
         let settings_used = defaults.clone();
+        let dry_run = settings.dry_run;
+        let torrents = instances.clone();
         let study = tokio::task::spawn_blocking(move || {
-            rule_check::check(&rule_check::Input {
+            let report = rule_check::check(&rule_check::Input {
                 rules: &rules,
                 watch_rules: &watch_rules,
                 defaults: &defaults,
                 sample: sample.as_ref(),
-            })
+            });
+            (report, stop_check::check(&rules, &defaults, &torrents, settings.tor_keep_last))
         });
-        let Ok(report) = study.await else {
+        let Ok((report, stop_conflicts)) = study.await else {
             return failure(500, "The check of the rules failed");
         };
         let preview =
@@ -299,10 +302,12 @@ impl DaemonService {
             200,
             json!({
                 "report": report,
+                // Rules that replace the stop conditions of the torrents
+                "stop_conflicts": stop_conflicts,
                 "preview": preview,
                 "thresholds": thresholds,
                 "running": running,
-                "dry_run": settings.dry_run,
+                "dry_run": dry_run,
                 // The daemon follows the defaults of the app: never late. The interface of another
                 // version still reads this list
                 "stale_defaults": [],

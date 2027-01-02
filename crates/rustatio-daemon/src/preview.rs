@@ -18,7 +18,7 @@ use crate::logger::{DaemonLog, Level};
 use crate::rules::get_path;
 
 /// Names shown for each kind of action.
-const MAX_NAMES: usize = 50;
+pub(crate) const MAX_NAMES: usize = 50;
 
 type Call = (Method, String, Option<Value>);
 

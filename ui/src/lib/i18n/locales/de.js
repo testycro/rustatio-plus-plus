@@ -1739,4 +1739,37 @@ export default {
   'Warning: {message}': 'Warnung: {message}',
   'Close instance {name}': 'Instanz {name} schließen',
   'Force delete instance {name}': 'Löschen der Instanz {name} erzwingen',
+  'The daemon is running: its rules can replace some or all of these stop conditions. Watch out for conflicts.':
+    'Der Daemon läuft: Seine Regeln können diese Stoppbedingungen ganz oder teilweise ersetzen. Auf Konflikte achten.',
+  'Check the conflicts in Statistics': 'Konflikte in der Statistik prüfen',
+  'The Statistics page lists the conflicts with your torrents.':
+    'Die Statistikseite listet die Konflikte mit Ihren Torrents auf.',
+  'Rule {rules} replaces the setting "{setting}": {count} torrent(s) have another value.':
+    'Regel {rules} ersetzt die Einstellung „{setting}“: {count} Torrent(s) haben einen anderen Wert.',
+  'Rule {rules} replaces the setting "{setting}".':
+    'Regel {rules} ersetzt die Einstellung „{setting}“.',
+  'The value chosen in the torrent is lost as soon as the condition of the rule is true.':
+    'Der im Torrent gewählte Wert geht verloren, sobald die Bedingung der Regel zutrifft.',
+  'Rule {rules} can apply "{action}" to {count} torrent(s) before their limit "{setting}" is reached.':
+    'Regel {rules} kann „{action}“ auf {count} Torrent(s) anwenden, bevor deren Limit „{setting}“ erreicht ist.',
+  'The limit of the torrent is then useless. Raise the threshold of the rule, or lower the limit of the torrents.':
+    'Das Limit des Torrents ist dann wirkungslos. Erhöhen Sie den Schwellenwert der Regel oder senken Sie das Limit der Torrents.',
+  'Once their limit is reached, {count} torrent(s) should stay stopped, but rule {rules} can apply "{action}" to them.':
+    'Nach Erreichen ihres Limits sollten {count} Torrent(s) gestoppt bleiben, aber Regel {rules} kann „{action}“ auf sie anwenden.',
+  'Once their limit is reached, {count} torrent(s) should stay idle, but rule {rules} can apply "{action}" to them.':
+    'Nach Erreichen ihres Limits sollten {count} Torrent(s) im Leerlauf bleiben, aber Regel {rules} kann „{action}“ auf sie anwenden.',
+  'The rules replace the action chosen in "When conditions are met". Check that this is what you want.':
+    'Die Regeln ersetzen die unter „Wenn die Bedingungen erfüllt sind“ gewählte Aktion. Prüfen Sie, ob das so gewollt ist.',
+  'Rule {rules} can start {count} torrent(s) again although their limit is reached.':
+    'Regel {rules} kann {count} Torrent(s) erneut starten, obwohl ihr Limit erreicht ist.',
+  'The app stops them again at once, and so on at every cycle. Add to its condition: AND stats.stop_condition_met = false.':
+    'Die App stoppt sie sofort wieder, und das in jedem Zyklus. Ergänzen Sie die Bedingung: AND stats.stop_condition_met = false.',
+  'Torrents concerned:': 'Betroffene Torrents:',
+  'Daemon rules and stop conditions': 'Daemon-Regeln und Stoppbedingungen',
+  'No rule replaces the stop conditions of your torrents.':
+    'Keine Regel ersetzt die Stoppbedingungen Ihrer Torrents.',
+  'The rules can replace the stop conditions of your torrents in {count} way(s).':
+    'Die Regeln können die Stoppbedingungen Ihrer Torrents auf {count} Art(en) ersetzen.',
+  'The rules were tried on each torrent just before its limits, then once they are reached, with random thresholds at their lowest. Nothing is changed.':
+    'Die Regeln wurden an jedem Torrent kurz vor seinen Limits und nach deren Erreichen geprüft, mit den Zufallsschwellen am unteren Ende. Nichts wird geändert.',
 };
